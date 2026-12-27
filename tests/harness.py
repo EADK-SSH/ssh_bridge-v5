@@ -227,6 +227,9 @@ class CaseRunner:
             self.failed += 1
             self.failures.append(f"{case_id} {name}: {e}")
             print(f"FAIL {case_id} {name}: {e}")
+            if os.environ.get("SBV5_TRACE"):
+                import traceback
+                traceback.print_exc()
             return False
         except Exception as e:  # noqa: BLE001
             self.failed += 1

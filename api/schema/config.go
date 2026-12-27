@@ -356,6 +356,44 @@ func (s *Store) InboundSSH() (bool, int) {
 	return s.boolIn("inbound_ssh", "enable", true), s.intIn("inbound_ssh", "port", DefaultInboundSSHPort)
 }
 
+// InboundSSHAuth 按入站 SSH 认证规则返回用户名（通道名）是否存在及有效密码：
+// 通道 password（SSH Link 兼容 target_password）→ default.password → 空则免密。
+func (s *Store) InboundSSHAuth(username string) (string, bool) {
+	if username == "" {
+		return "", false
+	}
+	snap := s.Snapshot()
+	str := func(m map[string]any, k string) string {
+		if m == nil {
+			return ""
+		}
+		v, _ := m[k].(string)
+		return v
+	}
+	m, _ := snap["boards"].(map[string]any)
+	if e, ok := m[username].(map[string]any); ok {
+		pw := str(e, "password")
+		if pw == "" {
+			def, _ := snap["default"].(map[string]any)
+			pw = str(def, "password")
+		}
+		return pw, true
+	}
+	m, _ = snap["ssh"].(map[string]any)
+	if e, ok := m[username].(map[string]any); ok {
+		pw := str(e, "target_password")
+		if pw == "" {
+			pw = str(e, "password")
+		}
+		if pw == "" {
+			def, _ := snap["default"].(map[string]any)
+			pw = str(def, "password")
+		}
+		return pw, true
+	}
+	return "", false
+}
+
 // AgentNetHostIP 返回 agent_net.host_ip（未配置为空串）。
 func (s *Store) AgentNetHostIP() string { return s.strIn("agent_net", "host_ip", "") }
 

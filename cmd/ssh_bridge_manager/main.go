@@ -21,7 +21,9 @@ import (
 	httpapi "ssh-bridge-v5/api/http"
 	"ssh-bridge-v5/api/schema"
 	"ssh-bridge-v5/core/bridge"
+	"ssh-bridge-v5/core/inbound"
 	"ssh-bridge-v5/core/version"
+	"ssh-bridge-v5/service/events"
 )
 
 const (
@@ -91,11 +93,12 @@ func serve(workDir, host string, port int) error {
 		return resolveHostIP()
 	}
 	hostIP := hostIPFn()
-	_, inboundPort := store.InboundSSH()
+	inboundEnable, inboundPort := store.InboundSSH()
 	// 通道注册表：按配置快照建/开串口通道（平台串口实现经 build 标签注入）。
 	mgr := bridge.NewManager(bridge.Options{Provider: serialProvider(), OS: plat.OS, WorkDir: wd})
 	mgr.ApplyConfig(store.Snapshot())
 	defer mgr.Close()
+	evRing := events.New(nil)
 	addr := net.JoinHostPort(host, strconv.Itoa(port))
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -110,7 +113,24 @@ func serve(workDir, host string, port int) error {
 		BridgeCount:    mgr.Count,
 		Store:          store,
 		Bridge:         mgr,
+		Events:         evRing,
 	})
+	var inSrv *inbound.Server
+	if inboundEnable {
+		inSrv = inbound.New(inbound.Options{
+			ListenAddr: net.JoinHostPort("0.0.0.0", strconv.Itoa(inboundPort)),
+			Auth:       store.InboundSSHAuth,
+			Channel:    mgr.SerialChannel,
+			OnEvent:    func(e events.Event) { evRing.Add(e) },
+			Logf:       func(format string, args ...any) { fmt.Printf(format+"\n", args...) },
+		})
+		if err := inSrv.Start(); err != nil {
+			fmt.Printf("[manager] 入站 SSH 监听 0.0.0.0:%d 失败: %v（HTTP 服务继续运行）\n", inboundPort, err)
+			inSrv = nil
+		} else {
+			fmt.Printf("[manager] 入站 SSH 共享网关已启动: %s\n", inSrv.Addr())
+		}
+	}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
 	fmt.Printf("[manager] %s %s 已启动: http://%s:%d (work-dir=%s, host-ip=%s, pid=%d)\n",
@@ -120,12 +140,18 @@ func serve(workDir, host string, port int) error {
 	signal.Notify(sigc, os.Interrupt, syscall.SIGTERM)
 	select {
 	case err := <-errc:
+		if inSrv != nil {
+			_ = inSrv.Close()
+		}
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			return err
 		}
 		return nil
 	case sig := <-sigc:
 		fmt.Printf("[manager] 收到信号 %v，正在退出…\n", sig)
+		if inSrv != nil {
+			_ = inSrv.Close()
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()
 		_ = srv.Shutdown(ctx)
