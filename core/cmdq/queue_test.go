@@ -1,0 +1,185 @@
+package cmdq
+
+import (
+	"fmt"
+	"sync"
+	"testing"
+)
+
+func TestFIFOAndWrap(t *testing.T) {
+	q := New(16)
+	if q.Cap() != 16 || q.Len() != 0 || q.HighWater() != 0 || q.PendingCommands() != 0 {
+		t.Fatalf("new queue state bad: %+v", q)
+	}
+	if err := q.TryEnqueue([]byte("0123456789")); err != nil {
+		t.Fatal(err)
+	}
+	dst := make([]byte, 4)
+	if n := q.Peek(dst); n != 4 || string(dst) != "0123" {
+		t.Fatalf("peek=%d %q", n, dst)
+	}
+	q.Consume(6)                                               // 队列内部右移 6 字节
+	if err := q.TryEnqueue([]byte("abcdefghij")); err != nil { // 跨越缓冲回绕
+		t.Fatal(err)
+	}
+	if q.Len() != 14 || q.HighWater() != 14 {
+		t.Fatalf("len=%d hw=%d", q.Len(), q.HighWater())
+	}
+	big := make([]byte, 32)
+	n := q.Peek(big)
+	if got, want := string(big[:n]), "6789abcdefghij"; got != want {
+		t.Fatalf("got %q want %q", got, want)
+	}
+	q.Consume(14)
+	if q.Len() != 0 || q.HighWater() != 14 {
+		t.Fatalf("after drain len=%d hw=%d", q.Len(), q.HighWater())
+	}
+	if n := q.Peek(big); n != 0 {
+		t.Fatalf("empty peek=%d", n)
+	}
+}
+
+func TestAtomicRejectWhenFull(t *testing.T) {
+	q := New(8)
+	if err := q.TryEnqueue([]byte("123456")); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.TryEnqueue([]byte("abcd")); err != ErrFull {
+		t.Fatalf("want ErrFull, got %v", err)
+	}
+	if q.Len() != 6 {
+		t.Fatalf("rejected enqueue must not change queue: len=%d", q.Len())
+	}
+	if err := q.EnqueueCommand([]byte("abc")); err != ErrFull {
+		t.Fatalf("command full err=%v", err)
+	}
+	if q.PendingCommands() != 0 {
+		t.Fatalf("rejected command must not count: %d", q.PendingCommands())
+	}
+	if err := q.TryEnqueue([]byte("xy")); err != nil { // 恰好填满
+		t.Fatal(err)
+	}
+	if q.Len() != 8 {
+		t.Fatalf("len=%d", q.Len())
+	}
+	q.Consume(2)
+	q.Consume(4)
+	q.Consume(2)
+	if q.Len() != 0 {
+		t.Fatalf("len=%d", q.Len())
+	}
+}
+
+func TestPendingCommandsBoundaries(t *testing.T) {
+	q := New(64)
+	if err := q.EnqueueCommand([]byte("cmd1\n")); err != nil { // 5 字节
+		t.Fatal(err)
+	}
+	if err := q.TryEnqueue([]byte("raw")); err != nil { // 3 字节
+		t.Fatal(err)
+	}
+	if err := q.EnqueueCommand([]byte("cmd2\n")); err != nil { // 5 字节，位于 8..13
+		t.Fatal(err)
+	}
+	if q.PendingCommands() != 2 || q.Len() != 13 {
+		t.Fatalf("pending=%d len=%d", q.PendingCommands(), q.Len())
+	}
+	q.Consume(4)
+	if q.PendingCommands() != 2 {
+		t.Fatalf("partial cmd1 still pending: %d", q.PendingCommands())
+	}
+	q.Consume(1) // cmd1 恰好消费完
+	if q.PendingCommands() != 1 {
+		t.Fatalf("cmd1 done -> pending=%d", q.PendingCommands())
+	}
+	q.Consume(3) // raw 消费完，cmd2 未开始
+	if q.PendingCommands() != 1 {
+		t.Fatalf("raw consumed -> pending=%d", q.PendingCommands())
+	}
+	q.Consume(5) // cmd2 消费完
+	if q.PendingCommands() != 0 {
+		t.Fatalf("all done -> pending=%d", q.PendingCommands())
+	}
+}
+
+func TestWaitChanNotifies(t *testing.T) {
+	q := New(16)
+	ch := q.WaitChan()
+	if err := q.TryEnqueue([]byte("a")); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-ch:
+	default:
+		t.Fatal("WaitChan not closed after enqueue")
+	}
+	ch2 := q.WaitChan()
+	if ch2 == ch {
+		t.Fatal("WaitChan should be renewed after notify")
+	}
+	if err := q.TryEnqueue(make([]byte, 16)); err != ErrFull {
+		t.Fatalf("want ErrFull got %v", err)
+	}
+	select {
+	case <-ch2:
+		t.Fatal("rejected enqueue must not notify")
+	default:
+	}
+}
+
+func TestConcurrentEnqueueNeverLostOrOverCap(t *testing.T) {
+	q := New(4096)
+	var wg sync.WaitGroup
+	accepted := make(chan int, 8)
+	for g := 0; g < 8; g++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			cnt := 0
+			for i := 0; i < 2000; i++ {
+				if err := q.TryEnqueue([]byte(fmt.Sprintf("%08d", i))); err == nil {
+					cnt++
+				}
+			}
+			accepted <- cnt
+		}()
+	}
+	done := make(chan struct{})
+	go func() { wg.Wait(); close(done) }()
+	go func() { // 模拟 TX 消费
+		buf := make([]byte, 64)
+		for {
+			select {
+			case <-done:
+				return
+			default:
+			}
+			if n := q.Peek(buf); n > 0 {
+				q.Consume(n)
+			}
+		}
+	}()
+	<-done
+	// 等待消费线程退出后再排空残留
+	buf := make([]byte, 64)
+	for {
+		n := q.Peek(buf)
+		if n == 0 {
+			break
+		}
+		q.Consume(n)
+	}
+	total := 0
+	for i := 0; i < 8; i++ {
+		total += <-accepted
+	}
+	if q.Len() != 0 {
+		t.Fatalf("residual len=%d", q.Len())
+	}
+	if q.HighWater() > 4096 {
+		t.Fatalf("high water exceeded cap: %d", q.HighWater())
+	}
+	if total == 0 || total >= 8*2000 {
+		t.Fatalf("expected some rejects, accepted=%d", total)
+	}
+}

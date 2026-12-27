@@ -9,3 +9,9 @@ import "ssh-bridge-v5/platform/common"
 func Defaults() common.Defaults {
 	return common.Defaults{OS: "windows", SerialDeviceDefault: "COM5"}
 }
+
+// windowsProvider 是 common.SerialProvider 的 Windows 实现。
+type windowsProvider struct{}
+
+// Provider 返回 Windows 串口平台实现（由 cmd 主程序注入核心包）。
+func Provider() common.SerialProvider { return &windowsProvider{} }

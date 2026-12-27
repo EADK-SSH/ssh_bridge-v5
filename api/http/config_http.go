@@ -71,27 +71,51 @@ func strOf(m map[string]any, key, def string) string {
 	return def
 }
 
-// handleStatus 实现 GET /status（设计文档 §4.2 #1）。
-// S-1 阶段尚无通道注册表：无参返回空列表；携带 board/link 一律 404 channel not found。
+// handleStatus 实现 GET /status（设计文档 §4.2 #1、§4.4.1）。
+// 无参：总览 {http_port, bridge_count, boards:[名称], bridges:[状态对象]}；
+// ?board=/&link=：单通道状态对象；?view=agent 附加 view 字段。
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	board := q.Get("board")
 	link := q.Get("link")
+	agentView := q.Get("view") == "agent"
 	if board != "" && link != "" {
 		WriteError(w, http.StatusBadRequest, "board or link required")
 		return
 	}
 	if board != "" || link != "" {
-		WriteError(w, http.StatusNotFound, "channel not found")
+		if link != "" || s.opts.Bridge == nil {
+			WriteError(w, http.StatusNotFound, "channel not found")
+			return
+		}
+		ch, err := s.opts.Bridge.SerialChannel(board)
+		if err != nil {
+			respondBridgeErr(w, err, false)
+			return
+		}
+		st := ch.Status()
+		if agentView {
+			st["view"] = "agent"
+		}
+		WriteJSON(w, http.StatusOK, st)
 		return
+	}
+	names := []string{}
+	bridges := []map[string]any{}
+	if s.opts.Bridge != nil {
+		names = s.opts.Bridge.Names()
+		bridges = s.opts.Bridge.Statuses()
+		if names == nil {
+			names = []string{}
+		}
 	}
 	resp := map[string]any{
 		"http_port":    s.opts.HTTPPort,
 		"bridge_count": s.opts.BridgeCount(),
-		"boards":       []any{},
-		"bridges":      []any{},
+		"boards":       names,
+		"bridges":      bridges,
 	}
-	if q.Get("view") == "agent" {
+	if agentView {
 		resp["view"] = "agent"
 	}
 	WriteJSON(w, http.StatusOK, resp)
@@ -158,6 +182,7 @@ func (s *Server) handleConfigFull(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusInternalServerError, "write failed")
 		return
 	}
+	s.applyConfigToBridge()
 	body := map[string]any{"ok": true}
 	if len(res.RestartRequired) > 0 {
 		body["reload_hint"] = res.ReloadHint
@@ -240,6 +265,7 @@ func (s *Server) handleConfigBasic(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	s.applyConfigToBridge()
 	body := map[string]any{"ok": true}
 	if len(res.RestartRequired) > 0 {
 		body["reload_hint"] = res.ReloadHint
@@ -264,6 +290,7 @@ func (s *Server) handleReload(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
+	s.applyConfigToBridge()
 	applied := res.Changed
 	if applied == nil {
 		applied = []string{}

@@ -262,5 +262,12 @@ func (r *Ring) ResetForRebuild(oldEpoch uint32) {
 	r.broadcastLocked()
 }
 
+// SetEpoch 设置世代号（仅用于新建通道继承该通道名的历史世代计数，不改变环内数据）。
+func (r *Ring) SetEpoch(e uint32) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.epoch = e
+}
+
 // AppendBaked 是便捷方法：对 p 追加写（等价于 Append）。
 func (r *Ring) AppendBaked(p []byte) { r.Append(p) }

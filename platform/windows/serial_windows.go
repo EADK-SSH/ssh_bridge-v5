@@ -1,0 +1,419 @@
+//go:build windows
+
+// Package windows 提供 Windows 平台实现（串口、平台默认值）。
+// 串口实现只使用标准库 syscall + kernel32.dll，不引入任何第三方模块（零依赖硬性规则）。
+package windows
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+	"unsafe"
+
+	"ssh-bridge-v5/platform/common"
+)
+
+var (
+	kernel32               = syscall.NewLazyDLL("kernel32.dll")
+	procCreateFileW        = kernel32.NewProc("CreateFileW")
+	procGetCommState       = kernel32.NewProc("GetCommState")
+	procSetCommState       = kernel32.NewProc("SetCommState")
+	procSetCommTimeouts    = kernel32.NewProc("SetCommTimeouts")
+	procReadFile           = kernel32.NewProc("ReadFile")
+	procWriteFile          = kernel32.NewProc("WriteFile")
+	procEscapeCommFunction = kernel32.NewProc("EscapeCommFunction")
+	procGetCommModemStatus = kernel32.NewProc("GetCommModemStatus")
+	procClearCommError     = kernel32.NewProc("ClearCommError")
+	procQueryDosDeviceW    = kernel32.NewProc("QueryDosDeviceW")
+)
+
+const (
+	genericRead    = 0x80000000
+	genericWrite   = 0x40000000
+	openExisting   = 3
+	fileAttrNormal = 0x80
+	invalidHandle  = ^uintptr(0)
+	maxDword       = 0xFFFFFFFF
+
+	// DCB 标志位（winbase.h）。
+	fBinary             = 0x0001
+	fParity             = 0x0002
+	fOutxCtsFlow        = 0x0004
+	fOutX               = 0x0100
+	fInX                = 0x0200
+	fDtrControlMask     = 0x0030
+	dtrControlEnable    = 0x0010
+	dtrControlDisable   = 0x0000
+	fRtsControlMask     = 0x3000
+	rtsControlEnable    = 0x1000
+	rtsControlHandshake = 0x2000
+	rtsControlDisable   = 0x0000
+
+	// EscapeCommFunction 代码。
+	escSetRTS   = 3
+	escClrRTS   = 4
+	escSetDTR   = 5
+	escClrDTR   = 6
+	escSetBREAK = 8
+	escClrBREAK = 9
+
+	// GetCommModemStatus 位。
+	msCTSOn  = 0x0010
+	msDSROn  = 0x0020
+	msRingOn = 0x0040
+	msRLSDOn = 0x0080
+
+	// ClearCommError 错误位。
+	ceRxOver   = 0x0001
+	ceOverrun  = 0x0002
+	ceRxParity = 0x0004
+	ceFrame    = 0x0008
+	ceBreak    = 0x0010
+
+	breakHoldMs = 200
+)
+
+// dcb 对应 Win32 DCB 结构（28 字节）。
+type dcb struct {
+	DCBlength  uint32
+	BaudRate   uint32
+	Flags      uint32
+	WReserved  uint16
+	XonLim     uint16
+	XoffLim    uint16
+	ByteSize   uint8
+	Parity     uint8
+	StopBits   uint8
+	XonChar    int8
+	XoffChar   int8
+	ErrorChar  int8
+	EofChar    int8
+	EvtChar    int8
+	WReserved1 uint16
+}
+
+// commTimeouts 对应 Win32 COMMTIMEOUTS。
+type commTimeouts struct {
+	ReadIntervalTimeout         uint32
+	ReadTotalTimeoutMultiplier  uint32
+	ReadTotalTimeoutConstant    uint32
+	WriteTotalTimeoutMultiplier uint32
+	WriteTotalTimeoutConstant   uint32
+}
+
+// comstat 对应 Win32 COMSTAT（只读所需字段）。
+type comstat struct {
+	Flags    uint32
+	CBInQue  uint32
+	CBOutQue uint32
+}
+
+// serialPort 是 Windows 串口句柄实现（非 Overlapped：读超时由 COMMTIMEOUTS 控制）。
+type serialPort struct {
+	h      syscall.Handle
+	closed atomic.Bool
+
+	mu          sync.Mutex // 保护 errCounters
+	errCounters common.SerialErrors
+}
+
+// readTimeoutMs 是 ReadFile 的固定读超时（ReadIntervalTimeout=MAXDWORD + 常量超时：
+// 缓冲有数据立即返回，无数据等到首字节到达或超时）。
+const readTimeoutMs = 200
+
+func (p *serialPort) Read(buf []byte, _ time.Duration) (int, error) {
+	if p.closed.Load() {
+		return 0, errors.New("port closed")
+	}
+	if len(buf) == 0 {
+		return 0, nil
+	}
+	var n uint32
+	r, _, e := procReadFile.Call(uintptr(p.h), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), uintptr(unsafe.Pointer(&n)), 0)
+	if r == 0 {
+		p.noteCommError()
+		if p.closed.Load() {
+			return 0, errors.New("port closed")
+		}
+		if e != syscall.Errno(0) {
+			return 0, e
+		}
+		return 0, errors.New("read failed")
+	}
+	return int(n), nil
+}
+
+// noteCommError 仅在读写失败路径调用 ClearCommError，把驱动错误位累加到内存计数
+// （查询类接口 /channel/stats 绝不调用 ClearCommError，见 TC-STAT-004）。
+func (p *serialPort) noteCommError() {
+	var flags uint32
+	var st comstat
+	if r, _, _ := procClearCommError.Call(uintptr(p.h), uintptr(unsafe.Pointer(&flags)), uintptr(unsafe.Pointer(&st))); r == 0 {
+		return
+	}
+	if flags == 0 {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if flags&ceFrame != 0 {
+		p.errCounters.Frame++
+	}
+	if flags&ceRxParity != 0 {
+		p.errCounters.Parity++
+	}
+	if flags&ceOverrun != 0 {
+		p.errCounters.Overrun++
+	}
+	if flags&ceBreak != 0 {
+		p.errCounters.Break++
+	}
+	if flags&ceRxOver != 0 {
+		p.errCounters.BufferOverrun++
+	}
+}
+
+func (p *serialPort) Write(buf []byte, _ time.Duration) (int, error) {
+	if p.closed.Load() {
+		return 0, errors.New("port closed")
+	}
+	if len(buf) == 0 {
+		return 0, nil
+	}
+	var n uint32
+	r, _, e := procWriteFile.Call(uintptr(p.h), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), uintptr(unsafe.Pointer(&n)), 0)
+	if r == 0 {
+		p.noteCommError()
+		if p.closed.Load() {
+			return int(n), errors.New("port closed")
+		}
+		if e != syscall.Errno(0) {
+			return int(n), e
+		}
+		return int(n), errors.New("write failed")
+	}
+	return int(n), nil
+}
+
+func (p *serialPort) escape(code uintptr) error {
+	if p.closed.Load() {
+		return errors.New("port closed")
+	}
+	r, _, e := procEscapeCommFunction.Call(uintptr(p.h), code)
+	if r == 0 {
+		if e != syscall.Errno(0) {
+			return e
+		}
+		return errors.New("EscapeCommFunction failed")
+	}
+	return nil
+}
+
+func (p *serialPort) SetLine(dtr, rts *bool) error {
+	if dtr != nil {
+		code := uintptr(escClrDTR)
+		if *dtr {
+			code = escSetDTR
+		}
+		if err := p.escape(code); err != nil {
+			return err
+		}
+	}
+	if rts != nil {
+		code := uintptr(escClrRTS)
+		if *rts {
+			code = escSetRTS
+		}
+		if err := p.escape(code); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (p *serialPort) SendBreak() error {
+	if err := p.escape(escSetBREAK); err != nil {
+		return err
+	}
+	time.Sleep(breakHoldMs * time.Millisecond)
+	return p.escape(escClrBREAK)
+}
+
+func (p *serialPort) ModemLines() (common.ModemLines, error) {
+	if p.closed.Load() {
+		return common.ModemLines{}, errors.New("port closed")
+	}
+	var bits uint32
+	r, _, e := procGetCommModemStatus.Call(uintptr(p.h), uintptr(unsafe.Pointer(&bits)))
+	if r == 0 {
+		if e != syscall.Errno(0) {
+			return common.ModemLines{}, e
+		}
+		return common.ModemLines{}, errors.New("GetCommModemStatus failed")
+	}
+	return common.ModemLines{
+		CTS: bits&msCTSOn != 0,
+		DSR: bits&msDSROn != 0,
+		DCD: bits&msRLSDOn != 0,
+		RI:  bits&msRingOn != 0,
+	}, nil
+}
+
+func (p *serialPort) ErrorCounters() (common.SerialErrors, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.errCounters, true
+}
+
+func (p *serialPort) Close() error {
+	if p.closed.Swap(true) {
+		return nil
+	}
+	_ = syscall.CloseHandle(p.h)
+	return nil
+}
+
+func devicePath(path string) string {
+	p := strings.TrimSpace(path)
+	if strings.HasPrefix(p, `\\.\`) || strings.HasPrefix(p, `\\`) {
+		return p
+	}
+	return `\\.\` + p
+}
+
+func buildDCB(params common.SerialParams) (*dcb, error) {
+	if params.BaudRate < 50 || params.BaudRate > 10000000 {
+		return nil, fmt.Errorf("baudrate out of range: %d", params.BaudRate)
+	}
+	if params.DataBits < 5 || params.DataBits > 8 {
+		return nil, fmt.Errorf("databits out of range: %d", params.DataBits)
+	}
+	d := &dcb{DCBlength: uint32(unsafe.Sizeof(dcb{})), BaudRate: uint32(params.BaudRate), ByteSize: uint8(params.DataBits)}
+	d.Flags = fBinary
+	switch params.Parity {
+	case "", common.ParityNone:
+		d.Parity = 0
+	case common.ParityOdd:
+		d.Parity = 1
+		d.Flags |= fParity
+	case common.ParityEven:
+		d.Parity = 2
+		d.Flags |= fParity
+	case common.ParityMark:
+		d.Parity = 3
+		d.Flags |= fParity
+	case common.ParitySpace:
+		d.Parity = 4
+		d.Flags |= fParity
+	default:
+		return nil, fmt.Errorf("invalid parity: %q", params.Parity)
+	}
+	switch params.StopBits {
+	case "", common.Stop1:
+		d.StopBits = 0
+	case common.Stop1_5:
+		if params.DataBits != 5 {
+			return nil, errors.New("stopbits 1.5 requires databits 5")
+		}
+		d.StopBits = 1
+	case common.Stop2:
+		d.StopBits = 2
+	default:
+		return nil, fmt.Errorf("invalid stopbits: %q", params.StopBits)
+	}
+	d.Flags &^= fDtrControlMask | fRtsControlMask
+	d.Flags |= dtrControlEnable | rtsControlEnable
+	switch params.FlowControl {
+	case "", common.FlowNone:
+	case common.FlowRTSCTS:
+		d.Flags |= fOutxCtsFlow | rtsControlHandshake
+	case common.FlowXONXOFF:
+		d.Flags |= fOutX | fInX
+	default:
+		return nil, fmt.Errorf("invalid flowcontrol: %q", params.FlowControl)
+	}
+	return d, nil
+}
+
+// Open 打开 Windows 串口（原始模式、关闭流控/按参数配置、初始 DTR/RTS）。
+func (p *windowsProvider) Open(params common.SerialParams) (common.SerialPort, error) {
+	if strings.TrimSpace(params.Path) == "" {
+		return nil, errors.New("serial device path is empty")
+	}
+	d, err := buildDCB(params)
+	if err != nil {
+		return nil, err
+	}
+	name, err := syscall.UTF16PtrFromString(devicePath(params.Path))
+	if err != nil {
+		return nil, err
+	}
+	h, _, e := procCreateFileW.Call(uintptr(unsafe.Pointer(name)),
+		genericRead|genericWrite, 0, 0, openExisting, fileAttrNormal, 0)
+	if h == invalidHandle {
+		if e != syscall.Errno(0) {
+			return nil, fmt.Errorf("open %s failed: %w", params.Path, e)
+		}
+		return nil, fmt.Errorf("open %s failed", params.Path)
+	}
+	port := &serialPort{h: syscall.Handle(h)}
+	fail := func(step string, err error) (common.SerialPort, error) {
+		_ = port.Close()
+		if err == nil {
+			err = errors.New("win32 call failed")
+		}
+		return nil, fmt.Errorf("%s: %w", step, err)
+	}
+	var cur dcb
+	cur.DCBlength = uint32(unsafe.Sizeof(cur))
+	if r, _, ce := procGetCommState.Call(h, uintptr(unsafe.Pointer(&cur))); r == 0 {
+		return fail("GetCommState", ce)
+	}
+	// 保留驱动已有的 XonChar/XoffChar 等字符字段，只覆盖速率/帧格式/流控/标志。
+	cur.BaudRate = d.BaudRate
+	cur.ByteSize = d.ByteSize
+	cur.Parity = d.Parity
+	cur.StopBits = d.StopBits
+	cur.Flags = d.Flags
+	if r, _, ce := procSetCommState.Call(h, uintptr(unsafe.Pointer(&cur))); r == 0 {
+		return fail("SetCommState", ce)
+	}
+	tmo := commTimeouts{
+		ReadIntervalTimeout:         maxDword,
+		ReadTotalTimeoutMultiplier:  0,
+		ReadTotalTimeoutConstant:    readTimeoutMs,
+		WriteTotalTimeoutMultiplier: 0,
+		WriteTotalTimeoutConstant:   5000,
+	}
+	if r, _, ce := procSetCommTimeouts.Call(h, uintptr(unsafe.Pointer(&tmo))); r == 0 {
+		return fail("SetCommTimeouts", ce)
+	}
+	dtr, rts := params.DTR, params.RTS
+	if err := port.SetLine(&dtr, &rts); err != nil {
+		return fail("SetLine", err)
+	}
+	return port, nil
+}
+
+// EnumPorts 逐个探测 COM1..COM256：存在则输出 {device:"COMn", path:"\Device\COMn"}。
+func (p *windowsProvider) EnumPorts() []common.PortInfo {
+	out := make([]common.PortInfo, 0, 8)
+	buf := make([]uint16, 512)
+	for i := 1; i <= 256; i++ {
+		name := fmt.Sprintf("COM%d", i)
+		ptr, err := syscall.UTF16PtrFromString(name)
+		if err != nil {
+			continue
+		}
+		r, _, _ := procQueryDosDeviceW.Call(uintptr(unsafe.Pointer(ptr)), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+		if r == 0 {
+			continue
+		}
+		out = append(out, common.PortInfo{Device: name, Path: `\Device\` + name})
+	}
+	return out
+}

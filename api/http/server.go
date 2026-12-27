@@ -11,6 +11,7 @@ import (
 
 	"ssh-bridge-v5/api/help"
 	"ssh-bridge-v5/api/schema"
+	"ssh-bridge-v5/core/bridge"
 	"ssh-bridge-v5/core/version"
 )
 
@@ -32,6 +33,9 @@ type Options struct {
 	// Store 是配置仓（S-1 起提供 /config/*、/reload、/status 等依赖配置的接口）。
 	// 为 nil 时这些接口返回 501 not implemented（仅 S-0 单元测试场景）。
 	Store *schema.Store
+	// Bridge 是通道注册表（S-2 起提供 /status 通道状态、/serial/*、/write、/command 等）。
+	// 为 nil 时通道类接口返回 501 not implemented。
+	Bridge *bridge.Manager
 	// Now 时钟（测试可注入）。
 	Now func() time.Time
 }
@@ -120,6 +124,32 @@ func (s *Server) registerRoutes() {
 		"bearer", "", s.handleAPIHelp)
 	s.op("health", "GET", "/health", "健康检查与版本信息（与 /version 同构）",
 		"none", "", s.handleHealth)
+
+	// S-2 通道核心与串口控制（设计文档 §4.4.4、§4.2）
+	s.op("serial_ports", "GET", "/serial/ports", "枚举本机串口（裸数组 [{device, path}]）",
+		"bearer", "", s.handleSerialPorts)
+	s.op("serial_open", "POST", "/serial/open", "置 want_open=1 并打开串口（已开幂等），返回通道状态",
+		"bearer", "", s.handleSerialOpen)
+	s.op("serial_close", "POST", "/serial/close", "置 want_open=0 并关闭串口（已关幂等），返回通道状态",
+		"bearer", "", s.handleSerialClose)
+	s.op("serial_break", "POST", "/serial/break", "发送 BREAK（Windows 固定约 200ms；Linux tcsendbreak；ms 字段忽略）",
+		"bearer", "", s.handleSerialBreak)
+	s.op("serial_configure", "POST", "/serial/configure", "运行期重配串口参数（不清环不增 epoch；persist 写回已应用值）",
+		"bearer", "", s.handleSerialConfigure)
+	s.op("serial_lines", "POST", "/serial/lines", "控制 DTR/RTS 输出线（只改请求中给出的线）",
+		"bearer", "", s.handleSerialLines)
+	s.op("channel_configure", "POST", "/channel/configure", "通道运行期项原地更新（timestamp/encoding/discoverable）",
+		"bearer", "", s.handleChannelConfigure)
+	s.op("reconnect", "POST", "/reconnect", "重连通道（串口按 want_open 重开，重置退避）",
+		"bearer", "", s.handleReconnect)
+	s.op("write", "POST", "/write", "原始字节直写（优先级 hex > base64 > data，不追加行尾），成功 202 queued",
+		"bearer", "", s.handleWrite)
+	s.op("command", "POST", "/command", "按行尾规则（或 raw 控制字符归一）追加后入队，成功 202",
+		"bearer", "", s.handleCommand)
+	s.op("command_block", "POST", "/command_block", "入队命令并等待 timeout 窗口，返回窗口内日志增量",
+		"bearer", "", s.handleCommandBlock)
+	s.op("channel_stats", "GET", "/channel/stats", "通道只读健康快照（收发字节/队列水位/重连/串口线态与错误计数）",
+		"bearer", "", s.handleChannelStats)
 
 	// 非公开操作路由
 	s.rt.Handle(http.MethodGet, "/version", s.handleHealth)

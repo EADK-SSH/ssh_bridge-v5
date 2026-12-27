@@ -651,7 +651,7 @@ def main() -> int:
                 s, _, ops_body, raw = req("GET", m.base_url + "/operations", tc="CFG-018")
                 assert isinstance(ops_body, dict), "GET /operations 返回裸数组或非对象"
                 ops = ops_body.get("operations")
-                assert isinstance(ops, list) and len(ops) == 7, f"已实现公开操作应为 7 条，实际 {len(ops) if isinstance(ops, list) else ops}"
+                assert isinstance(ops, list) and len(ops) >= 7, f"已实现公开操作应至少含 S-1 的 7 条，实际 {len(ops) if isinstance(ops, list) else ops}"
                 by_name = {}
                 for o in ops:
                     for k in ("name", "method", "path", "description", "auth"):

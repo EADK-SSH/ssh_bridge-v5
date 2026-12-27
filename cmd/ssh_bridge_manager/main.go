@@ -20,6 +20,7 @@ import (
 
 	httpapi "ssh-bridge-v5/api/http"
 	"ssh-bridge-v5/api/schema"
+	"ssh-bridge-v5/core/bridge"
 	"ssh-bridge-v5/core/version"
 )
 
@@ -91,6 +92,10 @@ func serve(workDir, host string, port int) error {
 	}
 	hostIP := hostIPFn()
 	_, inboundPort := store.InboundSSH()
+	// 通道注册表：按配置快照建/开串口通道（平台串口实现经 build 标签注入）。
+	mgr := bridge.NewManager(bridge.Options{Provider: serialProvider(), OS: plat.OS})
+	mgr.ApplyConfig(store.Snapshot())
+	defer mgr.Close()
 	addr := net.JoinHostPort(host, strconv.Itoa(port))
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -102,7 +107,9 @@ func serve(workDir, host string, port int) error {
 		InboundSSHPort: inboundPort,
 		HostIP:         hostIP,
 		HostIPFn:       hostIPFn,
+		BridgeCount:    mgr.Count,
 		Store:          store,
+		Bridge:         mgr,
 	})
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
