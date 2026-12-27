@@ -353,6 +353,55 @@
     api("/write", { method: "POST", body: { board: state.current, base64: b64 } });
   }
   function sendText(s) { sendBytes(new TextEncoder().encode(s)); }
+  function bytesToB64(u8) {
+    var s = "";
+    for (var i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+  function startSendFile(proto) {
+    if (!state.current) { toast(t("no_channel")); return; }
+    var inp = document.createElement("input"); inp.type = "file"; inp.style.display = "none";
+    document.body.appendChild(inp);
+    inp.onchange = function () {
+      var f = inp.files && inp.files[0];
+      document.body.removeChild(inp);
+      if (!f) return;
+      var fr = new FileReader();
+      fr.onload = function () {
+        var b64 = bytesToB64(new Uint8Array(fr.result));
+        var box = $("send-file-status");
+        var progTimer = setInterval(function () {
+          api("/send_file/progress").then(function (r) {
+            if (r.status === 200 && r.data && box) {
+              var d = r.data;
+              box.textContent = (d.filename || f.name) + " " + (d.sent || 0) + "/" + (d.total || f.size) + " (" + Math.round(d.pct || 0) + "%)";
+            }
+          });
+        }, 400);
+        api("/send_file", { method: "POST", body: { board: state.current, base64: b64, filename: f.name, protocol: proto, timeout_ms: 300000 } }).then(function (r) {
+          clearInterval(progTimer);
+          if (r.status === 200) { if (box) box.textContent = f.name + " " + f.size + "/" + f.size + " (100%) — 发送完成"; toast("文件发送完成"); }
+          else { if (box) box.textContent = f.name + " 发送失败: " + jerr(r); toast("发送失败: " + jerr(r)); }
+        }).catch(function () { clearInterval(progTimer); toast("发送失败: network error"); });
+      };
+      fr.readAsArrayBuffer(f);
+    };
+    inp.click();
+  }
+  function openSendMenu(ev) {
+    ev.preventDefault();
+    var old = $("send-file-menu"); if (old) old.parentNode.removeChild(old);
+    var ch = (state.status && (state.status.bridges || []).filter(function (b) { return b.name === state.current; })[0]) || {};
+    var protos = ch.channel_type === "link" ? ["raw"] : ["xmodem", "ymodem", "kermit", "srec", "raw"];
+    var menu = el("div", { id: "send-file-menu", class: "card", style: "position:fixed;z-index:9999;padding:6px;min-width:180px;box-shadow:0 6px 24px rgba(0,0,0,.35);left:" + ev.clientX + "px;top:" + ev.clientY + "px" });
+    menu.appendChild(el("div", { class: "muted", style: "padding:4px 8px", text: "发送文件到 " + (state.current || "") + (ch.channel_type === "link" ? "（SSH 仅 raw）" : "") }));
+    protos.forEach(function (p) {
+      menu.appendChild(el("button", { class: "btn", style: "display:block;width:100%;text-align:left;margin:2px 0", text: "sendFile:" + p, onclick: function () { menu.parentNode.removeChild(menu); startSendFile(p); } }));
+    });
+    document.body.appendChild(menu);
+    var close = function () { if (menu.parentNode) menu.parentNode.removeChild(menu); document.removeEventListener("mousedown", close); };
+    setTimeout(function () { document.addEventListener("mousedown", close); }, 0);
+  }
   function keyToBytes(ev) {
     var k = ev.key, ctrl = ev.ctrlKey, alt = ev.altKey, shift = ev.shiftKey;
     if (ctrl && !alt && k.length === 1) {
@@ -405,6 +454,7 @@
     dash.appendChild(tools);
     var wrap = el("div", { id: "term-wrap", class: "term-wrap", tabindex: "0", title: "终端：键盘输入直达通道（不受 Agent 锁限制）" }, [el("pre", { class: "term serial" })]);
     dash.appendChild(wrap);
+    dash.appendChild(el("div", { id: "send-file-status", class: "muted", style: "min-height:18px" }));
     var cmd = el("input", { class: "input", placeholder: t("cmd_placeholder"), "aria-label": "命令输入" });
     var cmdbar = el("div", { class: "cmdbar" }, [cmd, el("button", { class: "btn primary", text: t("send_cmd"), onclick: function () { runCommand(cmd.value); cmd.value = ""; } })]);
     cmd.addEventListener("keydown", function (e) { if (e.key === "Enter") { runCommand(cmd.value); cmd.value = ""; } });
@@ -440,6 +490,7 @@
       state.term.autoScroll = near;
     });
     wrap.addEventListener("mousedown", function () { wrap.focus(); });
+    wrap.addEventListener("contextmenu", openSendMenu);
     if (state.current) setTimeout(function () { wrap.focus(); }, 50);
     refreshStatus();
   }
@@ -472,7 +523,9 @@
     var rawCard = el("div", { class: "card" }, [el("h2", { text: t("raw_json") })]);
     var schemaCard = el("div", { class: "card" }, [el("h2", { text: "配置 Schema" })]);
     var fbCard = el("div", { class: "card" }, [el("h2", { text: t("feedback") })]);
-    root.appendChild(basicCard); root.appendChild(uiCard); root.appendChild(rawCard); root.appendChild(schemaCard); root.appendChild(fbCard);
+    var updateCard = el("div", { class: "card" }, [el("h2", { text: "系统升级" })]);
+    root.appendChild(basicCard); root.appendChild(uiCard); root.appendChild(rawCard); root.appendChild(schemaCard); root.appendChild(fbCard); root.appendChild(updateCard);
+    renderUpdateCard(updateCard);
 
     // UI prefs
     var themeSel = el("select", { class: "input", id: "cfg-theme" });
@@ -568,6 +621,113 @@
       tbl.appendChild(tb); schemaCard.appendChild(tbl);
     });
   }
+  function renderUpdateCard(card) {
+    var chInp = el("input", { class: "input", placeholder: "channel（可选，如 beta）" });
+    var forceBox = el("input", { type: "checkbox" });
+    var msg = el("div", { class: "muted", style: "white-space:pre-wrap;margin:8px 0" });
+    var logPre = el("pre", { class: "raw", style: "max-height:180px;overflow:auto;display:none" });
+    var timer = null;
+    var render = function (d) {
+      if (!d) return;
+      msg.textContent = "阶段: " + d.phase + " · " + (d.percent || 0) + "%\n当前版本: " + (d.version || "") + " · 线上版本: " + (d.latest || "") + (d.notes ? "\n更新说明: " + d.notes : "") + (d.message ? "\n" + d.message : "") + (d.error ? "\n错误: " + d.error : "");
+      if (d.log) { logPre.style.display = "block"; logPre.textContent = d.log; } else { logPre.style.display = "none"; }
+      if (["done", "error", "latest", "idle"].indexOf(d.phase) >= 0 && timer) { clearInterval(timer); timer = null; }
+    };
+    var refresh = function () { api("/system/update/status").then(function (r) { if (r.status === 200) render(r.data); }); };
+    var start = function (force) {
+      card._req = true;
+      api("/system/update", { method: "POST", body: { force: force, channel: chInp.value.trim() } }).then(function (r) {
+        if (r.status !== 200) { msg.textContent = "启动升级失败: " + jerr(r); return; }
+        render(r.data);
+        if (!timer) timer = setInterval(refresh, 800);
+      });
+    };
+    card.appendChild(el("div", { class: "row" }, [chInp, el("label", { style: "display:flex;gap:4px;align-items:center" }, [forceBox, "强制重新下载安装"]),
+      el("button", { class: "btn primary", text: "检查更新", onclick: function () { start(false); } }),
+      el("button", { class: "btn", text: "强制升级", onclick: function () { start(true); } }),
+      el("button", { class: "btn", text: t("refresh"), onclick: refresh })]));
+    card.appendChild(msg); card.appendChild(logPre);
+    refresh();
+  }
+  function renderTunnelPage(root) {
+    root.textContent = "";
+    root.appendChild(el("div", { class: "page-head" }, [el("h1", { text: "Tunnel 管理（仅手动启动，重启不自动恢复）" }), el("span", { class: "spacer" }),
+      el("button", { class: "btn", text: t("refresh"), onclick: function () { renderTunnelPage(root); } })]));
+    var warn = el("div", { class: "notice", style: "border-color:#c77;color:var(--fg)", text: "⚠ 公网暴露风险提示：Tunnel 会把本机 HTTP 服务（以及可选的入站 SSH）映射到公网。启用前请确认已设置 web.require_token / web.token 或强 dashboard 密码，避免未授权访问。" });
+    root.appendChild(warn);
+    var cfgCard = el("div", { class: "card" }, [el("h2", { text: "Tunnel 配置" }), el("div", { class: "muted", text: t("loading") })]);
+    var stCard = el("div", { class: "card" }, [el("h2", { text: "Tunnel 运行状态" })]);
+    root.appendChild(cfgCard); root.appendChild(stCard);
+    var inputs = {};
+    var stPre = el("pre", { class: "raw", text: "加载中…" });
+    var pollTimer = null;
+    var refreshStatus = function () {
+      api("/tunnel/status").then(function (r) {
+        if (r.status === 200 && r.data) {
+          var d = r.data;
+          stPre.textContent = "running: " + d.running + "  frp_ok: " + d.frp_ok + "\nurl: " + (d.url || "-") + "\ninbound_ssh_url: " + (d.inbound_ssh_url || "-") +
+            "\nremote_port: " + (d.remote_port || 0) + "  inbound_ssh_remote_port: " + (d.inbound_ssh_remote_port || 0) +
+            "\nerror: " + (d.error || "") + "\n--- log ---\n" + (d.log || "");
+          if (!d.running && pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+        }
+      });
+    };
+    var startPoll = function () { if (!pollTimer) pollTimer = setInterval(refreshStatus, 1200); };
+    var btnStart = el("button", { class: "btn primary", text: "启动 Tunnel", onclick: function () {
+      modalConfirm("公网暴露风险确认", "启动 Tunnel 会把本机服务经公网隧道暴露到外部，存在被未授权访问的风险；请确认已设置访问 Token（web.require_token / web.token），并确认这是你希望开启的映射。", function () {
+        toast("正在启动 Tunnel…");
+        api("/tunnel/start", { method: "POST", body: {} }).then(function (r) {
+          if (r.status !== 200) toast("启动失败: " + jerr(r)); else toast("Tunnel 已启动");
+          refreshStatus(); startPoll();
+        });
+      });
+    } });
+    var btnStop = el("button", { class: "btn danger", text: "停止 Tunnel", onclick: function () {
+      api("/tunnel/stop", { method: "POST", body: {} }).then(function (r) { toast(r.status === 200 ? "Tunnel 已停止" : jerr(r)); refreshStatus(); });
+    } });
+    stCard.appendChild(el("div", { class: "row" }, [btnStart, btnStop]));
+    stCard.appendChild(stPre);
+    api("/tunnel/config").then(function (r) {
+      cfgCard.textContent = ""; cfgCard.appendChild(el("h2", { text: "Tunnel 配置" }));
+      if (r.status !== 200 || !r.data) { cfgCard.appendChild(el("div", { class: "notice", text: jerr(r) })); return; }
+      var cfg = r.data;
+      var fields = [
+        ["server_addr", "服务器地址"], ["server_port", "服务器端口"], ["token", "Token（敏感）", "password"],
+        ["dashboard_user", "Dashboard 用户"], ["dashboard_password", "Dashboard 密码（敏感）", "password"], ["dashboard_port", "Dashboard 端口"],
+        ["exe_path", "客户端 exe_path（留空=同目录 eadk-tunnel）"], ["local_host", "本地映射主机"], ["local_port", "本地映射端口（0=当前 HTTP 端口）"],
+        ["http_port", "本地健康端口（0=默认 18087）"], ["remote_port", "公网 HTTP 端口（0=自动）"], ["proxy_name", "代理名（可选）"],
+        ["inbound_ssh_remote_port", "入站 SSH 公网端口（0=自动 28000-28999）"]
+      ];
+      var grid = el("div", { class: "grid2" });
+      fields.forEach(function (f) {
+        var k = f[0]; var inp = el("input", { class: "input", type: f[2] || "text", autocomplete: "off" });
+        inp.value = cfg[k] == null ? "" : cfg[k];
+        inputs[k] = inp; grid.appendChild(field(f[1], inp));
+      });
+      cfgCard.appendChild(grid);
+      var mapHttp = el("input", { type: "checkbox" }); mapHttp.checked = cfg.map_http !== false;
+      var mapSSH = el("input", { type: "checkbox" }); mapSSH.checked = !!cfg.map_inbound_ssh;
+      inputs.map_http = mapHttp; inputs.map_inbound_ssh = mapSSH;
+      cfgCard.appendChild(el("div", { class: "row" }, [el("label", {}, [mapHttp, " map_http（映射 Manager HTTP）"]), el("label", {}, [mapSSH, " map_inbound_ssh（映射共享入站 SSH 2222）"])]));
+      var msg = el("div", { class: "err-text" });
+      cfgCard.appendChild(el("div", { class: "row" }, [el("button", { class: "btn primary", text: t("save"), onclick: function () {
+        var body = {};
+        Object.keys(inputs).forEach(function (k) {
+          var inp = inputs[k]; var v = inp.type === "checkbox" ? inp.checked : inp.value;
+          if (inp.type !== "checkbox" && ["server_port", "dashboard_port", "local_port", "http_port", "remote_port", "inbound_ssh_remote_port"].indexOf(k) >= 0) {
+            if (v === "") return; v = parseInt(v, 10);
+          }
+          if (inp.type === "checkbox") body[k] = v;
+          else if (v !== "" && String(cfg[k]) !== String(v)) body[k] = v;
+        });
+        api("/tunnel/config", { method: "POST", body: body }).then(function (rr) {
+          if (rr.status !== 200) msg.textContent = jerr(rr); else { msg.textContent = ""; toast("Tunnel 配置已保存"); }
+        });
+      } }), msg]));
+    });
+    refreshStatus();
+    document.addEventListener("visibilitychange", function () { if (document.hidden && pollTimer) { clearInterval(pollTimer); pollTimer = null; } });
+  }
   function renderServicePage(root, title, endpoints) {
     root.textContent = "";
     root.appendChild(el("div", { class: "page-head" }, [el("h1", { text: title }), el("span", { class: "spacer" }),
@@ -598,7 +758,7 @@
     else if (page === "share") { renderServicePage(root, "Share 浏览", ["/share"]); }
     else if (page === "nfs") { renderServicePage(root, "NFS 管理", ["/nfs/status"]); }
     else if (page === "tcp-forward") { renderServicePage(root, "TCP 转发管理", ["/tcp-forward/status"]); }
-    else if (page === "tunnel") { renderServicePage(root, "Tunnel 管理（仅手动启动，重启不自动恢复）", ["/tunnel/status"]); }
+    else if (page === "tunnel") { renderTunnelPage(root); }
     else if (page === "relay") { renderServicePage(root, "继电器管理", ["/relays"]); }
     else if (page === "board-actions") { renderServicePage(root, "板卡按钮管理", ["/actions", "/boards"]); }
     else if (page === "button-script") { renderServicePage(root, "按钮脚本编辑", ["/actions"]); }
@@ -634,6 +794,14 @@
 
   function boot() {
     bindChrome(); sidebarControls();
+    api("/health").then(function (r) {
+      if (r.status === 200 && r.data && r.data.expired) {
+        var root = document.getElementById("page-root") || document.body;
+        var banner = el("div", { class: "notice", style: "border-color:#c77;margin:8px 0;color:var(--fg)" });
+        banner.textContent = "当前版本（" + (r.data.version || "") + "）已超过 " + (r.data.expire_days || 180) + " 天有效期，业务 API 已停用。请前往配置中心的“系统升级”自助升级，或访问 " + (r.data.releases || "") + " 手动下载完整安装包。";
+        if (root.parentNode) root.parentNode.insertBefore(banner, root);
+      }
+    });
     loadBoot().then(function () { applyUI(); renderPage(); });
     setInterval(function () { if (document.body.dataset.page !== "dashboard" && !document.hidden) refreshStatus(); }, 5000);
   }

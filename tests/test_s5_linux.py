@@ -318,9 +318,9 @@ def main() -> int:
         def t04_help():
             s, h, txt = inst.text("GET", "/agent-help")
             assert s == 200 and "text/plain" in h.get("Content-Type", "") and "# SSH Bridge v5 Agent 手册" in txt, (s, h.get("Content-Type"))
-            assert "公开操作总览（74 条）" in txt and all(k in txt for k in ("resize", "ui_settings", "feedback", "/lock", "/boards")), txt[:200]
+            assert "公开操作总览（79 条）" in txt and all(k in txt for k in ("resize", "ui_settings", "feedback", "/lock", "/boards")), txt[:200]
             s, h, html = inst.text("GET", "/agent-help", headers={"Accept": "text/html"})
-            assert s == 200 and "text/html" in h.get("Content-Type", "") and "<table>" in html and "公开操作总览（74 条）" in html
+            assert s == 200 and "text/html" in h.get("Content-Type", "") and "<table>" in html and "公开操作总览（79 条）" in html
             s, h, html2 = inst.text("GET", "/agent-help?format=html")
             assert s == 200 and "text/html" in h.get("Content-Type", "") and "Agent 手册" in html2
             s, h, txt2 = inst.text("GET", "/agent-help?raw=1", headers={"Accept": "text/html"})

@@ -166,6 +166,10 @@ func TestRouteRegistry(t *testing.T) {
 		"GET /tcp_forward/status", "GET /tcp_forward/config", "POST /tcp_forward/config", "GET /tcp_forward/map",
 		"GET /share/tools/eadk_board.md", "GET /share/tools/eadk_board.py",
 		"GET /tcp-forward/status", "GET /tcp-forward/config", "POST /tcp-forward/config", "GET /tcp-forward/map",
+		// S-9 新增发文件 / Tunnel / 自升级 / Link 配置路由
+		"POST /send_file", "GET /send_file/progress", "POST /xmodem", "GET /xmodem/progress",
+		"POST /link/configure", "POST /system/update", "GET /system/update/status",
+		"GET /tunnel/config", "POST /tunnel/config", "GET /tunnel/status", "POST /tunnel/start", "POST /tunnel/stop",
 	}
 	if len(routes) != len(want) {
 		t.Fatalf("路由数应为 %d，实际 %d: %v", len(want), len(routes), routes)

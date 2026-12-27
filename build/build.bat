@@ -51,6 +51,10 @@ set "GOARCH=amd64"
 echo [build] windows/amd64 version %VER%
 "%GOEXE%" build -trimpath -ldflags "%LDFLAGS%" -o "%OUT%\ssh_bridge_manager.exe" .\cmd\ssh_bridge_manager
 if errorlevel 1 goto :fail
+"%GOEXE%" build -trimpath -ldflags "%LDFLAGS%" -o "%OUT%\ssh_bridge_updater.exe" .\cmd\ssh_bridge_updater
+if errorlevel 1 goto :fail
+"%GOEXE%" build -trimpath -ldflags "%LDFLAGS%" -o "%OUT%\eadk-tunnel.exe" .\cmd\eadk-tunnel
+if errorlevel 1 goto :fail
 if /i "%TARGET%"=="win" goto :ok
 
 :linux
@@ -60,9 +64,17 @@ echo [build] linux/amd64 version %VER%
 if not exist "%OUT%\linux" mkdir "%OUT%\linux"
 "%GOEXE%" build -trimpath -ldflags "%LDFLAGS%" -o "%OUT%\linux\ssh_bridge_manager" .\cmd\ssh_bridge_manager
 if errorlevel 1 goto :fail
+"%GOEXE%" build -trimpath -ldflags "%LDFLAGS%" -o "%OUT%\linux\ssh_bridge_updater" .\cmd\ssh_bridge_updater
+if errorlevel 1 goto :fail
+"%GOEXE%" build -trimpath -ldflags "%LDFLAGS%" -o "%OUT%\linux\eadk-tunnel" .\cmd\eadk-tunnel
+if errorlevel 1 goto :fail
 set "GOOS="
 set "GOARCH="
 "%GOEXE%" run .\tools\checkstatic "%OUT%\linux\ssh_bridge_manager"
+if errorlevel 1 goto :fail
+"%GOEXE%" run .\tools\checkstatic "%OUT%\linux\ssh_bridge_updater"
+if errorlevel 1 goto :fail
+"%GOEXE%" run .\tools\checkstatic "%OUT%\linux\eadk-tunnel"
 if errorlevel 1 goto :fail
 
 :ok

@@ -436,7 +436,7 @@ def main() -> int:
         # ---------- L01 状态/操作/页面/扫描/工具文档 ----------
         def l01_basics():
             s, _, ops, _ = inst.req("GET", "/operations")
-            assert s == 200 and ops["count"] == 74 and len(ops["operations"]) == 74, (s, ops.get("count"))
+            assert s == 200 and ops["count"] == 79 and len(ops["operations"]) == 79, (s, ops.get("count"))
             names = {o["name"] for o in ops["operations"]}
             need = {"agent_scan", "tftp_status", "tftp_ips", "tftp_config", "tftp_files", "tftp_abspath",
                     "tftp_mkdir", "tftp_upload", "tftp_download", "tftp_md5", "tftp_delete", "tftp_rename",
@@ -444,7 +444,7 @@ def main() -> int:
                     "tcp_forward_config", "tcp_forward_map", "cli_wrap_doc", "cli_wrap_py"}
             assert need <= names, need - names
             s, _, hp, _ = inst.req("GET", "/api/help")
-            assert s == 200 and hp["operations"] == ops["operations"] and len(hp["examples"]) == 74, (s, len(hp.get("examples", [])))
+            assert s == 200 and hp["operations"] == ops["operations"] and len(hp["examples"]) == 79, (s, len(hp.get("examples", [])))
 
             s, _, st, _ = inst.req("GET", "/tftp/status")
             assert s == 200 and st["ok"] is True and st["running"] is False and st["enable"] is False, st
@@ -486,7 +486,7 @@ def main() -> int:
             s, h, _, raw = inst.req("GET", "/share/tools/../secret-share-canary.txt")
             assert s in (400, 403, 404) and CANARY.encode() not in raw, (s, raw[:100])
 
-        runner.check("S8-L01", "TC-FILE-019/021、TC-NET-006/009：/operations 74、/tftp 状态字段、/tftp/ips、/agent/scan、页面/别名、工具下载与 py 语法、工具路径穿越拒绝", l01_basics)
+        runner.check("S8-L01", "TC-FILE-019/021、TC-NET-006/009：/operations 79、/tftp 状态字段、/tftp/ips、/agent/scan、页面/别名、工具下载与 py 语法、工具路径穿越拒绝", l01_basics)
 
         # ---------- L02 路径安全矩阵 ----------
         def l02_path_security():

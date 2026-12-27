@@ -70,11 +70,11 @@ def main() -> int:
             s, _, ops, _ = req("GET", "/operations")
             arr = ops["operations"]
             names = [o["name"] for o in arr]
-            assert s == 200 and len(arr) == 74, (len(arr), names)
+            assert s == 200 and len(arr) == 79, (len(arr), names)
             need = ["lock", "unlock", "agent_probe", "agent_state", "agent_exec", "send_keys", "wait", "expect", "events", "boards"]
             assert all(n in names for n in need), [n for n in need if n not in names]
             s, _, hp, _ = req("GET", "/api/help")
-            assert s == 200 and hp["operations"] == arr and len(hp["examples"]) == 74
+            assert s == 200 and hp["operations"] == arr and len(hp["examples"]) == 79
             s, _, st, _ = req("GET", "/status?board=SER_A")
             assert s == 200 and st.get("agent_lock") is None, st.get("agent_lock")
             s, _, b, _ = req("POST", "/lock", {"board": "SER_A", "ttl_ms": 4000}, sid="win-owner-1", headers={"X-Agent-Host": "winhost"})
@@ -123,7 +123,7 @@ def main() -> int:
             s, _, eb, _ = req("POST", "/lock", {"board": "SER_A", "ttl_ms": 86400001})
             assert s == 400 and eb.get("error") == "invalid ttl_ms", (s, eb)
 
-        runner.check("S4-W01", "/operations 74 含 10 新操作；锁获取/续租/status/423 清单/无 SID write 豁免/TTL 过期事件/参数校验", w01_lock)
+        runner.check("S4-W01", "/operations 79 含 10 新操作；锁获取/续租/status/423 清单/无 SID write 豁免/TTL 过期事件/参数校验", w01_lock)
 
         # ---------- W02 probe / state / wait ----------
         def w02_probe_wait():

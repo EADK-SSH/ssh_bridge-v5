@@ -549,6 +549,34 @@ func (s *Store) UpdateBasic(fields map[string]any) (ApplyResult, *FieldError, er
 	return res, nil, nil
 }
 
+// UpdateSection 按顶层段做逐键浅合并：只覆盖 patch 中出现的键，整份配置校验通过后原子写盘。
+// 用于 /tunnel/config、/link/configure 等“局部配置”入口，避免暴露整份配置。
+func (s *Store) UpdateSection(section string, patch map[string]any) (ApplyResult, *FieldError, error) {
+	cand := cloneMap(s.Snapshot())
+	sec, ok := asMap(cand[section])
+	if !ok || sec == nil {
+		sec = map[string]any{}
+		cand[section] = sec
+	}
+	for k, v := range patch {
+		sec[k] = cloneValue(v)
+	}
+	cand = CompleteConfig(cand, s.env)
+	if fe := Validate(cand, s.env); fe != nil {
+		return ApplyResult{}, fe, nil
+	}
+	Normalize(cand, s.env)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := SaveAtomic(s.configPath, cand); err != nil {
+		return ApplyResult{}, nil, err
+	}
+	res := diffConfig(s.root, cand)
+	s.root = cand
+	s.note = ""
+	return res, nil, nil
+}
+
 // Reload 重新读取磁盘上的 config.json 并校验；成功则切换内存真源，失败保持旧配置。
 func (s *Store) Reload() (ApplyResult, *FieldError, error) {
 	raw, err := readFileRetry(s.configPath)

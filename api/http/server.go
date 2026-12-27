@@ -18,8 +18,11 @@ import (
 	"ssh-bridge-v5/core/lock"
 	"ssh-bridge-v5/core/version"
 	"ssh-bridge-v5/peripheral"
+	"ssh-bridge-v5/peripheral/tunnel"
 	"ssh-bridge-v5/service/device"
 	"ssh-bridge-v5/service/events"
+	"ssh-bridge-v5/service/sendfile"
+	"ssh-bridge-v5/service/updater"
 )
 
 // Options 是 HTTP 服务启动参数。后续里程碑陆续追加依赖（通道注册表、配置、
@@ -53,6 +56,12 @@ type Options struct {
 	Device *device.Service
 	// Peripheral 是外围服务管理器（S-8 起提供 /tftp/*、/share/*、/nfs/*、/tcp_forward/*、发现与 /agent/scan）；nil 时自动创建但不主动 Apply。
 	Peripheral *peripheral.Manager
+	// SendFile 是串口发文件管理器（S-9）；nil 时自动创建。
+	SendFile *sendfile.Manager
+	// Tunnel 是 Tunnel 子进程管理器（S-9）；nil 时按 Store/WorkDir 自动创建。
+	Tunnel *tunnel.Manager
+	// Updater 是自升级服务（S-9）；nil 时自动创建（不产生文件副作用，需主程序显式 Init）。
+	Updater *updater.Service
 }
 
 // Server 持有 HTTP 服务器与路由表。
@@ -75,6 +84,9 @@ type Server struct {
 	lastStates   map[string]string
 	device       *device.Service
 	periph       *peripheral.Manager
+	sendfile     *sendfile.Manager
+	tunnel       *tunnel.Manager
+	updater      *updater.Service
 }
 
 // New 创建 HTTP 服务并注册全部已实现路由。
@@ -134,6 +146,37 @@ func New(opts Options) *Server {
 		})
 	}
 	s.periph = opts.Peripheral
+	wd := "."
+	if opts.Store != nil {
+		wd, _ = opts.Store.ResolvedDirs()
+	}
+	exeDir := ""
+	if exe, err := os.Executable(); err == nil {
+		exeDir = filepath.Dir(exe)
+	}
+	portFn := func() int {
+		if opts.HTTPPort > 0 {
+			return opts.HTTPPort
+		}
+		if opts.Store != nil {
+			if p := opts.Store.HTTPPort(); p > 0 {
+				return p
+			}
+		}
+		return 18081
+	}
+	if opts.SendFile == nil {
+		opts.SendFile = sendfile.NewManager()
+	}
+	if opts.Tunnel == nil {
+		opts.Tunnel = tunnel.New(tunnel.Options{Store: opts.Store, WorkDir: wd, ExeDir: exeDir, HTTPPort: portFn})
+	}
+	if opts.Updater == nil {
+		opts.Updater = updater.New(updater.Options{WorkDir: wd, ExeDir: exeDir})
+	}
+	s.sendfile = opts.SendFile
+	s.tunnel = opts.Tunnel
+	s.updater = opts.Updater
 	s.lastStates = map[string]string{}
 	s.registerRoutes()
 	s.startObserver()
@@ -325,6 +368,21 @@ func (s *Server) registerRoutes() {
 	s.rt.Handle(http.MethodPost, "/tcp-forward/config", s.handleTCPConfig)
 	s.rt.Handle(http.MethodGet, "/tcp-forward/map", s.handleTCPMap)
 	s.rt.HandlePrefix("/share/", s.handleShareFile)
+
+	// S-9 M8：串口发文件、Tunnel、自升级与过期策略
+	s.op("send_file", "POST", "/send_file", "串口发文件（xmodem/ymodem/kermit/srec/zmodem仅Windows/raw，阻塞到完成，过锁）", "bearer", "", s.handleSendFile)
+	s.op("send_file_progress", "GET", "/send_file/progress", "全局最近一次发文件进度（state 0闲置/1运行/2完成/3错误）", "bearer", "", s.handleSendFileProgress)
+	s.rt.Handle(http.MethodPost, "/xmodem", s.handleSendFile)
+	s.rt.Handle(http.MethodGet, "/xmodem/progress", s.handleSendFileProgress)
+	s.op("link_configure", "POST", "/link/configure", "更新 SSH Link 配置并写盘（空 target_password 不改）", "bearer", "", s.handleLinkConfigure)
+	s.op("system_update", "POST", "/system/update", "启动自升级（force/channel 可选；过期状态仍可用）", "bearer", "", s.handleSystemUpdateStart)
+	s.op("system_update_status", "GET", "/system/update/status", "自升级状态（phase/percent/message/log/version/latest）", "bearer", "", s.handleSystemUpdateStatus)
+	// Tunnel 不在 /operations 公开给 Agent，帮助不列其调用操作
+	s.rt.Handle(http.MethodGet, "/tunnel/config", s.handleTunnelConfig)
+	s.rt.Handle(http.MethodPost, "/tunnel/config", s.handleTunnelConfig)
+	s.rt.Handle(http.MethodGet, "/tunnel/status", s.handleTunnelStatus)
+	s.rt.Handle(http.MethodPost, "/tunnel/start", s.handleTunnelStart)
+	s.rt.Handle(http.MethodPost, "/tunnel/stop", s.handleTunnelStop)
 
 	s.registerWebRoutes()
 

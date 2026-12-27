@@ -24,8 +24,10 @@ import (
 	"ssh-bridge-v5/core/inbound"
 	"ssh-bridge-v5/core/version"
 	"ssh-bridge-v5/peripheral"
+	"ssh-bridge-v5/peripheral/tunnel"
 	"ssh-bridge-v5/service/device"
 	"ssh-bridge-v5/service/events"
+	"ssh-bridge-v5/service/updater"
 )
 
 const (
@@ -111,6 +113,10 @@ func serve(workDir, host string, port int) error {
 	if exe, e := os.Executable(); e == nil {
 		exeDir = filepath.Dir(exe)
 	}
+	if version.Expired(time.Now()) {
+		fmt.Printf("[manager] 警告：当前版本 %s 已过期（构建 %s，过期 %s），业务 API 已停用；静态页面与 /system/update 升级入口继续可用。\n",
+			version.Version, version.BuildUTCString(), version.ExpireUTCString())
+	}
 	httpPortForPeripheral := port
 	if httpPortForPeripheral == 0 {
 		httpPortForPeripheral = store.HTTPPort()
@@ -118,6 +124,18 @@ func serve(workDir, host string, port int) error {
 	periph := peripheral.New(peripheral.Options{Store: store, WorkDir: wd, ExeDir: exeDir, HostIP: hostIPFn, HTTPPort: func() int { return httpPortForPeripheral }})
 	periph.Apply()
 	defer periph.Close()
+	portFn := func() int { return port }
+	tunnelMgr := tunnel.New(tunnel.Options{Store: store, WorkDir: wd, ExeDir: exeDir, HTTPPort: portFn})
+	defer tunnelMgr.Close()
+	exitCh := make(chan struct{}, 1)
+	requestExit := func() {
+		select {
+		case exitCh <- struct{}{}:
+		default:
+		}
+	}
+	updaterSvc := updater.New(updater.Options{WorkDir: wd, ExeDir: exeDir, RequestExit: requestExit})
+	updaterSvc.Init()
 	srv := httpapi.New(httpapi.Options{
 		ListenAddr:     ln.Addr().String(),
 		HTTPPort:       port,
@@ -130,6 +148,8 @@ func serve(workDir, host string, port int) error {
 		Events:         evRing,
 		Device:         devSvc,
 		Peripheral:     periph,
+		Tunnel:         tunnelMgr,
+		Updater:        updaterSvc,
 	})
 	var inSrv *inbound.Server
 	if inboundEnable {
@@ -165,6 +185,15 @@ func serve(workDir, host string, port int) error {
 		return nil
 	case sig := <-sigc:
 		fmt.Printf("[manager] 收到信号 %v，正在退出…\n", sig)
+		if inSrv != nil {
+			_ = inSrv.Close()
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		_ = srv.Shutdown(ctx)
+		return nil
+	case <-exitCh:
+		fmt.Printf("[manager] 自升级已交接，旧进程退出…\n")
 		if inSrv != nil {
 			_ = inSrv.Close()
 		}

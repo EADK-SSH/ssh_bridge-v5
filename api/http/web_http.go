@@ -19,6 +19,7 @@ import (
 
 	"ssh-bridge-v5/api/help"
 	"ssh-bridge-v5/api/schema"
+	"ssh-bridge-v5/core/version"
 	webui "ssh-bridge-v5/web"
 )
 
@@ -169,6 +170,11 @@ func (s *Server) handleWebUI(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) authMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// 过期停用：除 /health、/version、/system/update* 与静态页面/资源外全部 403 api_disabled
+		if version.Expired(s.opts.Now()) && !expiredExemptPath(r.URL.Path) {
+			s.writeAPIDisabled(w, r)
+			return
+		}
 		if s.opts.Store != nil {
 			web := s.opts.Store.Section("web")
 			req, _ := web["require_token"].(bool)
@@ -555,6 +561,8 @@ def main():
         r = call(a, "POST", path, body, headers)
     sys.stdout.write(r[1].decode("utf-8", "replace"))
     if r[0] >= 400:
+        if r[0] == 403 and b"api_disabled" in r[1]:
+            sys.exit(2)
         sys.exit(1)
 
 if __name__ == "__main__":
@@ -579,6 +587,11 @@ func helpMarkdown(ops []help.Operation, channel, base string) string {
 	b.WriteString("- 日志游标：`/log` 的 `X-Log-Epoch` + `X-Log-Total` 是绝对坐标；增量读取使用 `?since=&epoch=`；软清递增 epoch。\n")
 	b.WriteString("- 等待与序列：优先用 `/wait`（text/state/idle）与 `/expect` 代替固定 sleep；超时返回 200 且 `timed_out:true`。\n")
 	b.WriteString("- 鉴权：`web.require_token=true` 时业务接口需 `Authorization: Bearer <token>`；`/health`、`/version` 与静态页面无需 Token。\n\n")
+	b.WriteString("## 网络概念对照（三者不要混淆）\n\n")
+	b.WriteString("| 概念 | 方向 | 用途 | Agent 公开操作 |\n|---|---|---|---|\n")
+	b.WriteString("| 共享入站 SSH 网关 | 他人/Agent → 桥 | 外部客户端连到本桥提供的共享 SSH 入口 | 是（`/inbound_ssh/*`） |\n")
+	b.WriteString("| 板网 TCP 转发 | 桥 → 板卡 22 | 桥代替 Agent 连接板卡网段的 TCP 服务 | 是（`/tcp_forward/*`） |\n")
+	b.WriteString("| Tunnel | 桥 → 公网 | 把桥的 HTTP 服务与可选入站 SSH 映射到公网，风险最高 | 否：不列入公开操作，仅由人工在网页/桌面确认后手动启停，重启不自动恢复 |\n\n")
 	if channel != "" {
 		b.WriteString("## 当前通道上下文：" + channel + "\n\n")
 		b.WriteString("```sh\n")
@@ -624,6 +637,11 @@ func helpHTML(ops []help.Operation, channel, base string) string {
 	b.WriteString("<h2>核心约定</h2><ul><li>Agent 锁只约束其他 SID 的受锁写入口，人类键入/无 SID /write 永不被拦。</li>")
 	b.WriteString("<li>日志游标使用 X-Log-Epoch + X-Log-Total；增量读取 /log?since=&amp;epoch=。</li>")
 	b.WriteString("<li>优先用 /wait 与 /expect 代替固定 sleep；超时返回 200 timed_out:true。</li></ul>")
+	b.WriteString("<h2>网络概念对照（三者不要混淆）</h2><table><thead><tr><th>概念</th><th>方向</th><th>用途</th><th>Agent 公开操作</th></tr></thead><tbody>")
+	b.WriteString("<tr><td>共享入站 SSH 网关</td><td>他人/Agent → 桥</td><td>外部客户端连到本桥提供的共享 SSH 入口</td><td>是（/inbound_ssh/*）</td></tr>")
+	b.WriteString("<tr><td>板网 TCP 转发</td><td>桥 → 板卡 22</td><td>桥代替 Agent 连接板卡网段的 TCP 服务</td><td>是（/tcp_forward/*）</td></tr>")
+	b.WriteString("<tr><td>Tunnel</td><td>桥 → 公网</td><td>把桥的 HTTP 服务与可选入站 SSH 映射到公网，风险最高</td><td>否：不列入公开操作，仅由人工在网页/桌面确认后手动启停，重启不自动恢复</td></tr>")
+	b.WriteString("</tbody></table>")
 	b.WriteString("<p><a href=\"/api/help\">/api/help</a> · <a href=\"/operations\">/operations</a> · <a href=\"/agent-help?format=md\">Markdown 原文</a></p></body></html>")
 	return b.String()
 }

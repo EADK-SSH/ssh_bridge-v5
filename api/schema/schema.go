@@ -210,7 +210,7 @@ func All(env Env) []Group {
 				fSecret("tunnel.dashboard_password", "", false, "面板密码", "服务端面板密码"),
 				fStr("tunnel.local_host", DefaultTunnelLocalHost, false, false, "本地监听地址", "本地转发目标地址"),
 				fInt("tunnel.local_port", 0, 0, 65535, false, false, "本地端口", "0 表示自动使用 HTTP 端口"),
-				fInt("tunnel.http_port", DefaultTunnelHTTPPort, 1, 65535, false, false, "本地 HTTP 映射端口", "公网映射到本机 Manager HTTP 的本地端口"),
+				fInt("tunnel.http_port", DefaultTunnelHTTPPort, 0, 65535, false, false, "本地 HTTP 映射端口", "0 表示使用默认 18087"),
 				fInt("tunnel.remote_port", 0, 0, 65535, false, false, "远端 HTTP 端口", "0 表示自动"),
 				fBool("tunnel.map_http", true, false, false, "映射 HTTP", "map_http 与 map_inbound_ssh 至少一个为真"),
 				fBool("tunnel.map_inbound_ssh", false, false, false, "映射入站 SSH", "公网端口 28000–28999 自动分配"),
