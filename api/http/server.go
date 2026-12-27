@@ -7,12 +7,15 @@ import (
 	"net"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"ssh-bridge-v5/api/help"
 	"ssh-bridge-v5/api/schema"
 	"ssh-bridge-v5/core/bridge"
+	"ssh-bridge-v5/core/lock"
 	"ssh-bridge-v5/core/version"
+	"ssh-bridge-v5/service/events"
 )
 
 // Options 是 HTTP 服务启动参数。后续里程碑陆续追加依赖（通道注册表、配置、
@@ -38,6 +41,10 @@ type Options struct {
 	Bridge *bridge.Manager
 	// Now 时钟（测试可注入）。
 	Now func() time.Time
+	// Locks 是 Agent 租约锁表（S-4）；nil 时 New 自动创建。
+	Locks *lock.Manager
+	// Events 是 2048 条内存事件时间线（S-4）；nil 时 New 自动创建。
+	Events *events.Ring
 }
 
 // Server 持有 HTTP 服务器与路由表。
@@ -48,6 +55,16 @@ type Server struct {
 
 	opsMu sync.RWMutex
 	ops   []help.Operation
+
+	locks        *lock.Manager
+	events       *events.Ring
+	waitCount    atomic.Int64
+	expectCount  atomic.Int64
+	execSeq      atomic.Uint32
+	observerStop chan struct{}
+	observerOnce sync.Once
+	stateMu      sync.Mutex
+	lastStates   map[string]string
 }
 
 // New 创建 HTTP 服务并注册全部已实现路由。
@@ -59,10 +76,21 @@ func New(opts Options) *Server {
 		opts.BridgeCount = func() int { return 0 }
 	}
 	s := &Server{opts: opts, rt: NewRouter()}
+	if opts.Locks == nil {
+		opts.Locks = lock.New(nil)
+	}
+	if opts.Events == nil {
+		opts.Events = events.New(nil)
+	}
+	s.opts = opts
+	s.locks = opts.Locks
+	s.events = opts.Events
+	s.lastStates = map[string]string{}
 	s.registerRoutes()
+	s.startObserver()
 	s.srv = &http.Server{
 		Addr:              opts.ListenAddr,
-		Handler:           s.rt,
+		Handler:           s.eventMiddleware(s.rt),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	return s
@@ -167,13 +195,35 @@ func (s *Server) registerRoutes() {
 	s.op("ws_log", "GET", "/ws/log", "WebSocket 实时日志流（?board=&since=&epoch=；上行 TEXT/BINARY 帧写入通道）",
 		"bearer", "", s.handleWSLog)
 
+	// S-4 M3 锁 / 探测 / 等待 / 序列 / 时间线 / 通道增删改
+	s.op("lock", "POST", "/lock", "获取或续租通道 Agent 锁（同 SID 续租刷新，TTL 默认 60000ms）",
+		"bearer", "", s.handleLock)
+	s.op("unlock", "POST", "/unlock", "释放通道 Agent 锁（缺 session_id 400；非持有者 423）",
+		"bearer", "", s.handleUnlock)
+	s.op("agent_probe", "GET", "/agent/probe", "只读探测通道终端状态（shell/login/password/uboot/unknown/disconnected）",
+		"bearer", "", s.handleAgentProbe)
+	s.op("agent_state", "GET", "/agent/state", "Agent 视图：全部通道或单通道探测 + 按钮摘要 + log_bytes",
+		"bearer", "", s.handleAgentState)
+	s.op("agent_exec", "POST", "/agent/exec", "持 exec_mutex 执行命令并以标记精确截取输出",
+		"bearer", "", s.handleAgentExec)
+	s.op("send_keys", "POST", "/send_keys", "按 §6.2 键表发送按键序列（once 或 duration/interval 循环）",
+		"bearer", "", s.handleSendKeys)
+	s.op("wait", "POST", "/wait", "只读等待日志文本/状态/静默（不取锁、不写事件、并发上限 64）",
+		"bearer", "", s.handleWait)
+	s.op("expect", "POST", "/expect", "有界等待-应答序列（1–16 步，超时不发，并发上限 32）",
+		"bearer", "", s.handleExpect)
+	s.op("events", "GET", "/events", "查询内存操作时间线（2048 条环，分页/过滤/truncated）",
+		"bearer", "", s.handleEvents)
+	s.op("boards", "GET/POST", "/boards", "列出或单查通道配置；POST op=add/delete/enable/set_buttons 增删改并热应用",
+		"bearer", "", s.handleBoards)
+
 	// 非公开操作路由
 	s.rt.Handle(http.MethodGet, "/version", s.handleHealth)
 	s.rt.Handle(http.MethodGet, "/config/schema", s.handleConfigSchema)
 }
 
 // Handler 返回根 http.Handler（测试可直接用 httptest）。
-func (s *Server) Handler() http.Handler { return s.rt }
+func (s *Server) Handler() http.Handler { return s.eventMiddleware(s.rt) }
 
 // Routes 返回已注册路由。
 func (s *Server) Routes() []RouteInfo { return s.rt.Routes() }
@@ -185,7 +235,10 @@ func (s *Server) Serve(ln net.Listener) error { return s.srv.Serve(ln) }
 func (s *Server) ListenAndServe() error { return s.srv.ListenAndServe() }
 
 // Shutdown 优雅关闭。
-func (s *Server) Shutdown(ctx context.Context) error { return s.srv.Shutdown(ctx) }
+func (s *Server) Shutdown(ctx context.Context) error {
+	s.observerOnce.Do(func() { close(s.observerStop) })
+	return s.srv.Shutdown(ctx)
+}
 
 // HealthInfo 是 /health 与 /version 的同构响应体（设计文档 §4.2 #65）。
 type HealthInfo struct {

@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"ssh-bridge-v5/core/bridge"
+	"ssh-bridge-v5/service/events"
 )
 
 // ---- 标准库自实现 RFC 6455 WebSocket（零第三方依赖，设计文档 §2.8） ----
@@ -326,7 +327,7 @@ func (w *wsWriter) readLoop(ch *bridge.SerialChannel) {
 //   - 背压：待发 >256KiB 跳过本轮且不推进游标；恢复时游标早于 total-cap 直接 4001 resync: truncated；
 //   - 软清/重建/删除（epoch 变化或通道关闭）→ 4001 resync: epoch。
 func (s *Server) handleWSLog(w http.ResponseWriter, r *http.Request) {
-	ch, _, ok := s.resolveLogChannel(w, r)
+	ch, chName, ok := s.resolveLogChannel(w, r)
 	if !ok {
 		return
 	}
@@ -381,6 +382,24 @@ func (s *Server) handleWSLog(w http.ResponseWriter, r *http.Request) {
 
 	ring := ch.Ring()
 	ws := newWSWriter(conn, rw.Reader)
+	remoteHost := ""
+	if rh, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		remoteHost = rh
+	} else {
+		remoteHost = r.RemoteAddr
+	}
+	var remotePtr *string
+	if remoteHost != "" {
+		remotePtr = events.StrPtr(remoteHost)
+	}
+	s.emit(events.Event{
+		Kind:    "session",
+		Op:      "session.open",
+		Channel: events.StrPtr(chName),
+		Actor:   events.Actor{Type: "human", Remote: remotePtr},
+		OK:      true,
+		Detail:  map[string]any{"protocol": "ws", "phase": "open"},
+	})
 	readerDone := make(chan struct{})
 	go func() {
 		defer close(readerDone)
@@ -478,4 +497,22 @@ func (s *Server) handleWSLog(w http.ResponseWriter, r *http.Request) {
 	ws.forceStop()
 	_ = conn.Close()
 	<-readerDone
+	// 把关闭码/原因补记到 session.close（defer 中读取局部变量）。
+	s.emit(events.Event{
+		Kind:    "session",
+		Op:      "session.close",
+		Channel: events.StrPtr(chName),
+		Actor:   events.Actor{Type: "human", Remote: remotePtr},
+		OK:      true,
+		Detail: func() map[string]any {
+			d := map[string]any{"protocol": "ws", "phase": "close"}
+			if closeCode != 0 {
+				d["close_code"] = closeCode
+			}
+			if closeReason != "" {
+				d["reason"] = closeReason
+			}
+			return d
+		}(),
+	})
 }

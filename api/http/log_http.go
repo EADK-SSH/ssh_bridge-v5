@@ -194,7 +194,7 @@ func (s *Server) handleLogClear(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ch, name, ok := s.resolveSerialBody(w, m)
-	if !ok {
+	if !ok || !s.guardLock(w, r, m, name) {
 		return
 	}
 	cleared, epoch, total := ch.LogClear()

@@ -93,7 +93,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 			respondBridgeErr(w, err, false)
 			return
 		}
-		st := ch.Status()
+		st := s.decorateStatus(ch.Status())
 		if agentView {
 			st["view"] = "agent"
 		}
@@ -107,6 +107,9 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		bridges = s.opts.Bridge.Statuses()
 		if names == nil {
 			names = []string{}
+		}
+		for _, b := range bridges {
+			s.decorateStatus(b)
 		}
 	}
 	resp := map[string]any{

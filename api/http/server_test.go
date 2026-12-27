@@ -142,6 +142,10 @@ func TestRouteRegistry(t *testing.T) {
 		// S-3 新增日志完整面路由
 		"GET /log", "POST /log/clear", "GET /log/download", "GET /agent/log",
 		"POST /agent/mark", "POST /log/disk", "GET /ws/log",
+		// S-4 新增锁/探测/等待/序列/时间线/通道增删改路由
+		"POST /lock", "POST /unlock", "GET /agent/probe", "GET /agent/state",
+		"POST /agent/exec", "POST /send_keys", "POST /wait", "POST /expect",
+		"GET /events", "GET /boards", "POST /boards",
 	}
 	if len(routes) != len(want) {
 		t.Fatalf("S-3 路由数应为 %d，实际 %d: %v", len(want), len(routes), routes)

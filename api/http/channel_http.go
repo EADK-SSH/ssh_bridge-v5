@@ -219,15 +219,15 @@ func (s *Server) handleSerialOpen(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ch, _, ok := s.resolveSerialBody(w, m)
-	if !ok {
+	ch, name, ok := s.resolveSerialBody(w, m)
+	if !ok || !s.guardLock(w, r, m, name) {
 		return
 	}
 	if err := ch.Open(); err != nil {
 		respondBridgeErr(w, err, false)
 		return
 	}
-	WriteJSON(w, http.StatusOK, ch.Status())
+	WriteJSON(w, http.StatusOK, s.decorateStatus(ch.Status()))
 }
 
 // handleSerialClose 实现 POST /serial/close。
@@ -236,15 +236,15 @@ func (s *Server) handleSerialClose(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ch, _, ok := s.resolveSerialBody(w, m)
-	if !ok {
+	ch, name, ok := s.resolveSerialBody(w, m)
+	if !ok || !s.guardLock(w, r, m, name) {
 		return
 	}
 	if err := ch.Close(); err != nil {
 		respondBridgeErr(w, err, false)
 		return
 	}
-	WriteJSON(w, http.StatusOK, ch.Status())
+	WriteJSON(w, http.StatusOK, s.decorateStatus(ch.Status()))
 }
 
 // handleSerialBreak 实现 POST /serial/break（ms 字段忽略）。
@@ -253,15 +253,15 @@ func (s *Server) handleSerialBreak(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ch, _, ok := s.resolveSerialBody(w, m)
-	if !ok {
+	ch, name, ok := s.resolveSerialBody(w, m)
+	if !ok || !s.guardLock(w, r, m, name) {
 		return
 	}
 	if err := ch.SendBreak(); err != nil {
 		respondBridgeErr(w, err, false)
 		return
 	}
-	WriteJSON(w, http.StatusOK, ch.Status())
+	WriteJSON(w, http.StatusOK, s.decorateStatus(ch.Status()))
 }
 
 // handleSerialConfigure 实现 POST /serial/configure。
@@ -271,7 +271,7 @@ func (s *Server) handleSerialConfigure(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ch, name, ok := s.resolveSerialBody(w, m)
-	if !ok {
+	if !ok || !s.guardLock(w, r, m, name) {
 		return
 	}
 	var upd bridge.SerialUpdate
@@ -303,7 +303,7 @@ func (s *Server) handleSerialConfigure(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	WriteJSON(w, http.StatusOK, ch.Status())
+	WriteJSON(w, http.StatusOK, s.decorateStatus(ch.Status()))
 }
 
 // handleSerialLines 实现 POST /serial/lines：只改请求中给出的线。
@@ -312,8 +312,8 @@ func (s *Server) handleSerialLines(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ch, _, ok := s.resolveSerialBody(w, m)
-	if !ok {
+	ch, name, ok := s.resolveSerialBody(w, m)
+	if !ok || !s.guardLock(w, r, m, name) {
 		return
 	}
 	var dtr, rts *bool
@@ -328,7 +328,7 @@ func (s *Server) handleSerialLines(w http.ResponseWriter, r *http.Request) {
 		respondBridgeErr(w, err, false)
 		return
 	}
-	WriteJSON(w, http.StatusOK, ch.Status())
+	WriteJSON(w, http.StatusOK, s.decorateStatus(ch.Status()))
 }
 
 // handleChannelConfigure 实现 POST /channel/configure（串口子集：timestamp/encoding/discoverable）。
@@ -355,6 +355,9 @@ func (s *Server) handleChannelConfigure(w http.ResponseWriter, r *http.Request) 
 		respondBridgeErr(w, err, true)
 		return
 	}
+	if !s.guardLock(w, r, m, name) {
+		return
+	}
 	var upd bridge.RuntimeUpdate
 	if !boolField(w, m, "timestamp", &upd.Timestamp) ||
 		!strField(w, m, "encoding", &upd.Encoding) ||
@@ -378,7 +381,7 @@ func (s *Server) handleChannelConfigure(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 	}
-	WriteJSON(w, http.StatusOK, ch.Status())
+	WriteJSON(w, http.StatusOK, s.decorateStatus(ch.Status()))
 }
 
 // handleReconnect 实现 POST /reconnect。
@@ -404,11 +407,14 @@ func (s *Server) handleReconnect(w http.ResponseWriter, r *http.Request) {
 		respondBridgeErr(w, err, false)
 		return
 	}
+	if !s.guardLock(w, r, m, name) {
+		return
+	}
 	if err := ch.Reconnect(); err != nil {
 		respondBridgeErr(w, err, false)
 		return
 	}
-	WriteJSON(w, http.StatusOK, ch.Status())
+	WriteJSON(w, http.StatusOK, s.decorateStatus(ch.Status()))
 }
 
 // decodeHexPayload 去空白与 : , - 分隔符后按偶数位十六进制解码。
@@ -478,6 +484,10 @@ func (s *Server) handleWrite(w http.ResponseWriter, r *http.Request) {
 	ch, err := s.opts.Bridge.SerialChannel(name)
 	if err != nil {
 		respondBridgeErr(w, err, false)
+		return
+	}
+	// /write 仅带会话标识时受 Agent 锁检查；无 SID 的人类/网页写入永不拦截。
+	if s.sessionID(r, m) != "" && !s.guardLock(w, r, m, name) {
 		return
 	}
 	var payload []byte
@@ -566,6 +576,9 @@ func (s *Server) handleCommand(w http.ResponseWriter, r *http.Request) {
 		respondBridgeErr(w, err, false)
 		return
 	}
+	if !s.guardLock(w, r, m, name) {
+		return
+	}
 	cmd, ok := commandField(w, m)
 	if !ok {
 		return
@@ -613,6 +626,9 @@ func (s *Server) handleCommandBlock(w http.ResponseWriter, r *http.Request) {
 	ch, err := s.opts.Bridge.SerialChannel(name)
 	if err != nil {
 		respondBridgeErr(w, err, false)
+		return
+	}
+	if !s.guardLock(w, r, m, name) {
 		return
 	}
 	cmd, ok := commandField(w, m)

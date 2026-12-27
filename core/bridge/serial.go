@@ -8,6 +8,7 @@ import (
 
 	"ssh-bridge-v5/core/cmdq"
 	"ssh-bridge-v5/core/log"
+	"ssh-bridge-v5/core/probe"
 	"ssh-bridge-v5/platform/common"
 )
 
@@ -71,6 +72,9 @@ type SerialChannel struct {
 	opMu    sync.Mutex // 串行化控制面（open/close/configure/reconnect/lines/break 与重连尝试）
 	stateMu sync.Mutex
 	st      channelState
+
+	execMu sync.Mutex   // 仅 /agent/exec 使用的通道执行互斥锁（§2.2.3）
+	active atomic.Int64 // 通道相关活动任务计数（/command_block、/agent/exec、/send_keys、/expect）
 
 	wakeCh  chan struct{} // 仅唤醒 reconcileLoop（缓冲 1，非广播）
 	stateCh chan struct{} // 端口/连接状态变化广播（关闭-重建模式，受 stateMu 保护）
@@ -852,6 +856,8 @@ func (c *SerialChannel) CommandBlock(text string, timeout time.Duration) (string
 	if !c.stateSnapshot().running {
 		return "", ErrNotRunning
 	}
+	c.BeginTask()
+	defer c.EndTask()
 	start := c.ring.Total()
 	b := AppendLineEnding(text, c.specSnapshot().LineEnding)
 	if err := c.q.EnqueueCommand(b); err != nil {
@@ -898,6 +904,100 @@ func (c *SerialChannel) LogFromMark() logbuf.MarkResult { return c.ring.MarkSnap
 
 // Closed 返回通道是否已永久关闭（删除/重建/进程退出）。
 func (c *SerialChannel) Closed() bool { return c.stateSnapshot().closed }
+
+// BeginTask/EndTask/ActiveTasks 维护通道活动任务计数（供 /boards delete 判断 409 channel busy）。
+func (c *SerialChannel) BeginTask() { c.active.Add(1) }
+func (c *SerialChannel) EndTask()   { c.active.Add(-1) }
+func (c *SerialChannel) ActiveTasks() int64 {
+	return c.active.Load()
+}
+
+// ExecTryLock 尝试获取通道执行互斥锁（/agent/exec 以 50ms 轮询调用，等待时间计入超时）。
+func (c *SerialChannel) ExecTryLock() bool { return c.execMu.TryLock() }
+
+// ExecUnlock 释放通道执行互斥锁。
+func (c *SerialChannel) ExecUnlock() { c.execMu.Unlock() }
+
+// ProbeTail 返回日志环最近 8KiB 原始字节（供状态探测；只读快照，不修改环）。
+func (c *SerialChannel) ProbeTail() []byte {
+	snap := c.ring.Snapshot(true)
+	data := snap.Data
+	if len(data) > 8192 {
+		data = data[len(data)-8192:]
+	}
+	return data
+}
+
+// ProbeState 按 §11.10 实时计算探测状态（不依赖缓存）。
+func (c *SerialChannel) ProbeState() string {
+	connected := c.stateSnapshot().connected
+	if !connected {
+		return probe.StateDisconnected
+	}
+	return probe.Detect(true, c.ProbeTail())
+}
+
+// Probe 返回 /agent/probe 单通道探测对象。
+func (c *SerialChannel) Probe() map[string]any {
+	st := c.stateSnapshot()
+	state := probe.StateDisconnected
+	if st.connected {
+		state = probe.Detect(true, c.ProbeTail())
+	}
+	key := "0000"
+	for i, b := range []byte(c.name) {
+		if i >= 4 {
+			break
+		}
+		key = key[:i] + string(rune('0'+(b%10))) + key[i+1:]
+	}
+	return map[string]any{
+		"board":        c.name,
+		"name":         c.name,
+		"channel_type": ChannelBoard,
+		"type":         TypeSerial,
+		"key":          key,
+		"connected":    st.connected,
+		"state":        state,
+		"terminal":     fmt.Sprintf("%dx%d", defaultWidth, defaultHeight),
+	}
+}
+
+// LogRange 读取绝对区间 [since, cursor) 的字节（用于 /wait 与 /expect 的 output）。
+// since 被环覆盖时返回截断后的尾部并置 truncated=true；cursor 超出当前 total 时夹紧到 total。
+func (c *SerialChannel) LogRange(since, cursor uint64) (data []byte, truncated bool, epoch uint32, total uint64, cap int) {
+	snap := c.ring.Snapshot(true)
+	epoch, total, cap = snap.Epoch, snap.Total, snap.Cap
+	floor := uint64(0)
+	if total > uint64(len(snap.Data)) {
+		floor = total - uint64(len(snap.Data))
+	}
+	start := since
+	if start < floor {
+		start = floor
+		truncated = true
+	}
+	end := cursor
+	if end > total {
+		end = total
+	}
+	if end < start {
+		end = start
+	}
+	if start >= floor && end >= start && end <= total {
+		lo := start - floor
+		hi := end - floor
+		if lo <= uint64(len(snap.Data)) && hi <= uint64(len(snap.Data)) {
+			out := make([]byte, hi-lo)
+			copy(out, snap.Data[lo:hi])
+			return out, truncated, epoch, total, cap
+		}
+	}
+	return []byte{}, truncated, epoch, total, cap
+}
+
+// RingTailSnapshot 返回整环快照（供 /wait/expect 文本扫描与 output 裁剪）。
+func (c *SerialChannel) RingTailSnapshot() logbuf.ViewSnapshot { return c.ring.Snapshot(true) }
 
 // ---- 状态快照 ----
 
