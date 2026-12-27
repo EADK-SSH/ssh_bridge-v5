@@ -1,0 +1,151 @@
+// ssh_bridge_manager 是 EADK SSH Bridge v5 的核心管理服务进程（设计文档 §12.1）。
+//
+// 单进程承载 HTTP/WebSocket 接口、全部通道（串口 / SSH Link）、入站 SSH 网关与外围服务；
+// 默认工作目录为可执行文件所在目录（便携模式），所有数据相对工作目录，不写注册表与系统目录。
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"syscall"
+	"time"
+
+	httpapi "ssh-bridge-v5/api/http"
+	"ssh-bridge-v5/core/version"
+)
+
+const (
+	defaultHTTPPort       = 18081
+	defaultInboundSSHPort = 2222
+	shutdownTimeout       = 3 * time.Second
+)
+
+func main() {
+	fs := flag.NewFlagSet("ssh_bridge_manager", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	workDir := fs.String("work-dir", "", "工作目录（默认：可执行文件所在目录）")
+	port := fs.Int("port", 0, "HTTP 端口覆盖（0 = 使用配置 / 默认 18081）")
+	host := fs.String("host", "0.0.0.0", "HTTP 监听地址")
+	showVersion := fs.Bool("version", false, "打印版本信息后退出")
+	_ = fs.Bool("console", false, "在 Windows 上保留控制台输出（兼容参数）")
+	fs.Usage = func() { usage(fs) }
+	if err := fs.Parse(os.Args[1:]); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return
+		}
+		os.Exit(2)
+	}
+	if *showVersion {
+		fmt.Printf("ssh_bridge_manager %s build=%s\n", version.Version, version.BuildUTCString())
+		return
+	}
+	if err := serve(*workDir, *host, *port); err != nil {
+		fmt.Fprintln(os.Stderr, "ssh_bridge_manager: fatal:", err)
+		os.Exit(1)
+	}
+}
+
+func usage(fs *flag.FlagSet) {
+	fmt.Fprintf(fs.Output(), "%s %s — 统一串口 / SSH 通道管理服务\n\n用法: ssh_bridge_manager [选项]\n\n选项:\n", version.DisplayName, version.Version)
+	fs.PrintDefaults()
+}
+
+// serve 启动 HTTP 服务并阻塞到收到退出信号。
+func serve(workDir, host string, port int) error {
+	wd, err := resolveWorkDir(workDir)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(wd, 0o755); err != nil {
+		return fmt.Errorf("创建工作目录失败: %w", err)
+	}
+	if port == 0 {
+		port = defaultHTTPPort
+	}
+	if port < 1 || port > 65535 {
+		return fmt.Errorf("端口超出范围 1-65535: %d", port)
+	}
+	hostIP := resolveHostIP()
+	addr := net.JoinHostPort(host, strconv.Itoa(port))
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("监听 %s 失败: %w", addr, err)
+	}
+	srv := httpapi.New(httpapi.Options{
+		ListenAddr:     ln.Addr().String(),
+		HTTPPort:       port,
+		InboundSSHPort: defaultInboundSSHPort,
+		HostIP:         hostIP,
+	})
+	errc := make(chan error, 1)
+	go func() { errc <- srv.Serve(ln) }()
+	fmt.Printf("[manager] %s %s 已启动: http://%s:%d (work-dir=%s, host-ip=%s, pid=%d)\n",
+		version.DisplayName, version.Version, host, port, wd, hostIP, os.Getpid())
+
+	sigc := make(chan os.Signal, 2)
+	signal.Notify(sigc, os.Interrupt, syscall.SIGTERM)
+	select {
+	case err := <-errc:
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+		return nil
+	case sig := <-sigc:
+		fmt.Printf("[manager] 收到信号 %v，正在退出…\n", sig)
+		ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		_ = srv.Shutdown(ctx)
+		return nil
+	}
+}
+
+// resolveWorkDir 解析工作目录：显式参数优先，否则为可执行文件所在目录。
+func resolveWorkDir(arg string) (string, error) {
+	if arg != "" {
+		return filepath.Abs(arg)
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return "", fmt.Errorf("无法定位可执行文件: %w", err)
+	}
+	if real, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = real
+	}
+	return filepath.Dir(exe), nil
+}
+
+// resolveHostIP 返回本机对外 IPv4：首个处于 up 状态的非回环 IPv4；没有则回退 127.0.0.1。
+// （S-1 起会按 agent_net 配置的解析顺序替换，见设计文档 §11.9。）
+func resolveHostIP() string {
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return "127.0.0.1"
+	}
+	for _, ifc := range ifaces {
+		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addrs, err := ifc.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, a := range addrs {
+			ipNet, ok := a.(*net.IPNet)
+			if !ok {
+				continue
+			}
+			if v4 := ipNet.IP.To4(); v4 != nil && !v4.IsLoopback() {
+				return v4.String()
+			}
+		}
+	}
+	return "127.0.0.1"
+}

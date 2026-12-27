@@ -1,0 +1,20 @@
+# 运行期数据（便携目录内的配置/日志/共享/临时）
+/work/
+/logs/
+/share/
+*.log
+*.tmp
+
+# 编译/测试副产物（正式产物输出在源码仓库之外：../ssh-bridge-v5_work/output）
+/build/_gen/
+*.exe
+*.dll
+*.so
+*.test
+*.out
+coverage.*
+
+# Python 测试缓存
+__pycache__/
+*.pyc
+.pytest_cache/
