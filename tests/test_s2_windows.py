@@ -127,18 +127,18 @@ def main() -> int:
                 assert s == code and key in json.dumps(b), f"{path}: {s} {b}"
             s, _, ops, _ = req("GET", "/operations", tc="TC-STAT-002")
             names = [o["name"] for o in ops["operations"]]
-            assert len(names) == 43, names
+            assert len(names) == 49, names
             for need_op in ("serial_ports", "serial_open", "serial_close", "serial_break", "serial_configure",
                             "serial_lines", "channel_configure", "reconnect", "write", "command",
                             "command_block", "channel_stats"):
                 assert need_op in names
             s, _, hp, _ = req("GET", "/api/help", tc="TC-STAT-002")
-            assert s == 200 and hp["operations"] == ops["operations"] and len(hp["examples"]) == 43
+            assert s == 200 and hp["operations"] == ops["operations"] and len(hp["examples"]) == 49
             base = hp["base_url"]
             assert base.startswith("http://") and base.endswith(f":{port}"), base
             assert all(ex["curl"].startswith("curl ") and base in ex["curl"] for ex in hp["examples"]), hp["examples"][0]
 
-        runner.check("TC-STAT-001/002-W", "/status 无参总览与单通道字段、寻址错误；/operations 43 条与 /api/help 同源", w03_status_operations)
+        runner.check("TC-STAT-001/002-W", "/status 无参总览与单通道字段、寻址错误；/operations 49 条与 /api/help 同源", w03_status_operations)
 
         # ---------- /write 校验 ----------
         def w04_write_validation():
@@ -502,3 +502,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+

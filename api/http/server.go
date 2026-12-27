@@ -15,6 +15,7 @@ import (
 	"ssh-bridge-v5/core/bridge"
 	"ssh-bridge-v5/core/lock"
 	"ssh-bridge-v5/core/version"
+	"ssh-bridge-v5/service/device"
 	"ssh-bridge-v5/service/events"
 )
 
@@ -45,6 +46,8 @@ type Options struct {
 	Locks *lock.Manager
 	// Events 是 2048 条内存事件时间线（S-4）；nil 时 New 自动创建。
 	Events *events.Ring
+	// Device 是设备控制面服务（S-7 起提供 /actions、/action、/relays）；nil 时按 Store/Bridge 自动创建（无串口 provider）。
+	Device *device.Service
 }
 
 // Server 持有 HTTP 服务器与路由表。
@@ -65,6 +68,7 @@ type Server struct {
 	observerOnce sync.Once
 	stateMu      sync.Mutex
 	lastStates   map[string]string
+	device       *device.Service
 }
 
 // New 创建 HTTP 服务并注册全部已实现路由。
@@ -85,6 +89,14 @@ func New(opts Options) *Server {
 	s.opts = opts
 	s.locks = opts.Locks
 	s.events = opts.Events
+	if opts.Device == nil {
+		osName := ""
+		if opts.Store != nil {
+			osName = opts.Store.Env().OS
+		}
+		opts.Device = device.New(device.Options{Store: opts.Store, Bridge: opts.Bridge, OSName: osName})
+	}
+	s.device = opts.Device
 	s.lastStates = map[string]string{}
 	s.registerRoutes()
 	s.startObserver()
@@ -216,6 +228,18 @@ func (s *Server) registerRoutes() {
 		"bearer", "", s.handleEvents)
 	s.op("boards", "GET/POST", "/boards", "列出或单查通道配置；POST op=add/delete/enable/set_buttons 增删改并热应用",
 		"bearer", "", s.handleBoards)
+
+	// S-7 M6 设备控制面：按钮、继电器与脚本
+	s.op("actions", "GET", "/actions", "列出通道按钮（默认完整视图；?view=agent 仅 id/label/enable）",
+		"bearer", "", s.handleActions)
+	s.op("action", "POST", "/action", "执行按钮（commands/relay/script；不过 Agent 锁、不检查 enable、永不 409/423）",
+		"bearer", "", s.handleAction)
+	s.op("relays", "GET/POST", "/relays", "列出继电器；POST op=add/delete/enable/set 管理配置",
+		"bearer", "", s.handleRelays)
+	s.op("relay_actions", "GET", "/relay-actions", "列出通道的继电器按钮（兼容视图）",
+		"bearer", "", s.handleRelayActions)
+	s.noteOp(help.Operation{Name: "relay_page", Method: "GET", Path: "/relay", Description: "继电器管理页面（HTML）", Auth: "bearer"})
+	s.noteOp(help.Operation{Name: "board_actions_page", Method: "GET", Path: "/board-actions", Description: "按钮配置页面（HTML）", Auth: "bearer"})
 
 	// S-5 M4 终端与 Web UI：界面偏好、终端尺寸、反馈、帮助与静态页面
 	s.op("resize", "POST", "/resize", "终端尺寸变更（SSH 通道下发窗口尺寸；串口仅确认在线，不写字节）",

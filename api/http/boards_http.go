@@ -8,6 +8,7 @@ import (
 	"unicode"
 
 	"ssh-bridge-v5/core/lock"
+	"ssh-bridge-v5/service/device"
 )
 
 func validChannelName(name string) bool {
@@ -283,26 +284,14 @@ func (s *Server) handleBoards(w http.ResponseWriter, r *http.Request) {
 		if raw == nil {
 			raw = []any{}
 		}
-		arr, ok := raw.([]any)
-		if !ok {
+		if _, ok := raw.([]any); !ok {
 			WriteError(w, http.StatusBadRequest, "invalid buttons")
 			return
 		}
-		seen := map[string]bool{}
-		norm := make([]any, 0, len(arr))
-		for _, it := range arr {
-			bm, ok := it.(map[string]any)
-			if !ok {
-				WriteError(w, http.StatusBadRequest, "invalid buttons")
-				return
-			}
-			id, ok := bm["id"].(string)
-			if !ok || strings.TrimSpace(id) == "" || seen[id] {
-				WriteError(w, http.StatusBadRequest, "invalid buttons")
-				return
-			}
-			seen[id] = true
-			norm = append(norm, bm)
+		norm, nerr := device.NormalizeButtons(raw)
+		if nerr != nil {
+			WriteError(w, http.StatusBadRequest, nerr.Error())
+			return
 		}
 		entry["buttons"] = norm
 		if !save() {

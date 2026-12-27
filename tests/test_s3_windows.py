@@ -90,15 +90,15 @@ def main() -> int:
             assert s == 200 and isinstance(ops, dict)
             arr = ops["operations"]
             names = [o["name"] for o in arr]
-            assert len(arr) == 43, (len(arr), names)
+            assert len(arr) == 49, (len(arr), names)
             need = {"log", "clear_log", "log_download", "agent_log", "agent_mark", "log_disk", "ws_log"}
             assert need.issubset(set(names)), names
             s, _, hp, _ = req("GET", "/api/help", tc="S3-W01")
-            assert s == 200 and hp["operations"] == arr and len(hp["examples"]) == 43
+            assert s == 200 and hp["operations"] == arr and len(hp["examples"]) == 49
             titles = {e.get("title") for e in hp["examples"]}
             assert need.issubset(titles), titles
 
-        runner.check("S3-W01", "/operations 43 条含 7 个新操作，/api/help 同源 examples 43", w01_ops)
+        runner.check("S3-W01", "/operations 49 条含 7 个新操作，/api/help 同源 examples 49", w01_ops)
 
         # ---------- S3-W02 状态字段与默认开启磁盘日志 ----------
         def w02_status_disk_fields():
@@ -315,3 +315,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+

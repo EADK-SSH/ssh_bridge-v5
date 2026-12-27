@@ -1,0 +1,311 @@
+package httpapi
+
+import (
+	"net/http"
+	"strings"
+
+	"ssh-bridge-v5/service/device"
+)
+
+func (s *Server) deviceSvc() *device.Service {
+	return s.device
+}
+
+// lookupChannelEntry 返回通道配置条目与所属段（boards/ssh）。
+func (s *Server) lookupChannelEntry(name string) (map[string]any, bool) {
+	if s.opts.Store == nil {
+		return nil, false
+	}
+	snap := s.opts.Store.Snapshot()
+	for _, sec := range []string{"boards", "ssh"} {
+		m, _ := snap[sec].(map[string]any)
+		if e, ok := m[name].(map[string]any); ok {
+			return e, true
+		}
+	}
+	return nil, false
+}
+
+func (s *Server) handleActions(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	board := q.Get("board")
+	link := q.Get("link")
+	if (board == "") == (link == "") {
+		WriteError(w, http.StatusBadRequest, "board or link required")
+		return
+	}
+	if link != "" {
+		WriteError(w, http.StatusNotFound, "channel not found")
+		return
+	}
+	entry, ok := s.lookupChannelEntry(board)
+	if !ok {
+		WriteError(w, http.StatusNotFound, "channel not found")
+		return
+	}
+	btns, rawActions, rawRelayActions := device.ExtractButtons(entry)
+	// 只列出统一 buttons[]（ExtractButtons 为兼容查找合并了 actions；完整视图单独给出 legacy 字段）
+	var unified []device.Button
+	if arr, ok := entry["buttons"].([]any); ok {
+		for _, it := range arr {
+			if m, ok := it.(map[string]any); ok {
+				unified = append(unified, device.ParseButton(m))
+			}
+		}
+	}
+	if q.Get("view") == "agent" {
+		list := make([]map[string]any, 0, len(unified))
+		for _, b := range unified {
+			list = append(list, device.ButtonSummary(b))
+		}
+		WriteJSON(w, http.StatusOK, map[string]any{
+			"ok": true, "board": board, "view": "agent", "buttons": list,
+		})
+		return
+	}
+	full := make([]map[string]any, 0, len(unified))
+	for _, b := range unified {
+		full = append(full, device.ButtonFull(b))
+	}
+	if rawActions == nil {
+		rawActions = []any{}
+	}
+	if rawRelayActions == nil {
+		rawRelayActions = []any{}
+	}
+	_ = btns
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"ok":            true,
+		"board":         board,
+		"actions":       rawActions,
+		"relay_actions": rawRelayActions,
+		"buttons":       full,
+	})
+}
+
+func (s *Server) handleAction(w http.ResponseWriter, r *http.Request) {
+	m, ok := s.readJSONBody(w, r)
+	if !ok {
+		return
+	}
+	board, _ := m["board"].(string)
+	link, _ := m["link"].(string)
+	id, _ := m["id"].(string)
+	if (board == "") == (link == "") || strings.TrimSpace(id) == "" {
+		WriteError(w, http.StatusBadRequest, "board or link and id required")
+		return
+	}
+	if link != "" {
+		WriteError(w, http.StatusNotFound, "channel not found")
+		return
+	}
+	if s.opts.Bridge == nil {
+		WriteError(w, http.StatusNotImplemented, "not implemented")
+		return
+	}
+	ch, err := s.opts.Bridge.SerialChannel(board)
+	if err != nil {
+		WriteError(w, http.StatusNotFound, "channel not found")
+		return
+	}
+	entry, exists := s.lookupChannelEntry(board)
+	if !exists {
+		WriteError(w, http.StatusNotFound, "channel not found")
+		return
+	}
+	btns, _, _ := device.ExtractButtons(entry)
+	var btn *device.Button
+	for i := range btns {
+		if btns[i].ID == id {
+			b := btns[i]
+			btn = &b
+			break
+		}
+	}
+	if btn == nil {
+		WriteError(w, http.StatusNotFound, "action id not found")
+		return
+	}
+	if s.device == nil {
+		WriteError(w, http.StatusNotImplemented, "device service not configured")
+		return
+	}
+	results := s.device.Execute(r.Context(), ch, board, *btn)
+	truncated := false
+	for _, rr := range results {
+		if rr.Truncated {
+			truncated = true
+		}
+	}
+	resp := map[string]any{"ok": true, "id": btn.ID, "results": results}
+	if truncated {
+		resp["truncated"] = true
+	}
+	WriteJSON(w, http.StatusOK, resp)
+}
+
+func (s *Server) handleRelays(w http.ResponseWriter, r *http.Request) {
+	if s.opts.Store == nil {
+		WriteError(w, http.StatusNotImplemented, "store not configured")
+		return
+	}
+	osName := "linux"
+	if env := s.opts.Store.Env(); env.OS != "" {
+		osName = env.OS
+	}
+	if r.Method == http.MethodGet {
+		snap := s.opts.Store.Snapshot()
+		cfgs := device.RelayConfigs(snap, osName)
+		list := make([]map[string]any, 0, len(cfgs))
+		relays, _ := snap["relays"].(map[string]any)
+		names := boardSortedKeys(relays)
+		for _, name := range names {
+			rc := cfgs[name]
+			item := map[string]any{}
+			for k, v := range rc.Raw {
+				item[k] = v
+			}
+			item["name"] = name
+			item["enable"] = rc.Enable
+			item["effective_port"] = rc.EffectivePort
+			item["actual_baudrate"] = rc.EffectiveBaud
+			item["relay_channels"] = rc.Channels
+			list = append(list, item)
+		}
+		WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "relays": list, "count": len(list)})
+		return
+	}
+	m, ok := s.readJSONBody(w, r)
+	if !ok {
+		return
+	}
+	op, _ := m["op"].(string)
+	name, _ := m["name"].(string)
+	if !device.ValidRelayName(name) {
+		WriteError(w, http.StatusBadRequest, "invalid name")
+		return
+	}
+	snap := s.opts.Store.Snapshot()
+	root, okCopy := copyConfigMap(snap)
+	if !okCopy {
+		WriteError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	relays := configSection(root, "relays")
+	applyFields := func(entry map[string]any, fields map[string]any) {
+		for k, v := range fields {
+			if k == "name" {
+				continue
+			}
+			entry[k] = v
+		}
+	}
+	save := func() bool {
+		_, fe, err := s.opts.Store.ReplaceFull(root)
+		if fe != nil {
+			writeFieldError(w, fe)
+			return false
+		}
+		if err != nil {
+			WriteError(w, http.StatusInternalServerError, "write failed")
+			return false
+		}
+		return true
+	}
+	switch op {
+	case "add":
+		if _, exists := relays[name]; exists {
+			WriteError(w, http.StatusBadRequest, "relay already exists")
+			return
+		}
+		entry := map[string]any{
+			"enable": true, "port": "", "linux_port": "", "relay_channels": float64(1),
+			"baudrate": float64(9600), "io_inverted": false, "post_write_delay_ms": float64(100),
+		}
+		if cfg, ok := m["config"].(map[string]any); ok {
+			applyFields(entry, cfg)
+		}
+		applyFields(entry, m)
+		relays[name] = entry
+		if !save() {
+			return
+		}
+		WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "op": "add", "name": name})
+	case "set":
+		entry, exists := relays[name].(map[string]any)
+		if !exists {
+			WriteError(w, http.StatusNotFound, "relay not found")
+			return
+		}
+		if cfg, ok := m["config"].(map[string]any); ok {
+			applyFields(entry, cfg)
+		}
+		applyFields(entry, m)
+		relays[name] = entry
+		if !save() {
+			return
+		}
+		WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "op": "set", "name": name})
+	case "delete":
+		if _, exists := relays[name]; !exists {
+			WriteError(w, http.StatusNotFound, "relay not found")
+			return
+		}
+		delete(relays, name)
+		if !save() {
+			return
+		}
+		WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "op": "delete", "name": name, "deleted": true})
+	case "enable":
+		entry, exists := relays[name].(map[string]any)
+		if !exists {
+			WriteError(w, http.StatusNotFound, "relay not found")
+			return
+		}
+		var val bool
+		okVal := false
+		if v, has := m["enabled"]; has {
+			val, okVal = v.(bool)
+		} else if v, has := m["enable"]; has {
+			val, okVal = v.(bool)
+		}
+		if !okVal {
+			WriteError(w, http.StatusBadRequest, "invalid enabled")
+			return
+		}
+		entry["enable"] = val
+		if !save() {
+			return
+		}
+		WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "op": "enable", "name": name, "enabled": val})
+	default:
+		WriteError(w, http.StatusBadRequest, "unknown op")
+	}
+}
+
+func (s *Server) handleRelayActions(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	board := q.Get("board")
+	link := q.Get("link")
+	if (board == "") == (link == "") {
+		WriteError(w, http.StatusBadRequest, "board or link required")
+		return
+	}
+	if link != "" {
+		WriteError(w, http.StatusNotFound, "channel not found")
+		return
+	}
+	entry, ok := s.lookupChannelEntry(board)
+	if !ok {
+		WriteError(w, http.StatusNotFound, "channel not found")
+		return
+	}
+	btns, _, _ := device.ExtractButtons(entry)
+	list := make([]map[string]any, 0)
+	for _, b := range btns {
+		if b.Backend == "relay" {
+			list = append(list, device.ButtonFull(b))
+		}
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "board": board, "relay_actions": list})
+}

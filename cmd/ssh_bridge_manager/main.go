@@ -23,6 +23,7 @@ import (
 	"ssh-bridge-v5/core/bridge"
 	"ssh-bridge-v5/core/inbound"
 	"ssh-bridge-v5/core/version"
+	"ssh-bridge-v5/service/device"
 	"ssh-bridge-v5/service/events"
 )
 
@@ -99,6 +100,7 @@ func serve(workDir, host string, port int) error {
 	mgr.ApplyConfig(store.Snapshot())
 	defer mgr.Close()
 	evRing := events.New(nil)
+	devSvc := device.New(device.Options{Store: store, Bridge: mgr, Provider: serialProvider(), OSName: plat.OS})
 	addr := net.JoinHostPort(host, strconv.Itoa(port))
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -114,6 +116,7 @@ func serve(workDir, host string, port int) error {
 		Store:          store,
 		Bridge:         mgr,
 		Events:         evRing,
+		Device:         devSvc,
 	})
 	var inSrv *inbound.Server
 	if inboundEnable {

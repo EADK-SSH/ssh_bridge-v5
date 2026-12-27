@@ -146,6 +146,8 @@ func TestRouteRegistry(t *testing.T) {
 		"POST /lock", "POST /unlock", "GET /agent/probe", "GET /agent/state",
 		"POST /agent/exec", "POST /send_keys", "POST /wait", "POST /expect",
 		"GET /events", "GET /boards", "POST /boards",
+		// S-7 新增设备控制面路由
+		"GET /actions", "POST /action", "GET /relays", "POST /relays", "GET /relay-actions",
 		// S-5 新增终端/Web UI/偏好/反馈/帮助操作与页面路由
 		"POST /resize", "GET /ui_settings", "POST /ui_settings", "POST /feedback",
 		"GET /agent-help", "GET /docs", "GET /help",
