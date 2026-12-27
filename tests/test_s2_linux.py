@@ -301,7 +301,7 @@ def main() -> int:
             assert st["want_open"] is True and st["device"] == p1_path
             assert (st["baudrate"], st["databits"], st["parity"], st["stopbits"], st["flowcontrol"]) == (115200, 8, "none", "1", "none")
             assert st["timestamp"] is False and st["log_enabled"] is True
-            assert st["log_disk_active"] is False and st["log_disk_path"] == "" and st["log_disk_dropped"] == 0
+            assert st["log_disk_active"] is True and st["log_disk_path"].endswith(".log") and st["log_disk_dropped"] == 0, (st["log_disk_active"], st["log_disk_path"], st["log_disk_dropped"])
             assert st["pending_commands"] == 0 and st["encoding"] == "utf-8" and st["view_abs"] == 0
             assert st["epoch"] == 0 and (st["width"], st["height"]) == (80, 24)
             assert st["last_serial_error"] == "" and st["agent_lock"] is None
@@ -313,7 +313,7 @@ def main() -> int:
                 assert s == want and isinstance(b, dict) and key in json.dumps(b), f"{path}: {s} {b}"
             s, _, ops, _ = inst.req("GET", "/operations", tc="S2-L03")
             names = [o["name"] for o in ops["operations"]]
-            assert len(names) == 19, f"/operations 应为 19 条: {names}"
+            assert len(names) == 26, f"/operations 应为 26 条: {names}"
             for need_op in ("serial_ports", "serial_open", "serial_close", "serial_break", "serial_configure",
                             "serial_lines", "channel_configure", "reconnect", "write", "command",
                             "command_block", "channel_stats"):
@@ -322,10 +322,10 @@ def main() -> int:
                 assert isinstance(o.get("method"), str) and isinstance(o.get("path"), str) and isinstance(o.get("auth"), str), o
             s, _, hp, _ = inst.req("GET", "/api/help", tc="S2-L03")
             assert s == 200 and hp["operations"] == ops["operations"], "api_help 应同源"
-            assert len(hp["examples"]) == 19
+            assert len(hp["examples"]) == 26
             assert all(ex["curl"].startswith("curl ") for ex in hp["examples"])
 
-        runner.check("S2-L03", "TC-STAT-001~005 /status 字段与寻址、/health、/operations 19 条与 /api/help 同源", t03_status_operations)
+        runner.check("S2-L03", "TC-STAT-001~005 /status 字段与寻址、/health、/operations 26 条与 /api/help 同源", t03_status_operations)
 
         # ---------- /write 基础 ----------
         def t04_write_basic():

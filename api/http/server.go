@@ -151,6 +151,22 @@ func (s *Server) registerRoutes() {
 	s.op("channel_stats", "GET", "/channel/stats", "通道只读健康快照（收发字节/队列水位/重连/串口线态与错误计数）",
 		"bearer", "", s.handleChannelStats)
 
+	// S-3 日志完整面（设计文档 §2.4、§2.6、§2.8、§4.4.2）
+	s.op("log", "GET", "/log", "读取通道日志（默认视图/full=1/lines/chars/增量 since+epoch），附 X-Log-* 头",
+		"bearer", "", s.handleLog)
+	s.op("clear_log", "POST", "/log/clear", "软清通道日志默认视图（epoch+1，不清环字节/磁盘/mark）",
+		"bearer", "", s.handleLogClear)
+	s.op("log_download", "GET", "/log/download", "下载通道日志（默认清洗 ANSI/C0；raw=1 原文；view=1 默认视图；chars=N 尾部字节）",
+		"bearer", "", s.handleLogDownload)
+	s.op("agent_log", "GET", "/agent/log", "Agent 读取标记窗口 [mark,total)（all=1 必填；未设标记返回空）",
+		"bearer", "", s.handleAgentLog)
+	s.op("agent_mark", "POST", "/agent/mark", "设置 Agent 日志标记为当前 total，返回 previous_mark/mark",
+		"bearer", "", s.handleAgentMark)
+	s.op("log_disk", "POST", "/log/disk", "运行期开关通道磁盘日志（enabled 缺省 true；开启回填整环）",
+		"bearer", "", s.handleLogDisk)
+	s.op("ws_log", "GET", "/ws/log", "WebSocket 实时日志流（?board=&since=&epoch=；上行 TEXT/BINARY 帧写入通道）",
+		"bearer", "", s.handleWSLog)
+
 	// 非公开操作路由
 	s.rt.Handle(http.MethodGet, "/version", s.handleHealth)
 	s.rt.Handle(http.MethodGet, "/config/schema", s.handleConfigSchema)

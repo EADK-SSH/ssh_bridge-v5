@@ -139,9 +139,12 @@ func TestRouteRegistry(t *testing.T) {
 		"POST /serial/configure", "POST /serial/lines", "POST /channel/configure",
 		"POST /reconnect", "POST /write", "POST /command", "POST /command_block",
 		"GET /channel/stats",
+		// S-3 新增日志完整面路由
+		"GET /log", "POST /log/clear", "GET /log/download", "GET /agent/log",
+		"POST /agent/mark", "POST /log/disk", "GET /ws/log",
 	}
 	if len(routes) != len(want) {
-		t.Fatalf("S-2 路由数应为 %d，实际 %d: %v", len(want), len(routes), routes)
+		t.Fatalf("S-3 路由数应为 %d，实际 %d: %v", len(want), len(routes), routes)
 	}
 	for _, w := range want {
 		if !seen[w] {

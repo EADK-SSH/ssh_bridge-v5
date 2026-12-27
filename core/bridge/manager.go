@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"path/filepath"
 	"sort"
 	"sync"
 	"time"
@@ -14,6 +15,8 @@ type Options struct {
 	Provider common.SerialProvider
 	// OS 平台名（"windows"/"linux"，决定 serial_device 兜底默认值）。
 	OS string
+	// WorkDir 运行期工作目录（解析 log_dir 的基准；为空表示测试环境，不启用磁盘日志落盘）。
+	WorkDir string
 	// Now 时钟（测试可注入）。
 	Now func() time.Time
 }
@@ -25,6 +28,7 @@ type Manager struct {
 	epochs   map[string]uint32 // 通道名 → 历史最大世代号（删除后不复用，§2.4）
 	provider common.SerialProvider
 	osName   string
+	workDir  string
 	now      func() time.Time
 }
 
@@ -43,8 +47,28 @@ func NewManager(opts Options) *Manager {
 		epochs:   map[string]uint32{},
 		provider: provider,
 		osName:   opts.OS,
+		workDir:  opts.WorkDir,
 		now:      now,
 	}
+}
+
+// resolveLogDir 把配置的 log_dir 解析为绝对日志目录（§2.6）：
+// 空视为 <work_dir>/logs；相对路径相对工作目录；绝对路径保持。WorkDir 为空（测试环境）返回空串。
+func (m *Manager) resolveLogDir(raw string) string {
+	if m.workDir == "" {
+		return ""
+	}
+	wd := m.workDir
+	if wd == "" {
+		wd = "."
+	}
+	if raw == "" {
+		return filepath.Join(wd, "logs")
+	}
+	if filepath.IsAbs(raw) {
+		return filepath.Clean(raw)
+	}
+	return filepath.Clean(filepath.Join(wd, raw))
 }
 
 // nopProvider 在未注入平台实现时兜底（打开一律失败）。
@@ -76,16 +100,17 @@ func (m *Manager) ApplyConfig(snap map[string]any) {
 			entry = map[string]any{}
 		}
 		spec := parseBoardSpec(name, entry, defRaw, m.osName)
+		logDir := m.resolveLogDir(spec.LogDir)
 		seen[name] = true
 		if ch, exists := m.channels[name]; exists {
 			old := ch.specSnapshot()
 			if old.connSignature() == spec.connSignature() {
-				ch.applySpec(spec)
+				ch.applySpec(spec, logDir)
 				continue
 			}
 			oldEpoch := ch.epoch()
 			ch.shutdown()
-			m.channels[name] = newSerialChannel(spec, oldEpoch+1, m.provider, m.now)
+			m.channels[name] = newSerialChannel(spec, oldEpoch+1, m.provider, m.now, logDir)
 			m.epochs[name] = oldEpoch + 1
 			continue
 		}
@@ -95,7 +120,7 @@ func (m *Manager) ApplyConfig(snap map[string]any) {
 			ep = hist + 1
 		}
 		m.epochs[name] = ep
-		m.channels[name] = newSerialChannel(spec, ep, m.provider, m.now)
+		m.channels[name] = newSerialChannel(spec, ep, m.provider, m.now, logDir)
 	}
 	for name, ch := range m.channels {
 		if !seen[name] {

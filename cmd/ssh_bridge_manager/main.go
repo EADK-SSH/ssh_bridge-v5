@@ -93,7 +93,7 @@ func serve(workDir, host string, port int) error {
 	hostIP := hostIPFn()
 	_, inboundPort := store.InboundSSH()
 	// 通道注册表：按配置快照建/开串口通道（平台串口实现经 build 标签注入）。
-	mgr := bridge.NewManager(bridge.Options{Provider: serialProvider(), OS: plat.OS})
+	mgr := bridge.NewManager(bridge.Options{Provider: serialProvider(), OS: plat.OS, WorkDir: wd})
 	mgr.ApplyConfig(store.Snapshot())
 	defer mgr.Close()
 	addr := net.JoinHostPort(host, strconv.Itoa(port))

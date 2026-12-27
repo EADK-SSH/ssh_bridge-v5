@@ -271,3 +271,111 @@ func (r *Ring) SetEpoch(e uint32) {
 
 // AppendBaked 是便捷方法：对 p 追加写（等价于 Append）。
 func (r *Ring) AppendBaked(p []byte) { r.Append(p) }
+
+// ViewSnapshot 是一次加锁内取得的整环/默认视图快照（供 /log 默认读取与下载使用）。
+type ViewSnapshot struct {
+	Data      []byte
+	Epoch     uint32
+	Total     uint64
+	ViewAbs   uint64
+	Cap       int
+	Mark      uint64
+	HasMark   bool
+	Truncated bool
+	Dropped   uint64
+}
+
+// Snapshot 在单把锁内复制默认视图（full=false：从 max(view_abs,total-cap) 起；
+// full=true：整环有效区 [max(0,total-cap),total)），并返回同一时刻的 epoch/total/view_abs/cap/mark。
+// 不改变写头、视图起点与标记。
+func (r *Ring) Snapshot(full bool) ViewSnapshot {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	start := r.floorLocked()
+	if !full && r.viewAbs > start {
+		start = r.viewAbs
+	}
+	return ViewSnapshot{
+		Data:    r.readRangeLocked(start, r.total),
+		Epoch:   r.epoch,
+		Total:   r.total,
+		ViewAbs: r.viewAbs,
+		Cap:     int(r.cap),
+		Mark:    r.mark,
+		HasMark: r.hasMark,
+	}
+}
+
+// CursorResult 是增量游标读取（/log?since&epoch 与 WebSocket 补发）的完整结果。
+type CursorResult struct {
+	Data      []byte
+	Truncated bool
+	Dropped   uint64
+	EpochOK   bool
+	Epoch     uint32
+	Total     uint64
+	Cap       int
+	Mark      uint64
+	HasMark   bool
+}
+
+// CursorRead 在单把锁内执行 §2.4 增量读取并附带同一时刻的 epoch/total/mark（字段语义同 ReadFrom）。
+func (r *Ring) CursorRead(since uint64, epoch uint32) (CursorResult, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	res := CursorResult{Epoch: r.epoch, Total: r.total, Cap: int(r.cap), Mark: r.mark, HasMark: r.hasMark}
+	if epoch != r.epoch {
+		start := r.floorLocked()
+		if r.viewAbs > start {
+			start = r.viewAbs
+		}
+		res.Data = r.readRangeLocked(start, r.total)
+		return res, nil
+	}
+	res.EpochOK = true
+	floor := r.floorLocked()
+	if since < floor {
+		res.Data = r.readRangeLocked(floor, r.total)
+		res.Truncated = true
+		res.Dropped = floor - since
+		return res, nil
+	}
+	if since > r.total {
+		return res, ErrSinceExceedsTotal
+	}
+	res.Data = r.readRangeLocked(since, r.total)
+	return res, nil
+}
+
+// MarkResult 是 ReadMark 的完整结果快照。
+type MarkResult struct {
+	Data      []byte
+	Truncated bool
+	Dropped   uint64
+	Mark      uint64
+	HasMark   bool
+	Epoch     uint32
+	Total     uint64
+	Cap       int
+}
+
+// MarkSnapshot 在单把锁内执行标记读取并附带 epoch/total（供 /agent/log 使用；不修改标记）。
+func (r *Ring) MarkSnapshot() MarkResult {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := MarkResult{Epoch: r.epoch, Total: r.total, Cap: int(r.cap)}
+	if !r.hasMark {
+		return out
+	}
+	out.HasMark = true
+	out.Mark = r.mark
+	floor := r.floorLocked()
+	if r.mark < floor {
+		out.Data = r.readRangeLocked(floor, r.total)
+		out.Truncated = true
+		out.Dropped = floor - r.mark
+		return out
+	}
+	out.Data = r.readRangeLocked(r.mark, r.total)
+	return out
+}

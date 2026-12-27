@@ -59,6 +59,12 @@ type SerialChannel struct {
 	baker *logbuf.Baker
 	tsOn  atomic.Bool
 
+	// 日志发布与磁盘日志（pubMu 保证 ring.Append 与磁盘入队/回填的顺序一致，无重叠无缺口）。
+	pubMu           sync.Mutex
+	disk            *DiskLogger
+	lastDiskDropped uint64
+	logDir          string // 解析后的绝对日志目录（空 = 不可用，不启用磁盘日志）
+
 	specMu sync.RWMutex
 	spec   SerialSpec
 
@@ -72,7 +78,7 @@ type SerialChannel struct {
 	wg      sync.WaitGroup
 }
 
-func newSerialChannel(spec SerialSpec, epoch uint32, provider common.SerialProvider, now func() time.Time) *SerialChannel {
+func newSerialChannel(spec SerialSpec, epoch uint32, provider common.SerialProvider, now func() time.Time, logDir string) *SerialChannel {
 	if now == nil {
 		now = time.Now
 	}
@@ -92,6 +98,7 @@ func newSerialChannel(spec SerialSpec, epoch uint32, provider common.SerialProvi
 		ring:     ring,
 		baker:    baker,
 		spec:     spec,
+		logDir:   logDir,
 		wakeCh:   make(chan struct{}, 1),
 		stateCh:  make(chan struct{}),
 		stopCh:   make(chan struct{}),
@@ -101,6 +108,10 @@ func newSerialChannel(spec SerialSpec, epoch uint32, provider common.SerialProvi
 		running:  spec.Enabled,
 		wantOpen: spec.Enabled && spec.AutoOpen,
 	}
+	if spec.LogEnabled && logDir != "" {
+		// 新通道环为空，无需回填标记；目录不可用时静默不启用（状态 log_disk_active=false）。
+		_ = c.diskEnableLocked(false)
+	}
 	c.wg.Add(3)
 	go c.reconcileLoop()
 	go c.rxLoop()
@@ -109,6 +120,80 @@ func newSerialChannel(spec SerialSpec, epoch uint32, provider common.SerialProvi
 		c.wake()
 	}
 	return c
+}
+
+// publishRX 是 RX 入环的唯一入口：同锁内先写日志环、再复制入磁盘旁路队列（设计文档 §2.3）。
+func (c *SerialChannel) publishRX(data []byte) {
+	if len(data) == 0 {
+		return
+	}
+	c.pubMu.Lock()
+	c.ring.Append(data)
+	if c.disk != nil {
+		c.disk.enqueue(data)
+	}
+	c.pubMu.Unlock()
+}
+
+// diskEnableLocked 启用磁盘日志（调用方必须持有 pubMu）。backfill=true 时先写
+// "# ring-backfill" 标记再写当前整环内容（运行期开启回填，§2.6）。
+func (c *SerialChannel) diskEnableLocked(backfill bool) error {
+	if c.disk != nil {
+		return nil
+	}
+	if c.logDir == "" {
+		return fmt.Errorf("%w: log_dir empty or cannot open", ErrLogDisk)
+	}
+	dl, err := newDiskLogger(diskLoggerOpts{Dir: c.logDir, Name: c.name, Now: c.now})
+	if err != nil {
+		return fmt.Errorf("%w: log_dir empty or cannot open", ErrLogDisk)
+	}
+	if backfill {
+		dl.enqueue([]byte(diskBackfillMarker))
+		snap := c.ring.Snapshot(true)
+		if len(snap.Data) > 0 {
+			dl.enqueue(snap.Data)
+		}
+	}
+	c.disk = dl
+	return nil
+}
+
+// diskDisableLocked 停用并抽干磁盘日志（调用方必须持有 pubMu）；保留 dropped 供状态展示。
+func (c *SerialChannel) diskDisableLocked() {
+	dl := c.disk
+	if dl == nil {
+		return
+	}
+	c.disk = nil
+	c.lastDiskDropped = dl.Dropped()
+	dl.CloseDrain()
+}
+
+// SetDiskLog 运行期开关磁盘日志（POST /log/disk）：开启时回填当前整环并归零 dropped；
+// 关闭时先抽干队列再停止（保留 dropped 展示）；目录不可用返回 ErrLogDisk 且状态不变。
+func (c *SerialChannel) SetDiskLog(enabled bool) error {
+	c.pubMu.Lock()
+	defer c.pubMu.Unlock()
+	if enabled {
+		if c.disk != nil {
+			return nil
+		}
+		c.lastDiskDropped = 0
+		return c.diskEnableLocked(true)
+	}
+	c.diskDisableLocked()
+	return nil
+}
+
+// DiskState 返回磁盘日志状态：active（是否启用）、当前文件路径、dropped 字节数。
+func (c *SerialChannel) DiskState() (active bool, path string, dropped uint64) {
+	c.pubMu.Lock()
+	defer c.pubMu.Unlock()
+	if c.disk != nil {
+		return true, c.disk.Path(), c.disk.Dropped()
+	}
+	return false, "", c.lastDiskDropped
 }
 
 func (c *SerialChannel) wake() {
@@ -299,7 +384,7 @@ func (c *SerialChannel) rxLoop() {
 			} else {
 				c.baker.SetEnabled(false)
 			}
-			c.ring.Append(data)
+			c.publishRX(data)
 		}
 		if err != nil {
 			c.detachPort(p, err.Error())
@@ -378,15 +463,33 @@ func (c *SerialChannel) shutdown() {
 		_ = p.Close()
 	}
 	c.wg.Wait()
+	// RX 执行体已停：抽干磁盘日志队列并关闭文件。
+	c.pubMu.Lock()
+	c.diskDisableLocked()
+	c.pubMu.Unlock()
 }
 
 // applySpec 原地应用非连接字段的变化（Manager 热应用调用；连接字段变化由 Manager 重建通道处理）。
-func (c *SerialChannel) applySpec(newSpec SerialSpec) {
+// logDir 为该通道解析后的绝对日志目录（WorkDir 为空时为空串）。
+func (c *SerialChannel) applySpec(newSpec SerialSpec, logDir string) {
 	old := c.specSnapshot()
 	c.specMu.Lock()
 	c.spec = newSpec
 	c.specMu.Unlock()
 	c.tsOn.Store(newSpec.Timestamp)
+
+	// 磁盘日志配置变化（log_enabled 或 log_dir）：原地关旧/开新，不重建通道、不清环。
+	diskChanged := newSpec.LogEnabled != old.LogEnabled || logDir != c.logDir
+	if diskChanged {
+		c.pubMu.Lock()
+		c.diskDisableLocked()
+		c.logDir = logDir
+		if newSpec.LogEnabled {
+			c.lastDiskDropped = 0
+			_ = c.diskEnableLocked(true)
+		}
+		c.pubMu.Unlock()
+	}
 
 	var lineDTR, lineRTS *bool
 	if newSpec.DTR != old.DTR {
@@ -765,6 +868,37 @@ func (c *SerialChannel) CommandBlock(text string, timeout time.Duration) (string
 	return string(data), nil
 }
 
+// ---- 日志接口（S-3 M2 日志完整面） ----
+
+// Ring 返回本通道环形日志（仅供只读观察与等待唤醒：WS 订阅用 WaitChan/Epoch/Total；
+// 写入只能经 RX 路径 publishRX，以保证磁盘旁路与环顺序一致）。
+func (c *SerialChannel) Ring() *logbuf.Ring { return c.ring }
+
+// LogSnapshot 返回默认视图或整环的原子快照（GET /log 无 since、GET /log/download 使用）。
+func (c *SerialChannel) LogSnapshot(full bool) logbuf.ViewSnapshot { return c.ring.Snapshot(full) }
+
+// LogCursor 按游标增量读取（GET /log?since&epoch 与 WebSocket 补发使用）。
+func (c *SerialChannel) LogCursor(since uint64, epoch uint32) (logbuf.CursorResult, error) {
+	return c.ring.CursorRead(since, epoch)
+}
+
+// LogClear 软清默认视图：只推进 view_abs、epoch++、notify_seq++，不清环字节/磁盘/mark。
+func (c *SerialChannel) LogClear() (cleared uint64, epoch uint32, total uint64) {
+	cleared = c.ring.SoftClear()
+	return cleared, c.ring.Epoch(), c.ring.Total()
+}
+
+// LogMark 置 Agent 标记为当前 total；返回此前标记值与是否曾设置。
+func (c *SerialChannel) LogMark() (prev uint64, hadPrev bool, mark uint64) {
+	return c.ring.SetMark()
+}
+
+// LogFromMark 读取 [mark,total)（不修改标记）；标记被覆盖返回整环并带截断与 dropped。
+func (c *SerialChannel) LogFromMark() logbuf.MarkResult { return c.ring.MarkSnapshot() }
+
+// Closed 返回通道是否已永久关闭（删除/重建/进程退出）。
+func (c *SerialChannel) Closed() bool { return c.stateSnapshot().closed }
+
 // ---- 状态快照 ----
 
 func formatTimeOrNil(t time.Time) any {
@@ -778,6 +912,7 @@ func formatTimeOrNil(t time.Time) any {
 func (c *SerialChannel) Status() map[string]any {
 	spec := c.specSnapshot()
 	st := c.stateSnapshot()
+	diskActive, diskPath, diskDropped := c.DiskState()
 	return map[string]any{
 		"name":              c.name,
 		"type":              TypeSerial,
@@ -794,9 +929,9 @@ func (c *SerialChannel) Status() map[string]any {
 		"flowcontrol":       spec.FlowControl,
 		"timestamp":         spec.Timestamp,
 		"log_enabled":       spec.LogEnabled,
-		"log_disk_active":   false,
-		"log_disk_path":     "",
-		"log_disk_dropped":  0,
+		"log_disk_active":   diskActive,
+		"log_disk_path":     diskPath,
+		"log_disk_dropped":  diskDropped,
 		"log_bytes":         len(c.ring.ReadView(false)),
 		"pending_commands":  c.q.PendingCommands(),
 		"encoding":          spec.Encoding,
