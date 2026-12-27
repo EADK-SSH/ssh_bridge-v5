@@ -2,9 +2,11 @@ package httpapi
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 )
@@ -99,21 +101,46 @@ func TestUnknownPathAndMethod(t *testing.T) {
 	if code != 405 || body["error"] == nil || body["error"] == "" {
 		t.Fatalf("错误方法应 405 + error，实际 %d %v", code, body)
 	}
+	// 带请求体的 404/405：处理器必须排空请求体后再回响应（Windows 上不排空会 RST/10054）
+	for _, tc := range []struct {
+		method, path string
+		want         int
+	}{
+		{http.MethodPost, "/definitely-not-exist", 404},
+		{http.MethodPost, "/health", 405},
+	} {
+		req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(`{"a":1}`))
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		var m map[string]any
+		if rec.Code != tc.want || json.Unmarshal(rec.Body.Bytes(), &m) != nil || m["error"] == nil {
+			t.Fatalf("%s %s 带体应 %d + JSON error，实际 %d %q", tc.method, tc.path, tc.want, rec.Code, rec.Body.String())
+		}
+		// 请求体应已被读完（可在复用连接上继续读）
+		if n, _ := io.Copy(io.Discard, req.Body); n != 0 {
+			t.Fatalf("%s %s 处理器应已排空请求体，剩余 %d 字节", tc.method, tc.path, n)
+		}
+	}
 }
 
 func TestRouteRegistry(t *testing.T) {
 	s := newTestServer()
 	routes := s.Routes()
-	if len(routes) != 2 {
-		t.Fatalf("S-0 路由数应为 2，实际 %d: %v", len(routes), routes)
-	}
 	seen := map[string]bool{}
 	for _, r := range routes {
 		seen[r.Method+" "+r.Path] = true
 	}
-	for _, want := range []string{"GET /health", "GET /version"} {
-		if !seen[want] {
-			t.Fatalf("缺少路由 %s", want)
+	want := []string{
+		"GET /health", "GET /version", "GET /status", "GET /operations",
+		"GET /config/schema", "GET /config/full", "POST /config/full",
+		"GET /config/basic", "POST /config/basic", "POST /reload", "GET /api/help",
+	}
+	if len(routes) != len(want) {
+		t.Fatalf("S-1 路由数应为 %d，实际 %d: %v", len(want), len(routes), routes)
+	}
+	for _, w := range want {
+		if !seen[w] {
+			t.Fatalf("缺少路由 %s", w)
 		}
 	}
 }

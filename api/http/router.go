@@ -56,6 +56,9 @@ func (rt *Router) Routes() []RouteInfo {
 func (rt *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	methods, ok := rt.exact[r.URL.Path]
 	if !ok {
+		// 先排空请求体再回 404/405：Windows 上带请求体却不读完就写响应并关连接，
+		// 客户端会偶发收到 RST（WinError 10054）而读不到 JSON 错误体。
+		drainBody(r)
 		WriteError(w, http.StatusNotFound, "not found")
 		return
 	}
@@ -76,5 +79,6 @@ func (rt *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.Strings(allow)
 	w.Header().Set("Allow", strings.Join(allow, ", "))
+	drainBody(r)
 	WriteError(w, http.StatusMethodNotAllowed, "method not allowed")
 }

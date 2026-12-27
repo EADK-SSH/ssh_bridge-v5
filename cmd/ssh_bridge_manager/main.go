@@ -19,6 +19,7 @@ import (
 	"time"
 
 	httpapi "ssh-bridge-v5/api/http"
+	"ssh-bridge-v5/api/schema"
 	"ssh-bridge-v5/core/version"
 )
 
@@ -67,13 +68,29 @@ func serve(workDir, host string, port int) error {
 	if err := os.MkdirAll(wd, 0o755); err != nil {
 		return fmt.Errorf("创建工作目录失败: %w", err)
 	}
+	// 配置仓：读取/校验工作目录下 config.json（缺失用默认，损坏回退 .bak 或内置默认）
+	plat := platformDefaults()
+	store, err := schema.NewStore(wd, schema.Env{OS: plat.OS, SerialDeviceDefault: plat.SerialDeviceDefault})
+	if err != nil {
+		return fmt.Errorf("初始化配置失败: %w", err)
+	}
+	if note := store.Note(); note != "" {
+		fmt.Printf("[manager] 配置诊断: %s\n", note)
+	}
 	if port == 0 {
-		port = defaultHTTPPort
+		port = store.HTTPPort()
 	}
 	if port < 1 || port > 65535 {
 		return fmt.Errorf("端口超出范围 1-65535: %d", port)
 	}
-	hostIP := resolveHostIP()
+	hostIPFn := func() string {
+		if ip := store.AgentNetHostIP(); ip != "" && net.ParseIP(ip) != nil {
+			return ip
+		}
+		return resolveHostIP()
+	}
+	hostIP := hostIPFn()
+	_, inboundPort := store.InboundSSH()
 	addr := net.JoinHostPort(host, strconv.Itoa(port))
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -82,8 +99,10 @@ func serve(workDir, host string, port int) error {
 	srv := httpapi.New(httpapi.Options{
 		ListenAddr:     ln.Addr().String(),
 		HTTPPort:       port,
-		InboundSSHPort: defaultInboundSSHPort,
+		InboundSSHPort: inboundPort,
 		HostIP:         hostIP,
+		HostIPFn:       hostIPFn,
+		Store:          store,
 	})
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()

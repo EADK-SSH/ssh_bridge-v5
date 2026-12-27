@@ -6,8 +6,11 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
+	"ssh-bridge-v5/api/help"
+	"ssh-bridge-v5/api/schema"
 	"ssh-bridge-v5/core/version"
 )
 
@@ -16,14 +19,19 @@ import (
 type Options struct {
 	// ListenAddr 监听地址，例如 "0.0.0.0:18081"。
 	ListenAddr string
-	// HTTPPort 对外报告的 HTTP 端口（/health.http_port）。
+	// HTTPPort 对外报告的 HTTP 端口（/health.http_port、/status.http_port）。
 	HTTPPort int
-	// InboundSSHPort 共享入站 SSH 网关端口（/health.inbound_ssh_port）。
+	// InboundSSHPort 共享入站 SSH 网关端口（/health.inbound_ssh_port）；Options.Store 存在时以配置为准。
 	InboundSSHPort int
 	// HostIP 对外报告的本机 IP（/health.host_ip）。
 	HostIP string
+	// HostIPFn 可选：每次 /health 时动态计算本机 IP（优先 agent_net.host_ip，否则自动探测）；为 nil 时用 HostIP。
+	HostIPFn func() string
 	// BridgeCount 返回当前通道数量（串口 + SSH Link）。
 	BridgeCount func() int
+	// Store 是配置仓（S-1 起提供 /config/*、/reload、/status 等依赖配置的接口）。
+	// 为 nil 时这些接口返回 501 not implemented（仅 S-0 单元测试场景）。
+	Store *schema.Store
 	// Now 时钟（测试可注入）。
 	Now func() time.Time
 }
@@ -33,9 +41,12 @@ type Server struct {
 	opts Options
 	rt   *Router
 	srv  *http.Server
+
+	opsMu sync.RWMutex
+	ops   []help.Operation
 }
 
-// New 创建 HTTP 服务并注册 S-0 骨架路由（/health、/version）。
+// New 创建 HTTP 服务并注册全部已实现路由。
 func New(opts Options) *Server {
 	if opts.Now == nil {
 		opts.Now = time.Now
@@ -53,9 +64,66 @@ func New(opts Options) *Server {
 	return s
 }
 
+// op 注册一条路由并登记为公开操作（/operations 与 /api/help 的同源数据）。
+// method 可写 "GET"、"POST" 或 "GET/POST"（后者登记两条路由）。
+func (s *Server) op(name, method, path, description, auth, example string, h Handler) {
+	parts := splitMethods(method)
+	for _, m := range parts {
+		s.rt.Handle(m, path, h)
+	}
+	s.opsMu.Lock()
+	s.ops = append(s.ops, help.Operation{
+		Name:        name,
+		Method:      method,
+		Path:        path,
+		Description: description,
+		Auth:        auth,
+		Example:     example,
+	})
+	s.opsMu.Unlock()
+}
+
+func splitMethods(method string) []string {
+	switch method {
+	case "GET/POST":
+		return []string{http.MethodGet, http.MethodPost}
+	case "GET":
+		return []string{http.MethodGet}
+	case "POST":
+		return []string{http.MethodPost}
+	}
+	return []string{method}
+}
+
+// Operations 返回已登记公开操作的副本。
+func (s *Server) Operations() []help.Operation {
+	s.opsMu.RLock()
+	defer s.opsMu.RUnlock()
+	out := make([]help.Operation, len(s.ops))
+	copy(out, s.ops)
+	return out
+}
+
 func (s *Server) registerRoutes() {
-	s.rt.Handle(http.MethodGet, "/health", s.handleHealth)
+	// 公开操作（auth 说明：require_token=true 时除 health/version 外均需 Bearer Token）
+	s.op("status", "GET", "/status", "通道与运行状态总览；?board=/?link= 单通道；?view=agent 精简视图",
+		"bearer", "", s.handleStatus)
+	s.op("operations", "GET", "/operations", "机器可读公开操作表（对象包裹数组）",
+		"bearer", "", s.handleOperations)
+	s.op("config_full", "GET/POST", "/config/full", "读取/写入整份配置；POST 支持完整对象或 {raw:...}，校验通过后原子写盘",
+		"bearer", "", s.handleConfigFull)
+	s.op("config_basic", "GET/POST", "/config/basic", "常用配置快捷视图；POST 只修改请求中出现的字段",
+		"bearer", "", s.handleConfigBasic)
+	s.op("reload", "POST", "/reload", "重读磁盘 config.json 并热应用（需重启项通过 reload_hint 提示）",
+		"bearer", "", s.handleReload)
+	s.op("api_help", "GET", "/api/help", "机器可读帮助与可复制 curl 示例（与 /operations 同源）",
+		"bearer", "", s.handleAPIHelp)
+	s.op("health", "GET", "/health", "健康检查与版本信息（与 /version 同构）",
+		"none", "", s.handleHealth)
+
+	// 非公开操作路由
 	s.rt.Handle(http.MethodGet, "/version", s.handleHealth)
+	s.rt.Handle(http.MethodGet, "/config/schema", s.handleConfigSchema)
 }
 
 // Handler 返回根 http.Handler（测试可直接用 httptest）。
@@ -96,6 +164,14 @@ type HealthInfo struct {
 
 func (s *Server) healthInfo() HealthInfo {
 	expired := version.Expired(s.opts.Now())
+	inboundPort := s.opts.InboundSSHPort
+	if s.opts.Store != nil {
+		_, inboundPort = s.opts.Store.InboundSSH()
+	}
+	hostIP := s.opts.HostIP
+	if s.opts.HostIPFn != nil {
+		hostIP = s.opts.HostIPFn()
+	}
 	return HealthInfo{
 		OK:               true,
 		Tool:             "ssh-bridge",
@@ -111,8 +187,8 @@ func (s *Server) healthInfo() HealthInfo {
 		Contact:          version.Contact,
 		HTTPPort:         s.opts.HTTPPort,
 		InboundSSHShared: true,
-		InboundSSHPort:   s.opts.InboundSSHPort,
-		HostIP:           s.opts.HostIP,
+		InboundSSHPort:   inboundPort,
+		HostIP:           hostIP,
 		BridgeCount:      s.opts.BridgeCount(),
 	}
 }
