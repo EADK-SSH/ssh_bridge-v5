@@ -34,6 +34,7 @@ type Manager struct {
 	error      string
 	clients    []any
 	cmd        *exec.Cmd
+	job        uintptr
 	restarts   int
 	stopCh     chan struct{}
 	generation uint64
@@ -45,13 +46,21 @@ func New(workDir, exeDir string) *Manager {
 }
 
 func (m *Manager) findBinary() string {
-	candidates := []string{}
-	if v := os.Getenv("EADK_NFSD"); v != "" {
-		candidates = append(candidates, v)
+	// 显式 EADK_NFSD 覆盖为权威路径：仅当该路径存在可用时使用，不再静默回退默认目录，
+	// 便于部署/测试时强制验证“缺失服务程序”的可读错误。
+	if v := strings.TrimSpace(os.Getenv("EADK_NFSD")); v != "" {
+		if st, err := os.Stat(v); err == nil && !st.IsDir() {
+			if runtime.GOOS != "windows" && st.Mode()&0o111 == 0 {
+				return ""
+			}
+			return v
+		}
+		return ""
 	}
+	candidates := []string{}
 	names := []string{"eadk-nfsd"}
 	if runtime.GOOS == "windows" {
-		names = []string{"WinNFSd.exe", "eadk-nfsd.exe", "eadk-nfsd"}
+		names = []string{"eadk-nfsd.exe", "eadk-nfsd", "WinNFSd.exe"}
 	}
 	for _, d := range []string{m.exeDir, m.workDir} {
 		if d == "" {
@@ -70,6 +79,35 @@ func (m *Manager) findBinary() string {
 		}
 	}
 	return ""
+}
+
+func nfsPort() string {
+	if v := strings.TrimSpace(os.Getenv("EADK_NFSD_PORT")); v != "" {
+		return v
+	}
+	return "2049"
+}
+
+func nfsBind() string {
+	if v := strings.TrimSpace(os.Getenv("EADK_NFSD_BIND")); v != "" {
+		return v
+	}
+	return "0.0.0.0"
+}
+
+func nfsArgs(bin, rootAbs string, cfg Config) []string {
+	base := strings.ToLower(filepath.Base(bin))
+	if base == "winnfsd.exe" {
+		return []string{rootAbs, cfg.ExportAlias}
+	}
+	return []string{
+		"-root", rootAbs,
+		"-alias", cfg.ExportAlias,
+		"-uid", fmt.Sprint(cfg.UID),
+		"-gid", fmt.Sprint(cfg.GID),
+		"-port", nfsPort(),
+		"-bind", nfsBind(),
+	}
 }
 
 func resolveRoot(workDir, root string) string {
@@ -93,6 +131,8 @@ func (m *Manager) Apply(cfg Config, hostIP string) {
 	if m.cmd != nil && m.cmd.Process != nil {
 		_ = m.cmd.Process.Kill()
 	}
+	closeChildJob(m.job)
+	m.job = 0
 	if m.stopCh != nil {
 		close(m.stopCh)
 		m.stopCh = nil
@@ -123,16 +163,13 @@ func (m *Manager) Apply(cfg Config, hostIP string) {
 	if bin == "" {
 		name := "eadk-nfsd"
 		if runtime.GOOS == "windows" {
-			name = "WinNFSd.exe"
+			name = "eadk-nfsd.exe"
 		}
 		m.error = fmt.Sprintf("nfs server binary not found: %s", name)
 		m.mu.Unlock()
 		return
 	}
-	args := []string{"-root", rootAbs, "-alias", cfg.ExportAlias, "-uid", fmt.Sprint(cfg.UID), "-gid", fmt.Sprint(cfg.GID)}
-	if runtime.GOOS == "windows" {
-		args = []string{rootAbs, cfg.ExportAlias}
-	}
+	args := nfsArgs(bin, rootAbs, cfg)
 	cmd := exec.Command(bin, args...)
 	cmd.Dir = m.workDir
 	logbuf := &capWriter{}
@@ -144,6 +181,7 @@ func (m *Manager) Apply(cfg Config, hostIP string) {
 		return
 	}
 	m.cmd = cmd
+	m.job = attachChildJob(cmd)
 	m.running = true
 	stopCh := make(chan struct{})
 	m.stopCh = stopCh
@@ -196,23 +234,19 @@ func (m *Manager) watch(cmd *exec.Cmd, gen uint64, stopCh chan struct{}, logbuf 
 		rootAbs := m.rootAbs
 		bin := m.findBinary()
 		if bin != "" {
-			args := []string{"-root", rootAbs, "-alias", cfg.ExportAlias, "-uid", fmt.Sprint(cfg.UID), "-gid", fmt.Sprint(cfg.GID)}
-			if runtime.GOOS == "windows" {
-				args = []string{rootAbs, cfg.ExportAlias}
-			}
+			args := nfsArgs(bin, rootAbs, cfg)
 			nc := exec.CommandContext(context.Background(), bin, args...)
 			nc.Dir = m.workDir
 			lb := &capWriter{}
 			nc.Stdout = lb
 			nc.Stderr = lb
 			if e := nc.Start(); e == nil {
+				closeChildJob(m.job)
+				m.job = attachChildJob(nc)
 				m.cmd = nc
 				m.running = true
-				// 继续下一次等待（使用新的 stop 通道由 Apply 管理）
+				// 继续下一次等待；旧 stopCh 属于已经退出的旧进程，直接替换避免重复关闭
 				ch := make(chan struct{})
-				if m.stopCh != nil {
-					close(m.stopCh)
-				}
 				m.stopCh = ch
 				ng := m.generation
 				go m.watch(nc, ng, ch, lb)
@@ -239,7 +273,7 @@ func (m *Manager) Status() map[string]any {
 	}
 	note := ""
 	if runtime.GOOS == "windows" {
-		note = "Windows 忽略 uid/gid（由 WinNFSd 自行映射）"
+		note = "Windows 忽略 uid/gid（由内嵌 eadk-nfsd 用户态导出服务处理）"
 	}
 	return map[string]any{
 		"enable":   m.cfg.Enable,
@@ -267,6 +301,8 @@ func (m *Manager) Close() {
 	if m.cmd != nil && m.cmd.Process != nil {
 		_ = m.cmd.Process.Kill()
 	}
+	closeChildJob(m.job)
+	m.job = 0
 	m.cmd = nil
 	m.running = false
 	m.mu.Unlock()

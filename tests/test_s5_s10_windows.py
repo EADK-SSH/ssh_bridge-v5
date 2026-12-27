@@ -6,8 +6,8 @@
 说明：
   * 只使用本机 127.0.0.1 临时端口与临时工作目录（过程产物在 ssh-bridge-v5_work/test-tmp）。
   * 绝不打开/写入 COM7、COM35（开发板串口）；通道测试使用不存在的 COM250（auto_open=false）。
-  * Windows 平台边界：ZMODEM 需外部 sz.exe、NFS 需外部 WinNFSd.exe、无真实串口数据链路，
-    这些用例按平台边界验证可读错误/状态与不阻塞，不伪造成功。
+  * Windows 平台边界：ZMODEM 需外部 sz.exe、无真实串口数据链路，
+    NFS 由随包 eadk-nfsd.exe 用户态导出服务提供（已做原始 NFSv3 RPC 实测）。
 """
 from __future__ import annotations
 
@@ -586,8 +586,9 @@ def main() -> int:
 
         runner.check("W8-02", "TCP 转发（映射回显/热禁用/active_conns）、UDP 发现 EADK1、/agent/scan 字段", w8_tcp_discovery)
 
-        # ---------- W8-03 NFS 平台边界 ----------
+        # ---------- W8-03 NFS 内置 eadk-nfsd 实测 + 缺失程序边界 ----------
         def w8_nfs_boundary():
+            from nfs_rpc import NFSRPC
             s, _, st, _ = mgr.req("GET", "/nfs/status")
             assert s == 200 and st.get("ok") is True and st.get("running") is False, st
             for k in ("export", "root", "alias", "clients", "uid", "gid", "error", "restarts"):
@@ -596,20 +597,76 @@ def main() -> int:
                         {"uid": -1}, {"gid": -1}):
                 s, _, b, _ = mgr.req("POST", "/nfs/config", bad)
                 assert s == 400, (bad, s, b)
-            s, _, st, _ = mgr.req("POST", "/nfs/config", {"enable": True, "root": share_abs,
-                                                           "export_alias": "/share-test", "uid": 1000, "gid": 1000})
-            assert s in (200, 503), (s, st)
-            st2 = mgr.req("GET", "/nfs/status")[2]
-            assert st2.get("running") is False and st2.get("error"), st2
-            err = str(st2.get("error", "")).lower()
-            assert "winnfsd" in err or "not found" in err, err
-            s, _, st, _ = mgr.req("POST", "/nfs/config", {"enable": False, "root": share_abs,
-                                                           "export_alias": "/share", "uid": 0, "gid": 0})
-            assert s == 200 and st.get("running") is False and st.get("error") == "", (s, st)
+            with open(os.path.join(share_abs, "nfs-hello.txt"), "wb") as f:
+                f.write(b"win-nfs-hello")
+            try:
+                s, _, st, _ = mgr.req("POST", "/nfs/config", {"enable": True, "root": share_abs,
+                    "export_alias": "/share-test", "uid": 1000, "gid": 1000}, timeout=30)
+                assert s == 200 and st.get("enable") is True and st.get("running") is True and st.get("error") == "", (s, st)
+                # 等端口就绪后做真实 NFSv3/MOUNTv3 RPC 往返
+                deadline = time.time() + 6
+                c = None
+                last_err = None
+                while time.time() < deadline:
+                    try:
+                        c = NFSRPC("127.0.0.1", 2049)
+                        if c.getport(100003, 3, 6) == 2049:
+                            break
+                    except Exception as e:  # noqa: BLE001
+                        last_err = e
+                    time.sleep(0.15)
+                assert c is not None, f"NFS 未监听: {last_err}"
+                assert c.getport(100003, 3, 6) == 2049 and c.getport(100005, 3, 6) == 2049
+                rejected = False
+                try:
+                    c.mount("/wrong-alias")
+                except AssertionError:
+                    rejected = True
+                assert rejected, "错误 alias 应拒绝挂载"
+                root = c.mount("/share-test")
+                st0, hfh, attr = c.lookup(root, "nfs-hello.txt")
+                assert st0 == 0 and attr["size"] == 13 and attr["uid"] == 1000 and attr["gid"] == 1000, (st0, attr)
+                assert c.read(hfh) == b"win-nfs-hello"
+                st0, nfh = c.create(root, "nfs-new.txt", 0o644)
+                assert st0 == 0, st0
+                assert c.write(nfh, 0, b"written-win-nfs")[1] == 15
+                assert c.read(nfh) == b"written-win-nfs"
+                assert c.commit(nfh) == 0
+                st0, dfh = c.mkdir(root, "nfs-dir", 0o755)
+                assert st0 == 0, st0
+                assert c.rename(root, "nfs-new.txt", dfh, "moved.txt") == 0
+                assert c.lookup(dfh, "moved.txt")[0] == 0
+                names, eof = c.readdir(root)
+                assert eof and {"nfs-hello.txt", "nfs-dir"} <= set(names) and "nfs-new.txt" not in names, names
+                assert c.remove(dfh, "moved.txt") == 0 and c.remove(root, "nfs-dir", rmdir=True) == 0
+                assert c.lookup(root, "../escape.txt")[0] != 0
+                assert c.lookup(root, "nfs-new.txt")[0] != 0
+                assert os.path.isfile(os.path.join(share_abs, "nfs-hello.txt"))
+                st2 = mgr.req("GET", "/nfs/status", timeout=10)[2]
+                assert st2.get("running") is True and st2.get("error") == "", st2
+            finally:
+                s2, _, st3, _ = mgr.req("POST", "/nfs/config", {"enable": False, "root": share_abs,
+                    "export_alias": "/share", "uid": 0, "gid": 0}, timeout=30)
+                assert s2 == 200 and st3.get("running") is False and st3.get("error") == "", (s2, st3)
+            time.sleep(0.8)
+            assert port_free(2049) and port_free(111), "NFS 停止后 2049/111 端口未释放"
+            # 缺失 eadk-nfsd 程序时：可读错误、不阻塞守护进程
+            mgr2 = Manager(extra_env={"EADK_NFSD": os.path.join(os.path.dirname(DEFAULT_EXE), "no-such-eadk-nfsd.exe")})
+            try:
+                mgr2.start()
+                s2, _, st4, _ = mgr2.req("POST", "/nfs/config", {"enable": True, "root": share_abs,
+                    "export_alias": "/share-test", "uid": 1000, "gid": 1000}, timeout=15)
+                assert s2 in (200, 503), (s2, st4)
+                st5 = mgr2.req("GET", "/nfs/status")[2]
+                assert st5.get("running") is False and st5.get("error"), st5
+                assert "not found" in str(st5.get("error", "")).lower() or "eadk-nfsd" in str(st5.get("error", "")).lower(), st5
+                assert mgr2.req("GET", "/health")[0] == 200
+            finally:
+                mgr2.stop()
             # 其余服务不受影响
             assert mgr.req("GET", "/health")[0] == 200 and mgr.req("GET", "/tftp/status")[0] == 200
 
-        runner.check("W8-03", "NFS：配置校验、缺 WinNFSd 可读错误且不阻塞其他服务、启停幂等", w8_nfs_boundary)
+        runner.check("W8-03", "NFS：配置校验、内置 eadk-nfsd 启停+真实 NFSv3 RPC 读写/目录/重命名/删除/越界拒绝、缺程序可读错误、启停幂等且不阻塞其他服务", w8_nfs_boundary)
 
         # ---------- W9-01 发文件协议边界（raw/xmodem/zmodem 缺 sz.exe） ----------
         def w9_send_file():

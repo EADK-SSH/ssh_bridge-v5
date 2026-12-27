@@ -55,6 +55,8 @@ if errorlevel 1 goto :fail
 if errorlevel 1 goto :fail
 "%GOEXE%" build -trimpath -ldflags "%LDFLAGS%" -o "%OUT%\eadk-tunnel.exe" .\cmd\eadk-tunnel
 if errorlevel 1 goto :fail
+"%GOEXE%" build -trimpath -ldflags "%LDFLAGS%" -o "%OUT%\eadk-nfsd.exe" .\cmd\eadk-nfsd
+if errorlevel 1 goto :fail
 if /i "%TARGET%"=="win" goto :ok
 
 :linux
@@ -68,6 +70,8 @@ if errorlevel 1 goto :fail
 if errorlevel 1 goto :fail
 "%GOEXE%" build -trimpath -ldflags "%LDFLAGS%" -o "%OUT%\linux\eadk-tunnel" .\cmd\eadk-tunnel
 if errorlevel 1 goto :fail
+"%GOEXE%" build -trimpath -ldflags "%LDFLAGS%" -o "%OUT%\linux\eadk-nfsd" .\cmd\eadk-nfsd
+if errorlevel 1 goto :fail
 set "GOOS="
 set "GOARCH="
 "%GOEXE%" run .\tools\checkstatic "%OUT%\linux\ssh_bridge_manager"
@@ -75,6 +79,8 @@ if errorlevel 1 goto :fail
 "%GOEXE%" run .\tools\checkstatic "%OUT%\linux\ssh_bridge_updater"
 if errorlevel 1 goto :fail
 "%GOEXE%" run .\tools\checkstatic "%OUT%\linux\eadk-tunnel"
+if errorlevel 1 goto :fail
+"%GOEXE%" run .\tools\checkstatic "%OUT%\linux\eadk-nfsd"
 if errorlevel 1 goto :fail
 
 :ok

@@ -22,8 +22,10 @@ from harness import CaseRunner, OUTPUT_DIR, http_json  # noqa: E402
 from remote import Remote, load_remote_config  # noqa: E402
 
 REMOTE_BIN = "/root/ssh-bridge-v5_work/output/linux/ssh_bridge_manager"
+REMOTE_NFSD = "/root/ssh-bridge-v5_work/output/linux/eadk-nfsd"
 REMOTE_RUN = "/root/ssh-bridge-v5_work/run-s8"
 BIN_LOCAL = os.path.join(OUTPUT_DIR, "linux", "ssh_bridge_manager")
+NFSD_LOCAL = os.path.join(OUTPUT_DIR, "linux", "eadk-nfsd")
 HTTP_PORT = 18088
 TFTP_PORT = 6969
 CANARY = "S8-CANARY-DO-NOT-LEAK-9f3a"
@@ -419,10 +421,14 @@ def main() -> int:
     inst = Inst(r)
     echo_pids = []
     try:
-        r.run("pkill -f '[s]sh_bridge_manager.*run-s8' 2>/dev/null; pkill -f '[e]cho_srv.py 127.0.0.' 2>/dev/null; true")
+        r.run("pkill -f '[s]sh_bridge_manager.*run-s8' 2>/dev/null; pkill -f '[e]cho_srv.py 127.0.0.' 2>/dev/null; pkill -KILL -x eadk-nfsd 2>/dev/null; true")
         time.sleep(0.2)
         r.put(BIN_LOCAL, REMOTE_BIN, mode=0o755)
+        r.put(NFSD_LOCAL, REMOTE_NFSD, mode=0o755)
         r.run(f"rm -rf '{REMOTE_RUN}' && mkdir -p '{REMOTE_RUN}'", check=True)
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "nfs_rpc.py"), "rb") as f:
+            with r.sftp().open(f"{REMOTE_RUN}/nfs_rpc.py", "wb") as dst:
+                dst.write(f.read())
         with r.sftp().open(f"{REMOTE_RUN}/tftp_cli.py", "w") as f:
             f.write(TFTP_CLI_PY)
         with r.sftp().open(f"{REMOTE_RUN}/http_cli.py", "w") as f:
@@ -1165,12 +1171,49 @@ def main() -> int:
             s, _, st, _ = inst.req("POST", "/nfs/config", {"enable": False, "root": "share", "export_alias": "/share-test", "uid": 1000, "gid": 1000})
             assert s == 200 and st["enable"] is False and st["running"] is False and st["alias"] == "/share-test" and st["uid"] == 1000 and st["gid"] == 1000, (s, st)
             assert st["export"].endswith(":/share-test"), st
-            # 启用但无 eadk-nfsd：失败可读、不阻塞
+            # 启用真实内嵌 eadk-nfsd：进程运行 + 原始 NFSv3/MOUNTv3 RPC 读写导出
+            inst.sh(f"mkdir -p '{inst.share_abs}' && printf 'nfs-hello-1' > '{inst.share_abs}/nfs-hello.txt'")
             s, _, st, _ = inst.req("POST", "/nfs/config", {"enable": True})
-            assert s == 200 and st["enable"] is True, (s, st)
-            has_bin = inst.sh("command -v eadk-nfsd >/dev/null 2>&1 && echo YES || echo NO").strip() == "YES"
-            if not has_bin:
-                assert st["running"] is False and "not found" in st["error"] and "eadk-nfsd" in st["error"], st
+            assert s == 200 and st["enable"] is True and st["running"] is True and st["error"] == "", (s, st)
+            wait_for(lambda: "2049" in inst.sh("ss -lnt 2>/dev/null | grep ':2049' || true"), timeout=5, what="NFS 2049 listener")
+            rpc_script = r'''
+import sys
+sys.path.insert(0, "__RUN__")
+from nfs_rpc import NFSRPC
+c = NFSRPC("127.0.0.1", 2049)
+assert c.getport(100003, 3, 6) == 2049
+assert c.getport(100005, 3, 6) == 2049
+bad = False
+try:
+    c.mount("/wrong-alias")
+except AssertionError:
+    bad = True
+assert bad, "wrong alias should be rejected"
+root = c.mount("/share-test")
+st, hfh, attr = c.lookup(root, "nfs-hello.txt")
+assert st == 0 and attr["size"] == 11 and attr["uid"] == 1000 and attr["gid"] == 1000, (st, attr)
+assert c.read(hfh) == b"nfs-hello-1"
+st, nfh = c.create(root, "nfs-new.txt", 0o644)
+assert st == 0, st
+assert c.write(nfh, 0, b"written-over-nfs")[1] == 16
+assert c.read(nfh) == b"written-over-nfs"
+assert c.commit(nfh) == 0
+st, dfh = c.mkdir(root, "nfs-dir", 0o755)
+assert st == 0, st
+assert c.rename(root, "nfs-new.txt", dfh, "moved.txt") == 0
+assert c.lookup(dfh, "moved.txt")[0] == 0
+names, eof = c.readdir(root)
+assert eof and {"nfs-hello.txt", "nfs-dir"} <= set(names) and "nfs-new.txt" not in names, names
+assert c.remove(dfh, "moved.txt") == 0
+assert c.remove(root, "nfs-dir", rmdir=True) == 0
+assert c.lookup(root, "nfs-new.txt")[0] != 0
+assert c.lookup(root, "../secret-share-canary.txt")[0] != 0
+print("LINUX_NFS_RPC_OK")
+'''.replace("__RUN__", REMOTE_RUN)
+            out = inst.sh("python3 - <<'PY'\n" + rpc_script + "\nPY")
+            assert "LINUX_NFS_RPC_OK" in out, out
+            assert inst.sh(f"cat '{inst.share_abs}/nfs-hello.txt'").strip() == "nfs-hello-1"
+            assert "nfs-new.txt" not in inst.sh(f"ls '{inst.share_abs}'")
             # root 不存在
             s, _, st, _ = inst.req("POST", "/nfs/config", {"root": "no-such-nfs-root-xyz"})
             assert s == 200 and st["running"] is False and "root directory not found" in st["error"], (s, st)
@@ -1178,11 +1221,13 @@ def main() -> int:
             for _ in range(2):
                 s, _, st, _ = inst.req("POST", "/nfs/config", {"enable": False, "root": "share", "export_alias": "/share", "uid": 0, "gid": 0})
                 assert s == 200 and st["enable"] is False and st["running"] is False and st["error"] == "", (s, st)
+            time.sleep(0.3)
+            assert "2049" not in inst.sh("ss -lnt 2>/dev/null | grep ':2049' || true"), "NFS 停止后端口未释放"
             # 其他服务正常
             assert inst.req("GET", "/health")[0] == 200 and inst.req("GET", "/tftp/status")[0] == 200
             assert inst.req("GET", "/agent/scan")[0] == 200
 
-        runner.check("S8-L11", "TC-NET-007：NFS 默认字段、非法 alias/uid/gid 400 不写盘、合法保存、缺 eadk-nfsd/根不存在 error 可读不阻塞、启停幂等", l11_nfs)
+        runner.check("S8-L11", "TC-NET-007：NFS 默认字段、非法 alias/uid/gid 400 不写盘、合法保存、真实 eadk-nfsd 启停+原始 NFSv3 RPC 读写/创建/重命名/删除与越界拒绝、根不存在 error、启停幂等与端口释放", l11_nfs)
 
         # ---------- L12 发现与 /agent/scan ----------
         def l12_discovery_scan():
