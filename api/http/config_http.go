@@ -8,6 +8,7 @@ import (
 
 	"ssh-bridge-v5/api/help"
 	"ssh-bridge-v5/api/schema"
+	"ssh-bridge-v5/core/bridge"
 )
 
 // MaxBodyBytes 是普通 JSON 请求体上限（64MiB）；超限返回 413 payload too large。
@@ -84,11 +85,19 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if board != "" || link != "" {
-		if link != "" || s.opts.Bridge == nil {
+		if s.opts.Bridge == nil {
 			WriteError(w, http.StatusNotFound, "channel not found")
 			return
 		}
-		ch, err := s.opts.Bridge.SerialChannel(board)
+		var (
+			ch  *bridge.SerialChannel
+			err error
+		)
+		if link != "" {
+			ch, err = s.opts.Bridge.LinkChannel(link)
+		} else {
+			ch, err = s.opts.Bridge.SerialChannel(board)
+		}
 		if err != nil {
 			respondBridgeErr(w, err, false)
 			return

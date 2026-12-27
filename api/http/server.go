@@ -182,7 +182,7 @@ func New(opts Options) *Server {
 	s.startObserver()
 	s.srv = &http.Server{
 		Addr:              opts.ListenAddr,
-		Handler:           s.authMiddleware(s.eventMiddleware(s.rt)),
+		Handler:           s.authMiddleware(s.latencyMiddleware(s.eventMiddleware(s.rt))),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	return s
@@ -367,6 +367,12 @@ func (s *Server) registerRoutes() {
 	s.rt.Handle(http.MethodGet, "/tcp-forward/config", s.handleTCPConfig)
 	s.rt.Handle(http.MethodPost, "/tcp-forward/config", s.handleTCPConfig)
 	s.rt.Handle(http.MethodGet, "/tcp-forward/map", s.handleTCPMap)
+	// 延迟埋点接口（仅 EADK_LAT=1 时有样本；不列入公开操作）
+	s.rt.Handle(http.MethodGet, "/lat", s.handleLat)
+	s.rt.Handle(http.MethodGet, "/lat/reset", s.handleLatReset)
+	// 兼容别名：/share/abspath 与 /tftp/abspath 同源，/tftp/upload_multi 与 /share/upload 同源
+	s.rt.Handle(http.MethodGet, "/share/abspath", s.handleTFTPAbspath)
+	s.rt.Handle(http.MethodPost, "/tftp/upload_multi", s.handleShareUpload)
 	s.rt.HandlePrefix("/share/", s.handleShareFile)
 
 	// S-9 M8：串口发文件、Tunnel、自升级与过期策略
@@ -398,7 +404,9 @@ func (s *Server) noteOp(o help.Operation) {
 }
 
 // Handler 返回根 http.Handler（测试可直接用 httptest）。
-func (s *Server) Handler() http.Handler { return s.authMiddleware(s.eventMiddleware(s.rt)) }
+func (s *Server) Handler() http.Handler {
+	return s.authMiddleware(s.latencyMiddleware(s.eventMiddleware(s.rt)))
+}
 
 // Routes 返回已注册路由。
 func (s *Server) Routes() []RouteInfo { return s.rt.Routes() }

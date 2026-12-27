@@ -46,8 +46,11 @@ def md5_file(path: str) -> str:
         return hashlib.md5(f.read()).hexdigest()
 
 
-def req(method: str, url: str, body=None, tc: str = "CFG", timeout: float = 15.0):
-    return http_json(method, url, body=body, headers={"X-Agent-Session": tcsession(tc)}, timeout=timeout)
+def req(method: str, url: str, body=None, tc: str = "CFG", timeout: float = 15.0, token: str | None = None):
+    h = {"X-Agent-Session": tcsession(tc)}
+    if token:
+        h["Authorization"] = "Bearer " + token
+    return http_json(method, url, body=body, headers=h, timeout=timeout)
 
 
 def main() -> int:
@@ -321,17 +324,17 @@ def main() -> int:
                     "board_net": {"cidr": "192.168.0.0/24", "host_ip": "192.168.0.1"},
                 }, tc="CFG-004")
                 assert s == 200, f"合法边界值应通过: {s} {raw[:300]!r}"
-                _, _, got, _ = req("GET", m.base_url + "/config/full", tc="CFG-004")
+                _, _, got, _ = req("GET", m.base_url + "/config/full", tc="CFG-004", token="tok-123")
                 assert got["default"]["buffer_size"] == 65536 and got["web"]["port"] == 65535
                 assert got["tcp_forward"]["port_base"] == 65280 and got["inbound_ssh"]["port"] == 1
                 # 非 2 的幂向上取整
                 c = json.loads(json.dumps(got))
                 c["default"]["buffer_size"] = 100000
-                c["boards"]["SER_A"] = {"serial_device": "COM7", "buffer_size": 70000}
+                c["boards"]["SER_A"] = {"serial_device": "COM250", "buffer_size": 70000}
                 c["ssh"]["LINK_A"] = {"target_host": "10.0.0.9", "buffer_size": 90000, "host": "10.0.0.9", "port": 2222}
-                s, _, resp, raw = req("POST", m.base_url + "/config/full", body=c, tc="CFG-004")
+                s, _, resp, raw = req("POST", m.base_url + "/config/full", body=c, tc="CFG-004", token="tok-123")
                 assert s == 200, f"buffer 取整保存失败: {s} {raw[:300]!r}"
-                _, _, got, _ = req("GET", m.base_url + "/config/full", tc="CFG-004")
+                _, _, got, _ = req("GET", m.base_url + "/config/full", tc="CFG-004", token="tok-123")
                 assert got["default"]["buffer_size"] == 131072, got["default"]["buffer_size"]
                 assert got["boards"]["SER_A"]["buffer_size"] == 131072, got["boards"]["SER_A"]["buffer_size"]
                 assert got["ssh"]["LINK_A"]["buffer_size"] == 131072

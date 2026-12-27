@@ -37,7 +37,7 @@ func (s *Server) startObserver() {
 				alive := map[string]bool{}
 				for _, n := range names {
 					alive[n] = true
-					ch, err := s.opts.Bridge.SerialChannel(n)
+					ch, err := s.opts.Bridge.AnyChannel(n)
 					if err != nil {
 						continue
 					}

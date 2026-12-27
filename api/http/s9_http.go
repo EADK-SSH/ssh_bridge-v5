@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"ssh-bridge-v5/api/schema"
+	"ssh-bridge-v5/core/bridge"
 	"ssh-bridge-v5/core/version"
 	"ssh-bridge-v5/service/sendfile"
 )
@@ -83,11 +84,13 @@ func (s *Server) handleSendFile(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	var ch *bridge.SerialChannel
+	var err error
 	if isLink {
-		WriteError(w, http.StatusNotFound, "channel not found")
-		return
+		ch, err = s.opts.Bridge.LinkChannel(name)
+	} else {
+		ch, err = s.opts.Bridge.SerialChannel(name)
 	}
-	ch, err := s.opts.Bridge.SerialChannel(name)
 	if err != nil {
 		respondBridgeErr(w, err, false)
 		return
@@ -289,6 +292,9 @@ func (s *Server) handleLinkConfigure(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusInternalServerError, "save config failed")
 		return
 	}
+	// 总是写盘并标记需热应用：连接目标/凭据变化会重建 Link（新环空、epoch+1），
+	// 仅 timestamp/discoverable 变化则原地生效不清环。
+	s.applyConfigToBridge()
 	WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "reload": false, "applied": "surgical"})
 }
 
@@ -394,6 +400,10 @@ func (s *Server) handleSystemUpdateStart(w http.ResponseWriter, r *http.Request)
 				return
 			}
 			channel = strings.TrimSpace(str)
+			if !validUpdateChannel(channel) {
+				writeFieldError(w, &schema.FieldError{Field: "system_update.channel", Message: "system_update.channel 只能是字母、数字、连字符或下划线（≤64 字符）"})
+				return
+			}
 		}
 	}
 	st, err := s.updater.Start(force, channel)
@@ -408,6 +418,20 @@ func (s *Server) handleSystemUpdateStart(w http.ResponseWriter, r *http.Request)
 	res := structToMap(st)
 	res["ok"] = true
 	WriteJSON(w, http.StatusOK, res)
+}
+
+func validUpdateChannel(s string) bool {
+	if len(s) > 64 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' {
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 func structToMap(st any) map[string]any {

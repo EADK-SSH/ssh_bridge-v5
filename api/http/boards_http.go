@@ -228,7 +228,7 @@ func (s *Server) handleBoards(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if s.opts.Bridge != nil {
-			if ch, err := s.opts.Bridge.SerialChannel(name); err == nil && ch.ActiveTasks() > 0 {
+			if ch, err := s.opts.Bridge.AnyChannel(name); err == nil && ch.ActiveTasks() > 0 {
 				WriteError(w, http.StatusConflict, "channel busy")
 				return
 			}

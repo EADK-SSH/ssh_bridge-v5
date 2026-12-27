@@ -155,7 +155,7 @@ def main() -> int:
             assert gh(h, "X-Log-Epoch") == "1" and gh(h, "X-Log-Total") == "0"
             s, h, _, raw = req("GET", "/log?board=WIN_A&since=0&epoch=0", tc="S3-W04")
             assert s == 200 and raw == b"" and gh(h, "X-Log-Epoch") == "1" and gh(h, "X-Log-Truncated") == "0"
-            for body, want in (({"link": "L"}, 400), ({"board": "WIN_A", "link": "L"}, 400), ({}, 400), ({"board": "NOPE"}, 404)):
+            for body, want in (({"link": "L"}, 404), ({"board": "WIN_A", "link": "L"}, 400), ({}, 400), ({"board": "NOPE"}, 404)):
                 s, _, _, _ = req("POST", "/log/clear", body, tc="S3-W04-E")
                 assert s == want, (body, s)
             # Agent mark：空环 total=0
@@ -170,7 +170,7 @@ def main() -> int:
             for q, want in (("", 400), ("&all=0", 400), ("&all=1&mark=0", 200)):
                 s, _, _, _ = req("GET", "/agent/log?board=WIN_A" + q, tc="S3-W04-E")
                 assert s == want, (q, s)
-            for body, want in (({"link": "L"}, 400), ({"board": "NOPE"}, 404)):
+            for body, want in (({"link": "L"}, 404), ({"board": "NOPE"}, 404)):
                 s, _, _, _ = req("POST", "/agent/mark", body, tc="S3-W04-E")
                 assert s == want, (body, s)
             s, _, _, _ = req("GET", "/agent/log?board=WIN_A&link=L&all=1", tc="S3-W04-E")
@@ -220,7 +220,7 @@ def main() -> int:
             s, _, b, raw = req("POST", "/log/disk", {"board": "WIN_BAD"}, tc="S3-W06")
             assert s == 400 and b"log disk toggle failed: log_dir empty or cannot open" in raw, (s, raw)
             assert status("WIN_BAD")["log_disk_active"] is False
-            for body, want in (({"link": "L"}, 400), ({"board": "NOPE"}, 404), ({"board": "WIN_B", "link": "L"}, 400)):
+            for body, want in (({"link": "L"}, 404), ({"board": "NOPE"}, 404), ({"board": "WIN_B", "link": "L"}, 400)):
                 s, _, _, _ = req("POST", "/log/disk", body, tc="S3-W06-E")
                 assert s == want, (body, s)
             # 热应用 log_enabled/log_dir：不重建、不清环

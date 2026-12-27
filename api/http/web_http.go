@@ -210,16 +210,27 @@ func (s *Server) handleResize(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, ok := jsonIntInRange(m["cols"], 1, 1<<30); !ok {
+	cols, okCols := jsonIntInRange(m["cols"], 1, 1<<30)
+	if !okCols {
 		WriteError(w, http.StatusBadRequest, "cols/rows required")
 		return
 	}
-	if _, ok := jsonIntInRange(m["rows"], 1, 1<<30); !ok {
+	rows, okRows := jsonIntInRange(m["rows"], 1, 1<<30)
+	if !okRows {
 		WriteError(w, http.StatusBadRequest, "cols/rows required")
 		return
 	}
 	ch, _, ok := s.resolveAnyChannelBody(w, m)
 	if !ok {
+		return
+	}
+	if ch.IsLink() {
+		// SSH Link：向远端 PTY 发送 window-change，时间戳开启时扣除 13 列前缀。
+		if _, _, err := ch.ResizeLink(cols, rows, ch.Spec().Timestamp); err != nil {
+			WriteError(w, http.StatusServiceUnavailable, "resize failed")
+			return
+		}
+		WriteJSON(w, http.StatusOK, s.decorateStatus(ch.Status()))
 		return
 	}
 	st := ch.Status()
@@ -718,19 +729,18 @@ func (s *Server) handleAgentHelp(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusBadRequest, "board or link required")
 		return
 	}
-	if link != "" {
-		WriteError(w, http.StatusNotFound, "channel not found")
-		return
-	}
 	if name != "" {
 		board = name
+	}
+	if link != "" {
+		board = link
 	}
 	if board != "" {
 		if s.opts.Bridge == nil {
 			WriteError(w, http.StatusNotImplemented, "not implemented")
 			return
 		}
-		if _, err := s.opts.Bridge.SerialChannel(board); err != nil {
+		if _, err := s.opts.Bridge.AnyChannel(board); err != nil {
 			WriteError(w, http.StatusNotFound, "channel not found")
 			return
 		}
@@ -767,7 +777,7 @@ func (s *Server) handleHelpDynamic(w http.ResponseWriter, r *http.Request, prefi
 		WriteError(w, http.StatusNotImplemented, "not implemented")
 		return
 	}
-	if _, err := s.opts.Bridge.SerialChannel(name); err != nil {
+	if _, err := s.opts.Bridge.AnyChannel(name); err != nil {
 		WriteError(w, http.StatusNotFound, "channel not found")
 		return
 	}

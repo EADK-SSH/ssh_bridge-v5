@@ -205,6 +205,37 @@ func (s *Server) persistBoardFields(w http.ResponseWriter, name string, fields m
 	return true
 }
 
+// persistLinkFields 把 SSH Link 已应用字段写回配置 ssh.<name>，并触发热应用。
+func (s *Server) persistLinkFields(w http.ResponseWriter, name string, fields map[string]any) bool {
+	if s.opts.Store == nil {
+		WriteError(w, http.StatusInternalServerError, "write failed")
+		return false
+	}
+	snap := s.opts.Store.Snapshot()
+	sshMap, _ := snap["ssh"].(map[string]any)
+	if sshMap == nil {
+		sshMap = map[string]any{}
+		snap["ssh"] = sshMap
+	}
+	entry, _ := sshMap[name].(map[string]any)
+	if entry == nil {
+		entry = map[string]any{}
+		sshMap[name] = entry
+	}
+	for k, v := range fields {
+		entry[k] = v
+	}
+	if _, fe, err := s.opts.Store.ReplaceFull(snap); fe != nil {
+		writeFieldError(w, fe)
+		return false
+	} else if err != nil {
+		WriteError(w, http.StatusInternalServerError, "write failed")
+		return false
+	}
+	s.applyConfigToBridge()
+	return true
+}
+
 // handleSerialPorts 实现 GET /serial/ports：裸数组 [{device, path}]。
 func (s *Server) handleSerialPorts(w http.ResponseWriter, r *http.Request) {
 	if s.opts.Bridge == nil {
@@ -336,7 +367,9 @@ func (s *Server) handleSerialLines(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusOK, s.decorateStatus(ch.Status()))
 }
 
-// handleChannelConfigure 实现 POST /channel/configure（串口子集：timestamp/encoding/discoverable）。
+// handleChannelConfigure 实现 POST /channel/configure：
+// 串口支持 timestamp/encoding/discoverable；SSH Link 另支持 term/width/height/
+// connect_timeout/keepalive/target_username/target_password（设计文档 §4.2 #22）。
 func (s *Server) handleChannelConfigure(w http.ResponseWriter, r *http.Request) {
 	m, ok := s.readJSONBody(w, r)
 	if !ok {
@@ -350,12 +383,13 @@ func (s *Server) handleChannelConfigure(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
+	var ch *bridge.SerialChannel
+	var err error
 	if isLink {
-		// SSH Link 通道在 M1 尚未实现。
-		WriteError(w, http.StatusNotFound, "channel not found")
-		return
+		ch, err = s.opts.Bridge.LinkChannel(name)
+	} else {
+		ch, err = s.opts.Bridge.SerialChannel(name)
 	}
-	ch, err := s.opts.Bridge.SerialChannel(name)
 	if err != nil {
 		respondBridgeErr(w, err, true)
 		return
@@ -363,14 +397,73 @@ func (s *Server) handleChannelConfigure(w http.ResponseWriter, r *http.Request) 
 	if !s.guardLock(w, r, m, name) {
 		return
 	}
+	persist, ok := persistBool(w, m)
+	if !ok {
+		return
+	}
+	if isLink {
+		var upd bridge.LinkUpdate
+		if !boolField(w, m, "timestamp", &upd.Timestamp) ||
+			!strField(w, m, "encoding", &upd.Encoding) ||
+			!boolField(w, m, "discoverable", &upd.Discoverable) ||
+			!strField(w, m, "term", &upd.Term) ||
+			!intField(w, m, "width", &upd.Width) ||
+			!intField(w, m, "height", &upd.Height) ||
+			!intField(w, m, "keepalive", &upd.Keepalive) ||
+			!strField(w, m, "target_username", &upd.TargetUsername) ||
+			!strField(w, m, "target_password", &upd.TargetPassword) {
+			return
+		}
+		if v, exists := m["connect_timeout"]; exists && v != nil {
+			f, isNum := v.(float64)
+			if !isNum || math.IsNaN(f) || math.IsInf(f, 0) {
+				WriteError(w, http.StatusBadRequest, "invalid connect_timeout")
+				return
+			}
+			upd.ConnectTimeout = &f
+		}
+		if err := bridge.ValidateLinkUpdate(upd); err != nil {
+			respondBridgeErr(w, err, true)
+			return
+		}
+		oldSpec := ch.Spec()
+		credChanged := (upd.TargetUsername != nil && *upd.TargetUsername != oldSpec.TargetUser) ||
+			(upd.TargetPassword != nil && *upd.TargetPassword != oldSpec.TargetPassword)
+		if credChanged {
+			// 目标凭据变化：重建通道（日志环清空、世代号 +1）。
+			spec := oldSpec
+			bridge.ApplyLinkUpdate(&spec, upd)
+			if err := s.opts.Bridge.RebuildLinkSpec(name, spec); err != nil {
+				respondBridgeErr(w, err, true)
+				return
+			}
+			if fresh, e := s.opts.Bridge.LinkChannel(name); e == nil {
+				ch = fresh
+			}
+		} else if err := ch.ConfigureLink(upd); err != nil {
+			respondBridgeErr(w, err, true)
+			return
+		}
+		if persist {
+			spec := ch.Spec()
+			fields := map[string]any{
+				"timestamp": spec.Timestamp, "encoding": spec.Encoding,
+				"target_username": spec.TargetUser, "target_password": spec.TargetPassword,
+			}
+			if !s.persistLinkFields(w, name, fields) {
+				return
+			}
+			if fresh, e := s.opts.Bridge.LinkChannel(name); e == nil {
+				ch = fresh
+			}
+		}
+		WriteJSON(w, http.StatusOK, s.decorateStatus(ch.Status()))
+		return
+	}
 	var upd bridge.RuntimeUpdate
 	if !boolField(w, m, "timestamp", &upd.Timestamp) ||
 		!strField(w, m, "encoding", &upd.Encoding) ||
 		!boolField(w, m, "discoverable", &upd.Discoverable) {
-		return
-	}
-	persist, ok := persistBool(w, m)
-	if !ok {
 		return
 	}
 	if err := ch.ConfigureRuntime(upd); err != nil {
@@ -403,11 +496,13 @@ func (s *Server) handleReconnect(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	var ch *bridge.SerialChannel
+	var err error
 	if isLink {
-		WriteError(w, http.StatusNotFound, "channel not found")
-		return
+		ch, err = s.opts.Bridge.LinkChannel(name)
+	} else {
+		ch, err = s.opts.Bridge.SerialChannel(name)
 	}
-	ch, err := s.opts.Bridge.SerialChannel(name)
 	if err != nil {
 		respondBridgeErr(w, err, false)
 		return
@@ -478,21 +573,12 @@ func (s *Server) handleWrite(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotImplemented, "not implemented")
 		return
 	}
-	name, isLink, ok := bodyAddr(w, m)
+	ch, _, ok := s.resolveAnyChannelBody(w, m)
 	if !ok {
 		return
 	}
-	if isLink {
-		WriteError(w, http.StatusNotFound, "channel not found")
-		return
-	}
-	ch, err := s.opts.Bridge.SerialChannel(name)
-	if err != nil {
-		respondBridgeErr(w, err, false)
-		return
-	}
 	// /write 仅带会话标识时受 Agent 锁检查；无 SID 的人类/网页写入永不拦截。
-	if s.sessionID(r, m) != "" && !s.guardLock(w, r, m, name) {
+	if s.sessionID(r, m) != "" && !s.guardLock(w, r, m, ch.Name()) {
 		return
 	}
 	var payload []byte
@@ -568,17 +654,8 @@ func (s *Server) handleCommand(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotImplemented, "not implemented")
 		return
 	}
-	name, isLink, ok := bodyAddr(w, m)
+	ch, name, ok := s.resolveAnyChannelBody(w, m)
 	if !ok {
-		return
-	}
-	if isLink {
-		WriteError(w, http.StatusNotFound, "channel not found")
-		return
-	}
-	ch, err := s.opts.Bridge.SerialChannel(name)
-	if err != nil {
-		respondBridgeErr(w, err, false)
 		return
 	}
 	if !s.guardLock(w, r, m, name) {
@@ -620,17 +697,8 @@ func (s *Server) handleCommandBlock(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotImplemented, "not implemented")
 		return
 	}
-	name, isLink, ok := bodyAddr(w, m)
+	ch, name, ok := s.resolveAnyChannelBody(w, m)
 	if !ok {
-		return
-	}
-	if isLink {
-		WriteError(w, http.StatusNotFound, "channel not found")
-		return
-	}
-	ch, err := s.opts.Bridge.SerialChannel(name)
-	if err != nil {
-		respondBridgeErr(w, err, false)
 		return
 	}
 	if !s.guardLock(w, r, m, name) {
@@ -698,11 +766,15 @@ func (s *Server) handleChannelStats(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusBadRequest, "board or link required")
 		return
 	}
+	var (
+		ch  *bridge.SerialChannel
+		err error
+	)
 	if link != "" {
-		WriteError(w, http.StatusNotFound, "channel not found")
-		return
+		ch, err = s.opts.Bridge.LinkChannel(link)
+	} else {
+		ch, err = s.opts.Bridge.SerialChannel(board)
 	}
-	ch, err := s.opts.Bridge.SerialChannel(board)
 	if err != nil {
 		respondBridgeErr(w, err, false)
 		return

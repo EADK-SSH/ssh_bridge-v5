@@ -170,6 +170,8 @@ func TestRouteRegistry(t *testing.T) {
 		"POST /send_file", "GET /send_file/progress", "POST /xmodem", "GET /xmodem/progress",
 		"POST /link/configure", "POST /system/update", "GET /system/update/status",
 		"GET /tunnel/config", "POST /tunnel/config", "GET /tunnel/status", "POST /tunnel/start", "POST /tunnel/stop",
+		// S-10 收口：延迟埋点与兼容别名
+		"GET /lat", "GET /lat/reset", "GET /share/abspath", "POST /tftp/upload_multi",
 	}
 	if len(routes) != len(want) {
 		t.Fatalf("路由数应为 %d，实际 %d: %v", len(want), len(routes), routes)

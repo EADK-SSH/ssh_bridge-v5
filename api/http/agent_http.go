@@ -171,7 +171,7 @@ func (s *Server) handleAgentState(w http.ResponseWriter, r *http.Request) {
 	}
 	channels := []map[string]any{}
 	for _, n := range s.opts.Bridge.Names() {
-		ch, err := s.opts.Bridge.SerialChannel(n)
+		ch, err := s.opts.Bridge.AnyChannel(n)
 		if err != nil {
 			continue
 		}

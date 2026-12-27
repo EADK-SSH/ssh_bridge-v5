@@ -14,9 +14,8 @@ import (
 
 // ---- 日志完整面（S-3 M2）公共辅助 ----
 
-// resolveLogChannel 解析 GET 查询串里的 board/link 并定位串口通道。
-// 规则与 S-2 通道接口一致：link 未实现（后续里程碑）→ 404 channel not found；
-// board 与 link 同给或同缺 → 400 board or link required；未知 board → 404。
+// resolveLogChannel 解析 GET 查询串里的 board/link 并定位对应通道（串口或 SSH Link）。
+// board 与 link 同给或同缺 → 400 board or link required；未知通道 → 404。
 func (s *Server) resolveLogChannel(w http.ResponseWriter, r *http.Request) (*bridge.SerialChannel, string, bool) {
 	if s.opts.Bridge == nil {
 		WriteError(w, http.StatusNotImplemented, "not implemented")
@@ -29,16 +28,22 @@ func (s *Server) resolveLogChannel(w http.ResponseWriter, r *http.Request) (*bri
 		WriteError(w, http.StatusBadRequest, "board or link required")
 		return nil, "", false
 	}
+	name := board
+	var (
+		ch  *bridge.SerialChannel
+		err error
+	)
 	if link != "" {
-		WriteError(w, http.StatusNotFound, "channel not found")
-		return nil, "", false
+		name = link
+		ch, err = s.opts.Bridge.LinkChannel(link)
+	} else {
+		ch, err = s.opts.Bridge.SerialChannel(board)
 	}
-	ch, err := s.opts.Bridge.SerialChannel(board)
 	if err != nil {
 		respondBridgeErr(w, err, false)
 		return nil, "", false
 	}
-	return ch, board, true
+	return ch, name, true
 }
 
 // truthyParam 解析 1/true/yes（大小写不敏感）为真，其余为假（full/raw/view/all 使用）。
@@ -193,7 +198,7 @@ func (s *Server) handleLogClear(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ch, name, ok := s.resolveSerialBody(w, m)
+	ch, name, ok := s.resolveAnyChannelBody(w, m)
 	if !ok || !s.guardLock(w, r, m, name) {
 		return
 	}
@@ -276,7 +281,7 @@ func (s *Server) handleLogDisk(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ch, _, ok := s.resolveSerialBody(w, m)
+	ch, _, ok := s.resolveAnyChannelBody(w, m)
 	if !ok {
 		return
 	}
@@ -311,7 +316,7 @@ func (s *Server) handleAgentMark(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ch, name, ok := s.resolveSerialBody(w, m)
+	ch, name, ok := s.resolveAnyChannelBody(w, m)
 	if !ok {
 		return
 	}

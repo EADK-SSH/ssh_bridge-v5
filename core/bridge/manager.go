@@ -80,47 +80,56 @@ func (nopProvider) Open(p common.SerialParams) (common.SerialPort, error) {
 func (nopProvider) EnumPorts() []common.PortInfo { return []common.PortInfo{} }
 
 // ApplyConfig 按配置快照手术式热应用（设计文档 §9.6）：
-//   - 新通道：按该名历史世代号建环（全新为 0），auto_open 时立即打开；
-//   - 已存在且连接字段（设备/波特率/数据位/校验/停止位/流控/环容量）未变：原地更新
-//     timestamp/encoding/line_ending/discoverable/dtr/rts/启用状态，不重建、不清环；
+//   - 新通道（boards.* 串口与 ssh.* Link 合并登记）：按该名历史世代号建环（全新为 0），启用时自动连接；
+//   - 已存在且连接字段（串口设备/波特率/…/环容量，Link 目标/端口/凭据/环容量）未变：原地更新；
 //   - 已存在但连接字段变化：重建通道（旧环 epoch+1、新环空、重连）；
 //   - 配置中已删除：停止并关闭通道，保留该名世代计数。
-//
-// ssh.* 条目在 M1 暂不建通道（SSH Link 属后续里程碑）。
 func (m *Manager) ApplyConfig(snap map[string]any) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	boardsRaw, _ := asMap(snap["boards"])
+	sshRaw, _ := asMap(snap["ssh"])
 	defRaw, _ := asMap(snap["default"])
-	names := portsSorted(boardsRaw)
-	seen := make(map[string]bool, len(names))
-	for _, name := range names {
+	seen := make(map[string]bool, len(boardsRaw)+len(sshRaw))
+	applyOne := func(name string, spec SerialSpec) {
+		logDir := m.resolveLogDir(spec.LogDir)
+		seen[name] = true
+		prov := m.provider
+		if spec.IsLink {
+			prov = nil
+		}
+		if ch, exists := m.channels[name]; exists {
+			old := ch.specSnapshot()
+			if old.IsLink == spec.IsLink && old.connSignature() == spec.connSignature() {
+				ch.applySpec(spec, logDir)
+				return
+			}
+			oldEpoch := ch.epoch()
+			ch.shutdown()
+			m.channels[name] = newSerialChannel(spec, oldEpoch+1, prov, m.now, logDir)
+			m.epochs[name] = oldEpoch + 1
+			return
+		}
+		ep := uint32(0)
+		if hist, seenBefore := m.epochs[name]; seenBefore {
+			ep = hist + 1
+		}
+		m.epochs[name] = ep
+		m.channels[name] = newSerialChannel(spec, ep, prov, m.now, logDir)
+	}
+	for _, name := range portsSorted(boardsRaw) {
 		entry, ok := asMap(boardsRaw[name])
 		if !ok {
 			entry = map[string]any{}
 		}
-		spec := parseBoardSpec(name, entry, defRaw, m.osName)
-		logDir := m.resolveLogDir(spec.LogDir)
-		seen[name] = true
-		if ch, exists := m.channels[name]; exists {
-			old := ch.specSnapshot()
-			if old.connSignature() == spec.connSignature() {
-				ch.applySpec(spec, logDir)
-				continue
-			}
-			oldEpoch := ch.epoch()
-			ch.shutdown()
-			m.channels[name] = newSerialChannel(spec, oldEpoch+1, m.provider, m.now, logDir)
-			m.epochs[name] = oldEpoch + 1
-			continue
+		applyOne(name, parseBoardSpec(name, entry, defRaw, m.osName))
+	}
+	for _, name := range portsSorted(sshRaw) {
+		entry, ok := asMap(sshRaw[name])
+		if !ok {
+			entry = map[string]any{}
 		}
-		ep := uint32(0)
-		if hist, seenBefore := m.epochs[name]; seenBefore {
-			// 曾删除过的同名通道重新出现：按历史世代值 +1（删除不复位世代计数）。
-			ep = hist + 1
-		}
-		m.epochs[name] = ep
-		m.channels[name] = newSerialChannel(spec, ep, m.provider, m.now, logDir)
+		applyOne(name, parseLinkSpec(name, entry, defRaw))
 	}
 	for name, ch := range m.channels {
 		if !seen[name] {
@@ -163,7 +172,7 @@ func (m *Manager) Names() []string {
 	return out
 }
 
-// SerialChannel 按名取串口通道；不存在返回 ErrNotFound。
+// SerialChannel 按名取串口通道；不存在返回 ErrNotFound，目标是 Link 返回 ErrNotSerial。
 func (m *Manager) SerialChannel(name string) (*SerialChannel, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -171,7 +180,51 @@ func (m *Manager) SerialChannel(name string) (*SerialChannel, error) {
 	if !ok {
 		return nil, ErrNotFound
 	}
+	if ch.IsLink() {
+		return nil, ErrNotSerial
+	}
 	return ch, nil
+}
+
+// LinkChannel 按名取 SSH Link 通道；不存在或目标是串口返回 ErrNotFound。
+func (m *Manager) LinkChannel(name string) (*SerialChannel, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	ch, ok := m.channels[name]
+	if !ok || !ch.IsLink() {
+		return nil, ErrNotFound
+	}
+	return ch, nil
+}
+
+// AnyChannel 按名取任意通道（串口或 Link）；不存在返回 ErrNotFound。
+func (m *Manager) AnyChannel(name string) (*SerialChannel, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	ch, ok := m.channels[name]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	return ch, nil
+}
+
+// RebuildLinkSpec 以新的规格重建 SSH Link 通道（凭据变化时日志环清空、世代号 +1）。
+func (m *Manager) RebuildLinkSpec(name string, spec SerialSpec) error {
+	if !spec.IsLink {
+		return ErrBadParam
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	old, ok := m.channels[name]
+	if !ok || !old.IsLink() {
+		return ErrNotFound
+	}
+	oldEpoch := old.epoch()
+	old.shutdown()
+	logDir := m.resolveLogDir(spec.LogDir)
+	m.channels[name] = newSerialChannel(spec, oldEpoch+1, nil, m.now, logDir)
+	m.epochs[name] = oldEpoch + 1
+	return nil
 }
 
 // Statuses 返回按名称排序的全部通道状态对象。

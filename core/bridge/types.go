@@ -53,9 +53,10 @@ var (
 	ErrBadParam = errors.New("bad parameter")
 )
 
-// SerialSpec 是串口通道的解析后配置（缺省已按 default 段与内置默认补齐）。
+// SerialSpec 是通道配置的解析后规格：串口与 SSH Link 共用（IsLink 区分）。
 type SerialSpec struct {
 	Name         string
+	IsLink       bool
 	Enabled      bool
 	Discoverable bool
 	Device       string
@@ -73,11 +74,25 @@ type SerialSpec struct {
 	BufferSize   int
 	LogEnabled   bool
 	LogDir       string
+
+	// SSH Link 字段（IsLink=true 时有效）。
+	TargetHost     string
+	TargetPort     int
+	TargetUser     string
+	TargetPassword string
+	Term           string
+	Width          int
+	Height         int
+	ConnectTimeout float64
+	Keepalive      int
 }
 
 // connSignature 返回"连接相关字段"签名：变化时需重建通道（新环、epoch+1、重连）。
-// timestamp/encoding/line_ending/discoverable/dtr/rts/log_* 属原地更新项，不进签名。
+// timestamp/encoding/discoverable/term/width/height/connect_timeout/keepalive/log_* 属原地更新项。
 func (s SerialSpec) connSignature() string {
+	if s.IsLink {
+		return fmt.Sprintf("ssh|%s|%d|%s|%s|%d", s.TargetHost, s.TargetPort, s.TargetUser, s.TargetPassword, s.BufferSize)
+	}
 	return fmt.Sprintf("%s|%d|%d|%s|%s|%s|%d", s.Device, s.BaudRate, s.DataBits, s.Parity, s.StopBits, s.FlowControl, s.BufferSize)
 }
 
@@ -118,6 +133,123 @@ func pickInt(entry, def map[string]any, key string, fallback int) int {
 		}
 	}
 	return fallback
+}
+
+// pickFloat 解析浮点字段（JSON 数字 float64/int 或显式 int64）。
+func pickFloat(entry, def map[string]any, key string, fallback float64) float64 {
+	for _, m := range []map[string]any{entry, def} {
+		switch v := m[key].(type) {
+		case float64:
+			return v
+		case int:
+			return float64(v)
+		case int64:
+			return float64(v)
+		}
+	}
+	return fallback
+}
+
+func pickFirstStr(entry map[string]any, keys ...string) (string, bool) {
+	for _, k := range keys {
+		if v, ok := entry[k].(string); ok && strings.TrimSpace(v) != "" {
+			return v, true
+		}
+	}
+	return "", false
+}
+
+func pickFirstInt(entry map[string]any, keys ...string) (int, bool) {
+	for _, k := range keys {
+		if v, ok := entry[k].(float64); ok && v != 0 {
+			return int(v), true
+		}
+		if v, ok := entry[k].(int); ok && v != 0 {
+			return v, true
+		}
+	}
+	return 0, false
+}
+
+// parseLinkSpec 把 ssh.<名> 条目与 default 段解析为 Link 通道规格（范围校验在 schema 层）。
+func parseLinkSpec(name string, entry, def map[string]any) SerialSpec {
+	bs := pickInt(entry, def, "buffer_size", defaultBufferSize)
+	if bs < 65536 {
+		bs = 65536
+	}
+	p := 1
+	for p < bs && p < (1<<30) {
+		p <<= 1
+	}
+	bs = p
+	host, _ := pickFirstStr(entry, "target_host", "host")
+	port, ok := pickFirstInt(entry, "target_port", "port", "remote_port", "ssh_port")
+	if !ok {
+		port = 22
+	}
+	user, _ := pickFirstStr(entry, "target_username", "username")
+	if user == "" {
+		user = "root"
+	}
+	pass := ""
+	if v, ok := entry["target_password"].(string); ok {
+		pass = v
+	} else if v, ok := entry["password"].(string); ok {
+		pass = v
+	}
+	term, _ := pickFirstStr(entry, "term")
+	if term == "" {
+		term = "xterm"
+	}
+	w := pickInt(entry, def, "width", defaultWidth)
+	if w < 20 {
+		w = 20
+	}
+	if w > 500 {
+		w = 500
+	}
+	h := pickInt(entry, def, "height", defaultHeight)
+	if h < 5 {
+		h = 5
+	}
+	if h > 300 {
+		h = 300
+	}
+	ct := pickFloat(entry, def, "connect_timeout", 15.0)
+	if ct < 0.1 {
+		ct = 15.0
+	}
+	ka := pickInt(entry, def, "keepalive", 30)
+	if ka < 0 {
+		ka = 0
+	}
+	auto := true
+	if v, ok := entry["auto_open"].(bool); ok {
+		auto = v
+	}
+	return SerialSpec{
+		Name:           name,
+		IsLink:         true,
+		Enabled:        pickBool(entry, def, "enable", true),
+		Discoverable:   pickBool(entry, def, "discoverable", true),
+		Device:         host,
+		LineEnding:     "lf",
+		Encoding:       pickStr(entry, def, "encoding", defaultEncoding),
+		AutoOpen:       auto,
+		Timestamp:      pickBool(entry, def, "timestamp", false),
+		BufferSize:     bs,
+		LogEnabled:     pickBool(entry, def, "log_enabled", true),
+		LogDir:         pickStr(entry, def, "log_dir", "logs"),
+		TargetHost:     strings.TrimSpace(host),
+		TargetPort:     port,
+		TargetUser:     user,
+		TargetPassword: pass,
+		Term:           term,
+		Width:          w,
+		Height:         h,
+		ConnectTimeout: ct,
+		Keepalive:      ka,
+	}
 }
 
 // parseBoardSpec 把 boards.<名> 条目与 default 段解析为 SerialSpec（未做范围校验——校验在 schema 层）。

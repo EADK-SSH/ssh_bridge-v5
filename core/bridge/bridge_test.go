@@ -783,9 +783,23 @@ func TestApplyConfigParsesDefaults(t *testing.T) {
 	if ch.ring.Cap() != 131072 || ch.tsOn.Load() != true {
 		t.Fatalf("channel init wrong: cap=%d ts=%v", ch.ring.Cap(), ch.tsOn.Load())
 	}
-	// 未配置 ssh 段不报错
-	m.ApplyConfig(map[string]any{"ssh": map[string]any{"L1": map[string]any{"target_host": "1.2.3.4"}}})
-	if m.Count() != 0 {
-		t.Fatalf("ssh entries must be ignored in M1: count=%d", m.Count())
+	// ssh 段解析为 SSH Link 通道（设计文档 §2.4/§2.10）：默认端口/用户/终端/宽高/超时。
+	m.ApplyConfig(map[string]any{"ssh": map[string]any{"L1": map[string]any{
+		"target_host": "1.2.3.4", "auto_open": false,
+	}}})
+	if m.Count() != 1 {
+		t.Fatalf("ssh entries must become link channels: count=%d", m.Count())
+	}
+	lch, err := m.LinkChannel("L1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ls := lch.specSnapshot()
+	if !ls.IsLink || ls.TargetHost != "1.2.3.4" || ls.TargetPort != 22 || ls.TargetUser != "root" ||
+		ls.Term != "xterm" || ls.Width != 80 || ls.Height != 24 || ls.ConnectTimeout != 15 || ls.Keepalive != 30 {
+		t.Fatalf("link spec defaults wrong: %+v", ls)
+	}
+	if _, err := m.SerialChannel("L1"); err == nil {
+		t.Fatal("link channel must not be returned by SerialChannel")
 	}
 }

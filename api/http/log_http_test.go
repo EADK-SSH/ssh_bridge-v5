@@ -175,8 +175,8 @@ func TestLogIncrementalAndSoftClear(t *testing.T) {
 	if rec := rawReq(t, h, "POST", "/log/clear", `{"board":"A","link":"L"}`); rec.Code != 400 {
 		t.Fatalf("board+link 应 400: %d", rec.Code)
 	}
-	if rec := rawReq(t, h, "POST", "/log/clear", `{"link":"L"}`); rec.Code != 400 {
-		t.Fatalf("link 应 400 serial channel required: %d", rec.Code)
+	if rec := rawReq(t, h, "POST", "/log/clear", `{"link":"L"}`); rec.Code != 404 {
+		t.Fatalf("未知 link 应 404: %d", rec.Code)
 	}
 	if rec := rawReq(t, h, "POST", "/log/clear", `{"board":"NOPE"}`); rec.Code != 404 {
 		t.Fatalf("未知 board 应 404: %d", rec.Code)
@@ -230,8 +230,8 @@ func TestAgentMarkAndLog(t *testing.T) {
 		t.Fatalf("新字节应在窗口内: %q", rec.Body.String())
 	}
 	// 寻址错误
-	if rec := rawReq(t, h, "POST", "/agent/mark", `{"link":"L"}`); rec.Code != 400 {
-		t.Fatalf("mark link 应 400: %d", rec.Code)
+	if rec := rawReq(t, h, "POST", "/agent/mark", `{"link":"L"}`); rec.Code != 404 {
+		t.Fatalf("mark 未知 link 应 404: %d", rec.Code)
 	}
 	if rec := rawReq(t, h, "POST", "/agent/mark", `{"board":"NOPE"}`); rec.Code != 404 {
 		t.Fatalf("mark 未知 board 应 404: %d", rec.Code)
@@ -373,8 +373,8 @@ func TestLogDiskEndpoint(t *testing.T) {
 		t.Fatalf("失败后状态应不变")
 	}
 	// 寻址
-	if rec := rawReq(t, h, "POST", "/log/disk", `{"link":"L"}`); rec.Code != 400 {
-		t.Fatalf("link 应 400: %d", rec.Code)
+	if rec := rawReq(t, h, "POST", "/log/disk", `{"link":"L"}`); rec.Code != 404 {
+		t.Fatalf("未知 link 应 404: %d", rec.Code)
 	}
 	if rec := rawReq(t, h, "POST", "/log/disk", `{"board":"NOPE"}`); rec.Code != 404 {
 		t.Fatalf("未知 board 应 404: %d", rec.Code)

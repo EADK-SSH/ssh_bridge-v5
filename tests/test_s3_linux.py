@@ -260,7 +260,7 @@ def main() -> int:
             assert s == 200 and b["cleared_bytes"] == 0 and b["log_bytes"] == 0 and b["cleared"] == 1, b
             assert gh(h, "X-Log-Epoch") == "3" and gh(h, "X-Log-Total") == "25", h
             for body, want in (
-                ({"link": "L"}, 400), ({"board": "LOG_A", "link": "L"}, 400), ({}, 400), ({"board": "NOPE"}, 404),
+                ({"link": "L"}, 404), ({"board": "LOG_A", "link": "L"}, 400), ({}, 400), ({"board": "NOPE"}, 404),
             ):
                 s, _, _, _ = inst.req("POST", "/log/clear", body, tc="TC-LOG-009-E")
                 assert s == want, (body, s)
@@ -295,7 +295,7 @@ def main() -> int:
             assert s == 200 and raw == b"m2\n", raw
             ctx["t0"] = t0  # 当前 mark = t0+3
             for path, body, want in (
-                ("/agent/mark", {"link": "L"}, 400), ("/agent/mark", {"board": "NOPE"}, 404),
+                ("/agent/mark", {"link": "L"}, 404), ("/agent/mark", {"board": "NOPE"}, 404),
             ):
                 s, _, _, _ = inst.req("POST", path, body, tc="TC-LOG-010-E")
                 assert s == want, (path, body, s)
@@ -407,7 +407,7 @@ def main() -> int:
             # enabled 非布尔非数字（字符串）忽略 → 按 true
             s, _, b, _ = inst.req("POST", "/log/disk", {"board": "LOG_B", "enabled": "no"}, tc="TC-LOG-015")
             assert s == 200 and b["log_disk_active"] is True, b
-            for body, want in (({"link": "L"}, 400), ({"board": "NOPE"}, 404), ({"board": "LOG_B", "link": "L"}, 400)):
+            for body, want in (({"link": "L"}, 404), ({"board": "NOPE"}, 404), ({"board": "LOG_B", "link": "L"}, 400)):
                 s, _, _, _ = inst.req("POST", "/log/disk", body, tc="TC-LOG-015-E")
                 assert s == want, (body, s)
             ctx["logB_path"] = path

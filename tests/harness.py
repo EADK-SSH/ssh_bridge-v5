@@ -218,6 +218,10 @@ class CaseRunner:
         self.failures: list[str] = []
 
     def check(self, case_id: str, name: str, fn) -> bool:
+        only = os.environ.get("SBV5_ONLY", "").strip()
+        if only and not any(tok.strip() in case_id for tok in only.split(",") if tok.strip()):
+            print(f"SKIP {case_id} {name}")
+            return True
         self.total += 1
         try:
             fn()

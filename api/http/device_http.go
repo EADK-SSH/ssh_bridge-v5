@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"ssh-bridge-v5/core/bridge"
 	"ssh-bridge-v5/service/device"
 )
 
@@ -34,11 +35,11 @@ func (s *Server) handleActions(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusBadRequest, "board or link required")
 		return
 	}
+	name := board
 	if link != "" {
-		WriteError(w, http.StatusNotFound, "channel not found")
-		return
+		name = link
 	}
-	entry, ok := s.lookupChannelEntry(board)
+	entry, ok := s.lookupChannelEntry(name)
 	if !ok {
 		WriteError(w, http.StatusNotFound, "channel not found")
 		return
@@ -59,7 +60,7 @@ func (s *Server) handleActions(w http.ResponseWriter, r *http.Request) {
 			list = append(list, device.ButtonSummary(b))
 		}
 		WriteJSON(w, http.StatusOK, map[string]any{
-			"ok": true, "board": board, "view": "agent", "buttons": list,
+			"ok": true, "board": name, "view": "agent", "buttons": list,
 		})
 		return
 	}
@@ -76,7 +77,7 @@ func (s *Server) handleActions(w http.ResponseWriter, r *http.Request) {
 	_ = btns
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"ok":            true,
-		"board":         board,
+		"board":         name,
 		"actions":       rawActions,
 		"relay_actions": rawRelayActions,
 		"buttons":       full,
@@ -95,20 +96,26 @@ func (s *Server) handleAction(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusBadRequest, "board or link and id required")
 		return
 	}
-	if link != "" {
-		WriteError(w, http.StatusNotFound, "channel not found")
-		return
-	}
 	if s.opts.Bridge == nil {
 		WriteError(w, http.StatusNotImplemented, "not implemented")
 		return
 	}
-	ch, err := s.opts.Bridge.SerialChannel(board)
+	name := board
+	var (
+		ch  *bridge.SerialChannel
+		err error
+	)
+	if link != "" {
+		name = link
+		ch, err = s.opts.Bridge.LinkChannel(name)
+	} else {
+		ch, err = s.opts.Bridge.SerialChannel(name)
+	}
 	if err != nil {
 		WriteError(w, http.StatusNotFound, "channel not found")
 		return
 	}
-	entry, exists := s.lookupChannelEntry(board)
+	entry, exists := s.lookupChannelEntry(name)
 	if !exists {
 		WriteError(w, http.StatusNotFound, "channel not found")
 		return
@@ -130,7 +137,7 @@ func (s *Server) handleAction(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotImplemented, "device service not configured")
 		return
 	}
-	results := s.device.Execute(r.Context(), ch, board, *btn)
+	results := s.device.Execute(r.Context(), ch, name, *btn)
 	truncated := false
 	for _, rr := range results {
 		if rr.Truncated {

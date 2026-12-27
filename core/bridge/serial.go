@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"errors"
 	"fmt"
 	"sync"
 	"sync/atomic"
@@ -9,6 +10,7 @@ import (
 	"ssh-bridge-v5/core/cmdq"
 	"ssh-bridge-v5/core/log"
 	"ssh-bridge-v5/core/probe"
+	"ssh-bridge-v5/core/sshlink"
 	"ssh-bridge-v5/platform/common"
 )
 
@@ -39,6 +41,7 @@ type channelState struct {
 	connectedSince  time.Time
 	everConnected   bool
 	lastErr         string
+	lastErrIsAuth   bool
 	rxBytes         uint64
 	txBytes         uint64
 	reconnects      uint64
@@ -47,6 +50,9 @@ type channelState struct {
 	lastRxAt        time.Time
 	lastTxAt        time.Time
 	closed          bool
+	width           int
+	height          int
+	nextRetry       time.Time
 }
 
 // SerialChannel 是一个串口通道实例：持有日志环、TX 队列、串口句柄与 RX/TX/重连执行体。
@@ -80,6 +86,9 @@ type SerialChannel struct {
 	stateCh chan struct{} // 端口/连接状态变化广播（关闭-重建模式，受 stateMu 保护）
 	stopCh  chan struct{}
 	wg      sync.WaitGroup
+
+	authFailures      atomic.Uint64
+	keepaliveFailures atomic.Uint64
 }
 
 func newSerialChannel(spec SerialSpec, epoch uint32, provider common.SerialProvider, now func() time.Time, logDir string) *SerialChannel {
@@ -111,6 +120,12 @@ func newSerialChannel(spec SerialSpec, epoch uint32, provider common.SerialProvi
 	c.st = channelState{
 		running:  spec.Enabled,
 		wantOpen: spec.Enabled && spec.AutoOpen,
+		width:    defaultWidth,
+		height:   defaultHeight,
+	}
+	if spec.IsLink {
+		c.st.width = spec.Width
+		c.st.height = spec.Height
 	}
 	if spec.LogEnabled && logDir != "" {
 		// 新通道环为空，无需回填标记；目录不可用时静默不启用（状态 log_disk_active=false）。
@@ -280,6 +295,12 @@ func (c *SerialChannel) reconcileLoop() {
 					backoff = maxReconnectBackoff * time.Millisecond
 				}
 			}
+			if c.isLink() && c.stateSnapshot().lastErrIsAuth && backoff < 10*time.Second {
+				backoff = 10 * time.Second
+			}
+			c.stateMu.Lock()
+			c.st.nextRetry = c.now().Add(backoff)
+			c.stateMu.Unlock()
 			select {
 			case <-c.stopCh:
 				return
@@ -295,21 +316,34 @@ func (c *SerialChannel) reconcileLoop() {
 // tryOpenLocked 调用方必须持有 opMu。成功时登记连接并更新计数；失败记 connect_failures 与 last_serial_error。
 func (c *SerialChannel) tryOpenLocked() error {
 	spec := c.specSnapshot()
-	params := common.SerialParams{
-		Path:        spec.Device,
-		BaudRate:    spec.BaudRate,
-		DataBits:    spec.DataBits,
-		Parity:      spec.Parity,
-		StopBits:    spec.StopBits,
-		FlowControl: spec.FlowControl,
-		DTR:         spec.DTR,
-		RTS:         spec.RTS,
+	var (
+		p   common.SerialPort
+		err error
+	)
+	if spec.IsLink {
+		p, err = c.openLinkPort(spec)
+	} else {
+		params := common.SerialParams{
+			Path:        spec.Device,
+			BaudRate:    spec.BaudRate,
+			DataBits:    spec.DataBits,
+			Parity:      spec.Parity,
+			StopBits:    spec.StopBits,
+			FlowControl: spec.FlowControl,
+			DTR:         spec.DTR,
+			RTS:         spec.RTS,
+		}
+		p, err = c.provider.Open(params)
 	}
-	p, err := c.provider.Open(params)
 	if err != nil {
 		c.stateMu.Lock()
 		c.st.connectFailures++
 		c.st.lastErr = err.Error()
+		c.st.lastErrIsAuth = errors.Is(err, sshlink.ErrAuth)
+		if c.st.lastErrIsAuth {
+			c.authFailures.Add(1)
+		}
+		c.st.nextRetry = time.Time{}
 		c.stateMu.Unlock()
 		return err
 	}
@@ -323,6 +357,12 @@ func (c *SerialChannel) tryOpenLocked() error {
 	c.st.connected = true
 	c.st.connectedSince = c.now()
 	c.st.lastErr = ""
+	c.st.lastErrIsAuth = false
+	c.st.nextRetry = time.Time{}
+	if lp, ok := p.(*linkPort); ok {
+		w, h := lp.Size()
+		c.st.width, c.st.height = w, h
+	}
 	if c.st.everConnected {
 		c.st.reconnects++
 	} else {
@@ -481,6 +521,7 @@ func (c *SerialChannel) applySpec(newSpec SerialSpec, logDir string) {
 	c.spec = newSpec
 	c.specMu.Unlock()
 	c.tsOn.Store(newSpec.Timestamp)
+	widthChanged := newSpec.IsLink && (newSpec.Width != old.Width || newSpec.Height != old.Height)
 
 	// 磁盘日志配置变化（log_enabled 或 log_dir）：原地关旧/开新，不重建通道、不清环。
 	diskChanged := newSpec.LogEnabled != old.LogEnabled || logDir != c.logDir
@@ -535,6 +576,9 @@ func (c *SerialChannel) applySpec(newSpec SerialSpec, logDir string) {
 	}
 	c.opMu.Unlock()
 	_ = enableChanged
+	if widthChanged && newSpec.Enabled {
+		_ = c.resizeLinkActual(newSpec.Width, newSpec.Height)
+	}
 	c.wake()
 }
 
@@ -594,6 +638,12 @@ func (c *SerialChannel) Reconnect() error {
 	c.opMu.Lock()
 	c.stateMu.Lock()
 	want := c.st.wantOpen && c.st.running && !c.st.closed
+	// SSH Link 的 /reconnect 是显式连接请求：即使 auto_open=false 也立即重连，
+	// 并把 want_open 置真以便后续断线自动重连（设计文档 §4.2 #26）。
+	if c.isLink() && c.st.running && !c.st.closed {
+		c.st.wantOpen = true
+		want = true
+	}
 	p := c.st.port
 	if want {
 		c.st.port = nil
@@ -834,6 +884,13 @@ func (c *SerialChannel) WriteBytes(p []byte) error {
 	return nil
 }
 
+func (c *SerialChannel) lineEnding() string {
+	if c.isLink() {
+		return "lf"
+	}
+	return c.specSnapshot().LineEnding
+}
+
 // SendCommand 按行尾规则（或 raw 规则）入队命令（/command），返回当前 pending_commands。
 func (c *SerialChannel) SendCommand(text string, raw bool) (int, error) {
 	if !c.stateSnapshot().running {
@@ -843,7 +900,7 @@ func (c *SerialChannel) SendCommand(text string, raw bool) (int, error) {
 	if raw {
 		b = RawCommandBytes(text)
 	} else {
-		b = AppendLineEnding(text, c.specSnapshot().LineEnding)
+		b = AppendLineEnding(text, c.lineEnding())
 	}
 	if err := c.q.EnqueueCommand(b); err != nil {
 		return 0, ErrQueueFull
@@ -859,7 +916,7 @@ func (c *SerialChannel) CommandBlock(text string, timeout time.Duration) (string
 	c.BeginTask()
 	defer c.EndTask()
 	start := c.ring.Total()
-	b := AppendLineEnding(text, c.specSnapshot().LineEnding)
+	b := AppendLineEnding(text, c.lineEnding())
 	if err := c.q.EnqueueCommand(b); err != nil {
 		return "", ErrQueueFull
 	}
@@ -951,15 +1008,29 @@ func (c *SerialChannel) Probe() map[string]any {
 		}
 		key = key[:i] + string(rune('0'+(b%10))) + key[i+1:]
 	}
+	channelType := ChannelBoard
+	typ := TypeSerial
+	w, h := defaultWidth, defaultHeight
+	if c.isLink() {
+		channelType = ChannelLink
+		typ = TypeSSH
+		st := c.stateSnapshot()
+		if st.width > 0 {
+			w = st.width
+		}
+		if st.height > 0 {
+			h = st.height
+		}
+	}
 	return map[string]any{
 		"board":        c.name,
 		"name":         c.name,
-		"channel_type": ChannelBoard,
-		"type":         TypeSerial,
+		"channel_type": channelType,
+		"type":         typ,
 		"key":          key,
 		"connected":    st.connected,
 		"state":        state,
-		"terminal":     fmt.Sprintf("%dx%d", defaultWidth, defaultHeight),
+		"terminal":     fmt.Sprintf("%dx%d", w, h),
 	}
 }
 
@@ -1010,6 +1081,9 @@ func formatTimeOrNil(t time.Time) any {
 
 // Status 返回 /status?board= 的串口通道状态对象（设计文档 §4.4.1，字段只增不减）。
 func (c *SerialChannel) Status() map[string]any {
+	if c.isLink() {
+		return c.linkStatus()
+	}
 	spec := c.specSnapshot()
 	st := c.stateSnapshot()
 	diskActive, diskPath, diskDropped := c.DiskState()
@@ -1047,6 +1121,9 @@ func (c *SerialChannel) Status() map[string]any {
 // Stats 返回 /channel/stats?board= 的只读健康快照（TC-STAT-001）。
 // 不修改任何计数与环状态；端口正被控制面操作时 modem_lines/errors 返回 null（不等待）。
 func (c *SerialChannel) Stats() map[string]any {
+	if c.isLink() {
+		return c.linkStats()
+	}
 	st := c.stateSnapshot()
 	var connectedSince any
 	if st.connected && !st.connectedSince.IsZero() {

@@ -306,8 +306,6 @@ def xmodem_receiver(pump: Pump, expected_len: int, delay_after_block: float = 0.
                 if delay_after_block:
                     time.sleep(delay_after_block)
                 expect = (expect + 1) & 0xFF
-                if expect == 0:
-                    expect = 1
         except Exception as e:  # noqa: BLE001
             res["error"] = repr(e)
     th = threading.Thread(target=run, daemon=True)
@@ -979,10 +977,11 @@ def main() -> int:
                         {"link": "SSH_A", "target_port": "x"}):
                 s, _, b, _ = inst.req("POST", "/link/configure", bad)
                 assert s == 400, (bad, s, b)
-            # ssh link 的 send_file 未实现 Link 运行时 -> 404 channel not found（记录契约现状）
+            # SSH Link 运行时已实现：auto_open=false 的 Link 仍处于 enabled，
+            # /send_file raw 走异步入队语义（成功返回，不因未连接报 404）。
             s, _, b, _ = inst.req("POST", "/send_file", {"link": "SSH_A", "hex": "41", "protocol": "raw"})
-            assert s == 404 and b.get("error") == "channel not found", (s, b)
-        runner.check("S9-L10", "操作#30 /link/configure：缺link/不存在400、成功局部更新配置、端口类型范围400、SSH Link 运行时未实现返回404", l10_link_configure)
+            assert s == 200 and b.get("ok") is True and b.get("protocol") == "raw" and b.get("board") == "SSH_A", (s, b)
+        runner.check("S9-L10", "操作#30 /link/configure：缺link/不存在400、成功局部更新配置、端口类型范围400、SSH Link send_file raw 可用", l10_link_configure)
 
         # =====================================================================
         # S9-L11 Tunnel 配置校验/默认值/合并

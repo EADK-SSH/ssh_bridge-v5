@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -93,6 +94,34 @@ func encodedTraversal(rel string) bool {
 	return false
 }
 
+// windowsBadSegment 判断单个路径段是否触发 Windows 保留设备名、ADS/非法字符、
+// 尾点/尾空格等 Win32 路径归一化绕过。由 Normalize / SafeUploadName 在 Windows 平台调用。
+func windowsBadSegment(seg string) bool {
+	if seg == "" || strings.ContainsAny(seg, ":<>\"|?*") {
+		return true
+	}
+	for _, r := range seg {
+		if r < 0x20 {
+			return true
+		}
+	}
+	if strings.HasSuffix(seg, ".") || strings.HasSuffix(seg, " ") {
+		return true
+	}
+	base := seg
+	if i := strings.IndexByte(base, '.'); i >= 0 {
+		base = base[:i]
+	}
+	up := strings.ToUpper(strings.TrimRight(base, " "))
+	if up == "CON" || up == "PRN" || up == "AUX" || up == "NUL" {
+		return true
+	}
+	if len(up) == 4 && (strings.HasPrefix(up, "COM") || strings.HasPrefix(up, "LPT")) && up[3] >= '1' && up[3] <= '9' {
+		return true
+	}
+	return false
+}
+
 func Normalize(rel string) (string, error) {
 	if rel == "" || len(rel) > 4096 || strings.ContainsRune(rel, 0) || encodedTraversal(rel) {
 		return "", ErrInvalidPath
@@ -108,6 +137,9 @@ func Normalize(rel string) (string, error) {
 	out := make([]string, 0, len(parts))
 	for _, seg := range parts {
 		if seg == "" || seg == "." || seg == ".." {
+			return "", ErrInvalidPath
+		}
+		if runtime.GOOS == "windows" && windowsBadSegment(seg) {
 			return "", ErrInvalidPath
 		}
 		out = append(out, seg)
@@ -423,6 +455,9 @@ func SafeUploadName(name string) (string, error) {
 		}
 	}
 	if strings.ContainsAny(base, "/\\") {
+		return "", ErrInvalidPath
+	}
+	if runtime.GOOS == "windows" && windowsBadSegment(base) {
 		return "", ErrInvalidPath
 	}
 	return base, nil

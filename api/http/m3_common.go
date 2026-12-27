@@ -128,7 +128,7 @@ func (s *Server) decorateStatus(st map[string]any) map[string]any {
 	return st
 }
 
-// resolveAnyChannelBody 解析 board|link 二选一寻址并定位通道（link 暂未实现 → 404 channel not found）。
+// resolveAnyChannelBody 解析 board|link 二选一寻址并定位通道（Link 走 SSH Link 运行时）。
 func (s *Server) resolveAnyChannelBody(w http.ResponseWriter, m map[string]any) (*bridge.SerialChannel, string, bool) {
 	if s.opts.Bridge == nil {
 		WriteError(w, http.StatusNotImplemented, "not implemented")
@@ -138,11 +138,15 @@ func (s *Server) resolveAnyChannelBody(w http.ResponseWriter, m map[string]any) 
 	if !ok {
 		return nil, "", false
 	}
+	var (
+		ch  *bridge.SerialChannel
+		err error
+	)
 	if isLink {
-		WriteError(w, http.StatusNotFound, "channel not found")
-		return nil, "", false
+		ch, err = s.opts.Bridge.LinkChannel(name)
+	} else {
+		ch, err = s.opts.Bridge.SerialChannel(name)
 	}
-	ch, err := s.opts.Bridge.SerialChannel(name)
 	if err != nil {
 		respondBridgeErr(w, err, false)
 		return nil, "", false
@@ -151,7 +155,7 @@ func (s *Server) resolveAnyChannelBody(w http.ResponseWriter, m map[string]any) 
 }
 
 // resolveAnyChannelQuery 从 query 解析 board/link/name（GET /agent/probe、/agent/state 等）。
-// allowName=true 时额外接受 name 参数（/agent/state 使用）。
+// allowName=true 时额外接受 name 参数（/agent/state 使用，name 可为任意通道）。
 func (s *Server) resolveAnyChannelQuery(w http.ResponseWriter, r *http.Request, allowName bool) (*bridge.SerialChannel, string, bool) {
 	if s.opts.Bridge == nil {
 		WriteError(w, http.StatusNotImplemented, "not implemented")
@@ -174,19 +178,27 @@ func (s *Server) resolveAnyChannelQuery(w http.ResponseWriter, r *http.Request, 
 		WriteError(w, http.StatusBadRequest, "board or link required")
 		return nil, "", false
 	}
-	if link != "" {
-		WriteError(w, http.StatusNotFound, "channel not found")
-		return nil, "", false
+	var (
+		ch     *bridge.SerialChannel
+		err    error
+		errKey string
+	)
+	switch {
+	case link != "":
+		ch, err = s.opts.Bridge.LinkChannel(link)
+		errKey = link
+	case board != "":
+		ch, err = s.opts.Bridge.SerialChannel(board)
+		errKey = board
+	default:
+		ch, err = s.opts.Bridge.AnyChannel(name)
+		errKey = name
 	}
-	if board == "" {
-		board = name
-	}
-	ch, err := s.opts.Bridge.SerialChannel(board)
 	if err != nil {
 		respondBridgeErr(w, err, false)
 		return nil, "", false
 	}
-	return ch, board, true
+	return ch, errKey, true
 }
 
 // ---- 事件记录中间件（§4.4.8：所有非只读 POST 完成时记录，/wait 不记录，GET 不记录） ----
