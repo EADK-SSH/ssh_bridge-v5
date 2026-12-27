@@ -146,9 +146,17 @@ func TestRouteRegistry(t *testing.T) {
 		"POST /lock", "POST /unlock", "GET /agent/probe", "GET /agent/state",
 		"POST /agent/exec", "POST /send_keys", "POST /wait", "POST /expect",
 		"GET /events", "GET /boards", "POST /boards",
+		// S-5 新增终端/Web UI/偏好/反馈/帮助操作与页面路由
+		"POST /resize", "GET /ui_settings", "POST /ui_settings", "POST /feedback",
+		"GET /agent-help", "GET /docs", "GET /help",
+		"GET /", "GET /config", "GET /tftp", "GET /tftp/", "GET /share", "GET /share/",
+		"GET /nfs", "GET /nfs/", "GET /tcp-forward", "GET /tcp-forward/", "GET /tcp_forward",
+		"GET /tcp_forward/", "GET /tunnel", "GET /tunnel/", "GET /relay", "GET /relay/",
+		"GET /board-actions", "GET /board-actions/", "GET /button-script", "GET /button-script/",
+		"GET /button-script.html",
 	}
 	if len(routes) != len(want) {
-		t.Fatalf("S-3 路由数应为 %d，实际 %d: %v", len(want), len(routes), routes)
+		t.Fatalf("路由数应为 %d，实际 %d: %v", len(want), len(routes), routes)
 	}
 	for _, w := range want {
 		if !seen[w] {

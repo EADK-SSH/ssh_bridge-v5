@@ -652,7 +652,7 @@ def main() -> int:
             assert s == 200 and isinstance(ops, dict), s
             arr = ops["operations"]
             names = [o["name"] for o in arr]
-            assert len(arr) == 36, (len(arr), names)
+            assert len(arr) == 43, (len(arr), names)
             need = {"log": "GET", "clear_log": "POST", "log_download": "GET", "agent_log": "GET",
                     "agent_mark": "POST", "log_disk": "POST", "ws_log": "GET"}
             by = {o["name"]: o for o in arr}
@@ -660,11 +660,11 @@ def main() -> int:
                 assert n in by and by[n]["method"] == m, (n, by.get(n))
             assert by["log"]["path"] == "/log" and by["ws_log"]["path"] == "/ws/log"
             s, _, hp, _ = inst.req("GET", "/api/help", tc="S3-L-OPS")
-            assert s == 200 and hp["operations"] == arr and len(hp["examples"]) == 36, (s,)
+            assert s == 200 and hp["operations"] == arr and len(hp["examples"]) == 43, (s,)
             ex_titles = {e.get("title") for e in hp["examples"]}
             assert set(need).issubset(ex_titles), ex_titles
 
-        runner.check("S3-L14", "/operations 36 条含 7 个新操作且 /api/help 同源、examples 36 条", t14_operations_help)
+        runner.check("S3-L14", "/operations 43 条含 7 个新操作且 /api/help 同源、examples 43 条", t14_operations_help)
 
         # ================= S3-L15 资源占用 =================
         def t15_resources():

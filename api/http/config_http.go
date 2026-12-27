@@ -135,7 +135,11 @@ func (s *Server) handleConfigSchema(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotImplemented, "store not configured")
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"groups": schema.All(s.opts.Store.Env())})
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"groups":      schema.All(s.opts.Store.Env()),
+		"themes":      schema.WebThemes(),
+		"theme_count": len(schema.WebThemes()),
+	})
 }
 
 // handleConfigFull 实现 GET/POST /config/full（设计文档 §4.2 #6、§9.5）。

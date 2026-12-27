@@ -197,6 +197,7 @@ type ApplyResult struct {
 // Store 持有运行期配置（内存真源）与磁盘持久化。
 type Store struct {
 	mu         sync.RWMutex
+	uiMu       sync.Mutex
 	workDir    string // 运行期工作目录（绝对路径）
 	configPath string
 	env        Env
@@ -563,25 +564,14 @@ func (s *Store) UISettings() map[string]any {
 	return out
 }
 
-// UpdateUISettings 合并写入界面偏好（原子替换，不写主配置）。
+// UpdateUISettings 合并写入界面偏好（原子替换 + .bak，不写主配置）。
 func (s *Store) UpdateUISettings(patch map[string]any, updatedAt string) error {
+	s.uiMu.Lock()
+	defer s.uiMu.Unlock()
 	cur := s.UISettings()
 	for k, v := range patch {
 		cur[k] = v
 	}
 	cur["updated_at"] = updatedAt
-	data, err := json.MarshalIndent(cur, "", "  ")
-	if err != nil {
-		return err
-	}
-	path := s.UISettingsPath()
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, append(data, '\n'), 0o644); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		os.Remove(tmp)
-		return err
-	}
-	return nil
+	return SaveAtomic(s.UISettingsPath(), cur)
 }

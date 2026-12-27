@@ -313,7 +313,7 @@ def main() -> int:
                 assert s == want and isinstance(b, dict) and key in json.dumps(b), f"{path}: {s} {b}"
             s, _, ops, _ = inst.req("GET", "/operations", tc="S2-L03")
             names = [o["name"] for o in ops["operations"]]
-            assert len(names) == 36, f"/operations 应为 36 条: {names}"
+            assert len(names) == 43, f"/operations 应为 43 条: {names}"
             for need_op in ("serial_ports", "serial_open", "serial_close", "serial_break", "serial_configure",
                             "serial_lines", "channel_configure", "reconnect", "write", "command",
                             "command_block", "channel_stats"):
@@ -322,10 +322,10 @@ def main() -> int:
                 assert isinstance(o.get("method"), str) and isinstance(o.get("path"), str) and isinstance(o.get("auth"), str), o
             s, _, hp, _ = inst.req("GET", "/api/help", tc="S2-L03")
             assert s == 200 and hp["operations"] == ops["operations"], "api_help 应同源"
-            assert len(hp["examples"]) == 36
+            assert len(hp["examples"]) == 43
             assert all(ex["curl"].startswith("curl ") for ex in hp["examples"])
 
-        runner.check("S2-L03", "TC-STAT-001~005 /status 字段与寻址、/health、/operations 36 条与 /api/help 同源", t03_status_operations)
+        runner.check("S2-L03", "TC-STAT-001~005 /status 字段与寻址、/health、/operations 43 条与 /api/help 同源", t03_status_operations)
 
         # ---------- /write 基础 ----------
         def t04_write_basic():
@@ -618,7 +618,7 @@ def main() -> int:
             s, _, b, _ = inst.req("POST", "/serial/open", {"board": "SER_A"}, tc="TC-LOG-019")
             assert s == 200 and b["connected"] is True and b["want_open"] is True, b
             data = drain_exact(peer1, 65536, timeout=6.0)
-            assert data == big.encode(), "排空内容应为 65536 个 a"
+            assert data == big.encode(), "排空内容应为 65543 个 a"
             wait_until(lambda: stats("SER_A", "TC-LOG-019")["tx_queue_bytes"] == 0, 3, "队列排空")
             st2 = stats("SER_A", "TC-LOG-019")
             assert st2["tx_bytes"] == tx_before + 65536, (tx_before, st2["tx_bytes"])

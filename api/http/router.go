@@ -19,8 +19,14 @@ type Handler func(w http.ResponseWriter, r *http.Request)
 // 后续里程碑会在其上追加：固定路由表、动态路径处理器（/webui/*、/share/<path>、
 // /agent-help/<name>）与路由基线导出（§4.3）。
 type Router struct {
-	exact  map[string]map[string]Handler
-	routes []RouteInfo
+	exact    map[string]map[string]Handler
+	routes   []RouteInfo
+	prefixes []prefixRoute
+}
+
+type prefixRoute struct {
+	prefix  string
+	handler Handler
 }
 
 // RouteInfo 描述一条已注册路由（供 /operations、路由基线核对使用）。
@@ -52,10 +58,28 @@ func (rt *Router) Routes() []RouteInfo {
 	return out
 }
 
+// HandlePrefix 注册动态前缀处理器；只在固定路由未命中时按最长前缀匹配。
+func (rt *Router) HandlePrefix(prefix string, h Handler) {
+	for i := range rt.prefixes {
+		if rt.prefixes[i].prefix == prefix {
+			rt.prefixes[i].handler = h
+			return
+		}
+	}
+	rt.prefixes = append(rt.prefixes, prefixRoute{prefix: prefix, handler: h})
+	sort.SliceStable(rt.prefixes, func(i, j int) bool { return len(rt.prefixes[i].prefix) > len(rt.prefixes[j].prefix) })
+}
+
 // ServeHTTP 实现 http.Handler。
 func (rt *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	methods, ok := rt.exact[r.URL.Path]
 	if !ok {
+		for _, pr := range rt.prefixes {
+			if strings.HasPrefix(r.URL.Path, pr.prefix) {
+				pr.handler(w, r)
+				return
+			}
+		}
 		// 先排空请求体再回 404/405：Windows 上带请求体却不读完就写响应并关连接，
 		// 客户端会偶发收到 RST（WinError 10054）而读不到 JSON 错误体。
 		drainBody(r)

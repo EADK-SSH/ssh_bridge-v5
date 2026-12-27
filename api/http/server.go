@@ -90,7 +90,7 @@ func New(opts Options) *Server {
 	s.startObserver()
 	s.srv = &http.Server{
 		Addr:              opts.ListenAddr,
-		Handler:           s.eventMiddleware(s.rt),
+		Handler:           s.authMiddleware(s.eventMiddleware(s.rt)),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	return s
@@ -217,13 +217,35 @@ func (s *Server) registerRoutes() {
 	s.op("boards", "GET/POST", "/boards", "列出或单查通道配置；POST op=add/delete/enable/set_buttons 增删改并热应用",
 		"bearer", "", s.handleBoards)
 
+	// S-5 M4 终端与 Web UI：界面偏好、终端尺寸、反馈、帮助与静态页面
+	s.op("resize", "POST", "/resize", "终端尺寸变更（SSH 通道下发窗口尺寸；串口仅确认在线，不写字节）",
+		"bearer", "", s.handleResize)
+	s.op("ui_settings", "GET/POST", "/ui_settings", "读取/保存 Web UI 偏好（154 主题/语言/导航/密度/宏，原子写 ui_settings.json）",
+		"bearer", "", s.handleUISettings)
+	s.op("feedback", "POST", "/feedback", "提交问题反馈到飞书 webhook（不落本地），text ≤1800 字节",
+		"bearer", "", s.handleFeedback)
+	s.op("agent_help", "GET", "/agent-help", "Agent 手册（默认 Markdown；format=html 或 Accept text/html 返回 HTML）",
+		"bearer", "", s.handleAgentHelp)
+	s.op("docs", "GET", "/docs", "Agent 文档入口（/agent-help 兼容别名）",
+		"bearer", "", s.handleAgentHelp)
+	s.op("help_compat", "GET", "/help", "帮助入口（/agent-help 兼容别名）",
+		"bearer", "", s.handleAgentHelp)
+	s.noteOp(help.Operation{Name: "channel_help", Method: "GET", Path: "/agent-help/<name>", Description: "单通道上下文手册（也支持 /help/<name>、/docs/<name> 与静态帮助文件）", Auth: "bearer"})
+	s.registerWebRoutes()
+
 	// 非公开操作路由
 	s.rt.Handle(http.MethodGet, "/version", s.handleHealth)
 	s.rt.Handle(http.MethodGet, "/config/schema", s.handleConfigSchema)
 }
 
+func (s *Server) noteOp(o help.Operation) {
+	s.opsMu.Lock()
+	s.ops = append(s.ops, o)
+	s.opsMu.Unlock()
+}
+
 // Handler 返回根 http.Handler（测试可直接用 httptest）。
-func (s *Server) Handler() http.Handler { return s.eventMiddleware(s.rt) }
+func (s *Server) Handler() http.Handler { return s.authMiddleware(s.eventMiddleware(s.rt)) }
 
 // Routes 返回已注册路由。
 func (s *Server) Routes() []RouteInfo { return s.rt.Routes() }
