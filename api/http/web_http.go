@@ -472,15 +472,29 @@ const buttonScriptHelp = `# 按钮脚本语法（button_script.md）
 
 const boardCLIHelp = `# eadk_board.py 板卡 CLI 说明（eadk_board.md）
 
-零依赖 Python 3 脚本，通过 HTTP 调用 ssh-bridge-v5：
+零依赖 Python 3 脚本，通过 HTTP 调用 ssh-bridge-v5。
+直接下载脚本（附响应文件名）：
+
+    curl -OJ http://127.0.0.1:18081/share/tools/eadk_board.py
+
+或指定保存名：
+
+    curl -fsS -o eadk_board.py http://127.0.0.1:18081/share/tools/eadk_board.py
+
+通道命令示例：
 
     python eadk_board.py --url http://127.0.0.1:18081 status
+    python eadk_board.py --url http://127.0.0.1:18081 ports
     python eadk_board.py --url http://127.0.0.1:18081 --board SER_A log --chars 4096
     python eadk_board.py --url http://127.0.0.1:18081 --board SER_A command "uname -a"
     python eadk_board.py --url http://127.0.0.1:18081 --board SER_A write "ls\\r"
+    python eadk_board.py --url http://127.0.0.1:18081 --board SER_A probe
     python eadk_board.py --url http://127.0.0.1:18081 --session agent-1 --board SER_A lock --ttl 60000
+    python eadk_board.py --url http://127.0.0.1:18081 --session agent-1 --board SER_A unlock
 
-所有业务请求可加 ` + "`--token`" + `（require_token=true 时必需）与 ` + "`--session`" + `（Agent 锁 SID）。
+鉴权：require_token=true 时每个请求都需携带令牌，HTTP 头 Authorization: Bearer <token>
+（脚本用 --token 传入），也可以 URL 参数 ?token=<token>。
+Agent 独占锁通过 --session 传入 X-Agent-Session 会话标识。
 `
 
 const boardCLIPy = `#!/usr/bin/env python3

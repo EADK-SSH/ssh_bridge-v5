@@ -23,6 +23,7 @@ import (
 	"ssh-bridge-v5/core/bridge"
 	"ssh-bridge-v5/core/inbound"
 	"ssh-bridge-v5/core/version"
+	"ssh-bridge-v5/peripheral"
 	"ssh-bridge-v5/service/device"
 	"ssh-bridge-v5/service/events"
 )
@@ -106,6 +107,17 @@ func serve(workDir, host string, port int) error {
 	if err != nil {
 		return fmt.Errorf("监听 %s 失败: %w", addr, err)
 	}
+	exeDir := ""
+	if exe, e := os.Executable(); e == nil {
+		exeDir = filepath.Dir(exe)
+	}
+	httpPortForPeripheral := port
+	if httpPortForPeripheral == 0 {
+		httpPortForPeripheral = store.HTTPPort()
+	}
+	periph := peripheral.New(peripheral.Options{Store: store, WorkDir: wd, ExeDir: exeDir, HostIP: hostIPFn, HTTPPort: func() int { return httpPortForPeripheral }})
+	periph.Apply()
+	defer periph.Close()
 	srv := httpapi.New(httpapi.Options{
 		ListenAddr:     ln.Addr().String(),
 		HTTPPort:       port,
@@ -117,6 +129,7 @@ func serve(workDir, host string, port int) error {
 		Bridge:         mgr,
 		Events:         evRing,
 		Device:         devSvc,
+		Peripheral:     periph,
 	})
 	var inSrv *inbound.Server
 	if inboundEnable {

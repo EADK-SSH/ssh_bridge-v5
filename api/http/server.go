@@ -6,6 +6,8 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -15,6 +17,7 @@ import (
 	"ssh-bridge-v5/core/bridge"
 	"ssh-bridge-v5/core/lock"
 	"ssh-bridge-v5/core/version"
+	"ssh-bridge-v5/peripheral"
 	"ssh-bridge-v5/service/device"
 	"ssh-bridge-v5/service/events"
 )
@@ -48,6 +51,8 @@ type Options struct {
 	Events *events.Ring
 	// Device 是设备控制面服务（S-7 起提供 /actions、/action、/relays）；nil 时按 Store/Bridge 自动创建（无串口 provider）。
 	Device *device.Service
+	// Peripheral 是外围服务管理器（S-8 起提供 /tftp/*、/share/*、/nfs/*、/tcp_forward/*、发现与 /agent/scan）；nil 时自动创建但不主动 Apply。
+	Peripheral *peripheral.Manager
 }
 
 // Server 持有 HTTP 服务器与路由表。
@@ -69,6 +74,7 @@ type Server struct {
 	stateMu      sync.Mutex
 	lastStates   map[string]string
 	device       *device.Service
+	periph       *peripheral.Manager
 }
 
 // New 创建 HTTP 服务并注册全部已实现路由。
@@ -97,6 +103,37 @@ func New(opts Options) *Server {
 		opts.Device = device.New(device.Options{Store: opts.Store, Bridge: opts.Bridge, OSName: osName})
 	}
 	s.device = opts.Device
+	if opts.Peripheral == nil {
+		workDir := "."
+		if opts.Store != nil {
+			workDir, _ = opts.Store.ResolvedDirs()
+		}
+		exeDir := ""
+		if exe, err := os.Executable(); err == nil {
+			exeDir = filepath.Dir(exe)
+		}
+		hostFn := opts.HostIPFn
+		if hostFn == nil && opts.HostIP != "" {
+			staticIP := opts.HostIP
+			hostFn = func() string { return staticIP }
+		}
+		opts.Peripheral = peripheral.New(peripheral.Options{
+			Store:   opts.Store,
+			WorkDir: workDir,
+			ExeDir:  exeDir,
+			HostIP:  hostFn,
+			HTTPPort: func() int {
+				if opts.HTTPPort > 0 {
+					return opts.HTTPPort
+				}
+				if opts.Store != nil {
+					return opts.Store.HTTPPort()
+				}
+				return 18081
+			},
+		})
+	}
+	s.periph = opts.Peripheral
 	s.lastStates = map[string]string{}
 	s.registerRoutes()
 	s.startObserver()
@@ -255,6 +292,40 @@ func (s *Server) registerRoutes() {
 	s.op("help_compat", "GET", "/help", "帮助入口（/agent-help 兼容别名）",
 		"bearer", "", s.handleAgentHelp)
 	s.noteOp(help.Operation{Name: "channel_help", Method: "GET", Path: "/agent-help/<name>", Description: "单通道上下文手册（也支持 /help/<name>、/docs/<name> 与静态帮助文件）", Auth: "bearer"})
+
+	// S-8 M7 文件与网络服务：Share/TFTP、NFS、TCP 转发、发现与扫描
+	s.op("agent_scan", "GET", "/agent/scan", "全网段扫描：本机 IP、候选板卡、登录候选、通道按钮与能力摘要", "bearer", "", s.handleAgentScan)
+	s.op("tftp_status", "GET", "/tftp/status", "TFTP 服务状态（监听/根目录/blksize 上限/最近传输）", "bearer", "", s.handleTFTPStatus)
+	s.op("tftp_ips", "GET", "/tftp/ips", "本机各网卡 IPv4 地址（板网/Agent 网段候选）", "bearer", "", s.handleTFTPIPs)
+	s.op("tftp_config", "GET/POST", "/tftp/config", "读取/更新 TFTP 与共享根配置并热应用", "bearer", "", s.handleTFTPConfig)
+	s.op("tftp_files", "GET", "/tftp/files", "列出共享根目录（?path= 相对路径）", "bearer", "", s.handleTFTPFiles)
+	s.op("tftp_abspath", "GET", "/tftp/abspath", "解析共享根内相对路径为绝对路径（拒绝越界）", "bearer", "", s.handleTFTPAbspath)
+	s.op("tftp_mkdir", "POST", "/tftp/mkdir", "在共享根内新建目录", "bearer", "", s.handleTFTPMkdir)
+	s.op("tftp_upload", "POST", "/tftp/upload", "裸 body 分片上传（?path=&offset=&md5=），带单文件上限与 MD5 规则", "bearer", "", s.handleTFTPUpload)
+	s.op("tftp_download", "GET", "/tftp/download", "二进制安全下载共享根内文件", "bearer", "", s.handleTFTPDownload)
+	s.op("tftp_md5", "GET", "/tftp/md5", "查询共享根内文件 MD5 与大小", "bearer", "", s.handleTFTPMD5)
+	s.op("tftp_delete", "POST", "/tftp/delete", "删除共享根内文件或空目录", "bearer", "", s.handleTFTPDelete)
+	s.op("tftp_rename", "POST", "/tftp/rename", "重命名共享根内文件/目录", "bearer", "", s.handleTFTPRename)
+	s.noteOp(help.Operation{Name: "tftp_page", Method: "GET", Path: "/tftp", Description: "TFTP / Share 管理页面（HTML）", Auth: "bearer"})
+	s.noteOp(help.Operation{Name: "share_page", Method: "GET", Path: "/share", Description: "Share 浏览页面（HTML）", Auth: "bearer"})
+	s.op("share_upload", "POST", "/share/upload", "multipart/form-data 流式上传文件到共享根目录", "bearer", "", s.handleShareUpload)
+	s.op("nfs_status", "GET", "/nfs/status", "NFS 导出状态（运行/导出地址/客户端/错误）", "bearer", "", s.handleNFSStatus)
+	s.op("nfs_config", "GET/POST", "/nfs/config", "读取/更新 NFS 配置并热应用", "bearer", "", s.handleNFSConfig)
+	s.op("tcp_forward_status", "GET", "/tcp_forward/status", "TCP 转发状态（规则/监听数/活动连接/错误）", "bearer", "", s.handleTCPStatus)
+	s.op("tcp_forward_config", "GET/POST", "/tcp_forward/config", "读取/更新 TCP 转发配置（支持嵌套或扁平网段字段）并热应用", "bearer", "", s.handleTCPConfig)
+	s.op("tcp_forward_map", "GET", "/tcp_forward/map", "查询板 IP 到本机映射端口（?ip=）", "bearer", "", s.handleTCPMap)
+	s.noteOp(help.Operation{Name: "tcp_forward_page", Method: "GET", Path: "/tcp-forward", Description: "TCP 转发页面（HTML）", Auth: "bearer"})
+	s.noteOp(help.Operation{Name: "nfs_page", Method: "GET", Path: "/nfs", Description: "NFS 页面（HTML）", Auth: "bearer"})
+	s.op("cli_wrap_doc", "GET", "/share/tools/eadk_board.md", "板卡 CLI 说明文档（可 curl -OJ 下载）", "bearer", "", s.handleCLIWrapDoc)
+	s.op("cli_wrap_py", "GET", "/share/tools/eadk_board.py", "板卡 CLI 脚本本体（可 curl -OJ 下载）", "bearer", "", s.handleCLIWrapPy)
+	s.noteOp(help.Operation{Name: "share_file", Method: "GET", Path: "/share/<path>", Description: "共享目录静态文件/下载直取", Auth: "bearer"})
+	// 旧别名与动态共享路径
+	s.rt.Handle(http.MethodGet, "/tcp-forward/status", s.handleTCPStatus)
+	s.rt.Handle(http.MethodGet, "/tcp-forward/config", s.handleTCPConfig)
+	s.rt.Handle(http.MethodPost, "/tcp-forward/config", s.handleTCPConfig)
+	s.rt.Handle(http.MethodGet, "/tcp-forward/map", s.handleTCPMap)
+	s.rt.HandlePrefix("/share/", s.handleShareFile)
+
 	s.registerWebRoutes()
 
 	// 非公开操作路由

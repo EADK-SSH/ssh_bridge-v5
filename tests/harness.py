@@ -235,6 +235,9 @@ class CaseRunner:
             self.failed += 1
             self.failures.append(f"{case_id} {name}: {type(e).__name__}: {e}")
             print(f"FAIL {case_id} {name}: {type(e).__name__}: {e}")
+            if os.environ.get("SBV5_TRACE"):
+                import traceback
+                traceback.print_exc()
             return False
 
     def summary(self) -> int:

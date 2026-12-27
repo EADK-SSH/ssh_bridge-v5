@@ -16,10 +16,15 @@ import (
 // applyConfigToBridge 把当前配置快照手术式应用到通道注册表（§9.6：
 // 配置写入后的自动应用与 /reload 共用）。Bridge 为 nil 时无操作。
 func (s *Server) applyConfigToBridge() {
-	if s.opts.Bridge == nil || s.opts.Store == nil {
+	if s.opts.Store == nil {
 		return
 	}
-	s.opts.Bridge.ApplyConfig(s.opts.Store.Snapshot())
+	if s.opts.Bridge != nil {
+		s.opts.Bridge.ApplyConfig(s.opts.Store.Snapshot())
+	}
+	if s.periph != nil {
+		s.periph.Apply()
+	}
 }
 
 // readJSONBody 读取受限 JSON 对象请求体；失败时已写出错误响应。

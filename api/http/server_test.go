@@ -156,6 +156,16 @@ func TestRouteRegistry(t *testing.T) {
 		"GET /tcp_forward/", "GET /tunnel", "GET /tunnel/", "GET /relay", "GET /relay/",
 		"GET /board-actions", "GET /board-actions/", "GET /button-script", "GET /button-script/",
 		"GET /button-script.html",
+		// S-8 新增文件与网络服务路由
+		"GET /agent/scan",
+		"GET /tftp/status", "GET /tftp/ips", "GET /tftp/config", "POST /tftp/config",
+		"GET /tftp/files", "GET /tftp/abspath", "POST /tftp/mkdir", "POST /tftp/upload",
+		"GET /tftp/download", "GET /tftp/md5", "POST /tftp/delete", "POST /tftp/rename",
+		"POST /share/upload",
+		"GET /nfs/status", "GET /nfs/config", "POST /nfs/config",
+		"GET /tcp_forward/status", "GET /tcp_forward/config", "POST /tcp_forward/config", "GET /tcp_forward/map",
+		"GET /share/tools/eadk_board.md", "GET /share/tools/eadk_board.py",
+		"GET /tcp-forward/status", "GET /tcp-forward/config", "POST /tcp-forward/config", "GET /tcp-forward/map",
 	}
 	if len(routes) != len(want) {
 		t.Fatalf("路由数应为 %d，实际 %d: %v", len(want), len(routes), routes)
