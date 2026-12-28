@@ -76,6 +76,13 @@ func (rt *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		for _, pr := range rt.prefixes {
 			if strings.HasPrefix(r.URL.Path, pr.prefix) {
+				// 动态前缀当前均为静态资源/文档 GET 处理器，错误方法必须返回 405 而非落到处理器返回 200。
+				if r.Method != http.MethodGet && r.Method != http.MethodHead {
+					w.Header().Set("Allow", "GET")
+					drainBody(r)
+					WriteError(w, http.StatusMethodNotAllowed, "method not allowed")
+					return
+				}
 				pr.handler(w, r)
 				return
 			}
