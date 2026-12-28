@@ -200,7 +200,7 @@ def main() -> int:
             {"id": "rpulse", "backend": "relay", "relay": "r1", "channel": 1, "mode": "pulse", "hold_seconds": 1.0},
             {"id": "ron", "backend": "relay", "relay": "r1", "channel": 16, "mode": "on"},
             {"id": "roff", "backend": "relay", "relay": "r1", "channel": 16, "mode": "off"},
-            {"id": "rinv", "backend": "relay", "relay": "r2", "channel": 2, "mode": "pulse", "hold_seconds": 1.0},
+            {"id": "rinv", "backend": "relay", "relay": "r1", "channel": 2, "mode": "pulse", "hold_seconds": 1.0, "polarity_inverted": True},
             {"id": "rmissing", "backend": "relay", "relay": "ghost", "channel": 1, "mode": "on"},
             {"id": "rdis", "backend": "relay", "relay": "roff", "channel": 1, "mode": "on"},
             {"id": "rnoport", "backend": "relay", "relay": "rnoport", "channel": 1, "mode": "on"},
@@ -409,26 +409,24 @@ def main() -> int:
             th.start()
             first = peer_drain_at_least(pr, 4, 2.0)
             t_first = time.time()
-            assert first == bytes([0xA0, 0x01, 0x01, 0xA2]), first.hex()
+            # v4 兼容 pulse：默认先发脉冲线电平 0（OFF 态），保持后回到稳态线电平 1（ON 态）
+            assert first == bytes([0xA0, 0x01, 0x00, 0xA1]), first.hex()
             second = peer_drain_at_least(pr, 4, 3.0)
             t_second = time.time()
-            assert second == bytes([0xA0, 0x01, 0x00, 0xA1]), second.hex()
+            assert second == bytes([0xA0, 0x01, 0x01, 0xA2]), second.hex()
             th.join(5)
             s, _, b, _ = res[0]
             assert s == 200 and b["results"] == [{"cmd": "relay", "ok": True, "output": "ok"}], (s, b)
-            assert 0.95 <= (t_second - t_first) <= 1.5, f"ON→OFF 间隔应约 1.0s+post: {t_second - t_first:.2f}"
+            assert 0.95 <= (t_second - t_first) <= 1.5, f"OFF→ON 间隔应约 1.0s+post: {t_second - t_first:.2f}"
             # on/off 单帧 + 通道 16
             pr.clear()
             assert do_action("SER_A", "ron")[2]["results"][0]["ok"] is True
             assert peer_drain_at_least(pr, 4) == bytes([0xA0, 0x10, 0x01, 0xB1])
             assert do_action("SER_A", "roff")[2]["results"][0]["ok"] is True
             assert peer_drain_at_least(pr, 4) == bytes([0xA0, 0x10, 0x00, 0xB0])
-            # 反相脉冲：ON 线值 0、OFF 线值 1
+            # 按钮级 polarity_inverted=true 脉冲：首帧线值 1（A3），回稳态线值 0（A2）
             pr.clear()
             res = [None]
-            th = threading.Thread(target=pulse_async, args=())
-            # 用 rinv
-            res[0] = None
             def inv_async():
                 res[0] = do_action("SER_A", "rinv")
             th = threading.Thread(target=inv_async)
@@ -436,8 +434,8 @@ def main() -> int:
             first = peer_drain_at_least(pr, 4, 2.0)
             second = peer_drain_at_least(pr, 4, 3.0)
             th.join(5)
-            assert first == bytes([0xA0, 0x02, 0x00, 0xA2]), first.hex()
-            assert second == bytes([0xA0, 0x02, 0x01, 0xA3]), second.hex()
+            assert first == bytes([0xA0, 0x02, 0x01, 0xA3]), first.hex()
+            assert second == bytes([0xA0, 0x02, 0x00, 0xA2]), second.hex()
             # 错误矩阵：HTTP 200 ok:true results[0].ok false 可读文本，不写串口
             pr.clear()
             for aid, needle in (("rmissing", "relay 'ghost' not found"), ("rdis", "relay 'roff' disabled"),
@@ -448,7 +446,7 @@ def main() -> int:
                 assert r0["cmd"] == "relay" and r0["ok"] is False and needle in r0["output"], (aid, r0)
             time.sleep(0.15)
             assert pr.rxlen() == 0, "错误矩阵不应写继电器串口"
-            # 同继电器并发串行化：两个 pulse 不交错（ON1 OFF1 ON2 OFF2）
+            # 同继电器并发串行化：两个 pulse 不交错（OFF1 ON1 OFF2 ON2）
             pr.clear()
             outs = []
             def one():
@@ -464,7 +462,7 @@ def main() -> int:
             t1.join(6); t2.join(6)
             assert len(allb) == 16, bytes(allb).hex()
             frames = [bytes(allb[i:i+4]).hex() for i in range(0, 16, 4)]
-            assert frames == ["a00101a2", "a00100a1", "a00101a2", "a00100a1"], frames
+            assert frames == ["a00100a1", "a00101a2", "a00100a1", "a00101a2"], frames
 
         runner.check("S7-L03", "继电器帧 A0/极性/脉冲约 1s/on-off 单帧/错误矩阵不写串口/同继电器并发串行化", l03_relays)
 

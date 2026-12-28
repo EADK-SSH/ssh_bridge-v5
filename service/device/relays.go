@@ -38,6 +38,7 @@ func ParseRelay(name string, m map[string]any, osName string) RelayConfig {
 	rc.Enable = boolField(m, "enable", true)
 	rc.Port = strField(m, "port", "")
 	rc.LinuxPort = strField(m, "linux_port", "")
+	winPort := strField(m, "windows_port", "")
 	rc.Channels = intField(m, "relay_channels", 1)
 	if rc.Channels < 1 {
 		rc.Channels = 1
@@ -53,11 +54,7 @@ func ParseRelay(name string, m map[string]any, osName string) RelayConfig {
 		rc.PostWriteDelay = 0
 	}
 	if osName == "linux" {
-		if rc.LinuxPort != "" {
-			rc.EffectivePort = rc.LinuxPort
-		} else {
-			rc.EffectivePort = rc.Port
-		}
+		rc.EffectivePort = firstNonEmptyStr(rc.LinuxPort, rc.Port, winPort)
 		switch rc.BaudRate {
 		case 9600, 19200, 38400, 57600, 115200:
 			rc.EffectiveBaud = rc.BaudRate
@@ -65,13 +62,22 @@ func ParseRelay(name string, m map[string]any, osName string) RelayConfig {
 			rc.EffectiveBaud = 9600
 		}
 	} else {
-		rc.EffectivePort = rc.Port
+		rc.EffectivePort = firstNonEmptyStr(winPort, rc.Port, rc.LinuxPort)
 		rc.EffectiveBaud = rc.BaudRate
 		if rc.EffectiveBaud <= 0 {
 			rc.EffectiveBaud = 9600
 		}
 	}
 	return rc
+}
+
+func firstNonEmptyStr(vals ...string) string {
+	for _, v := range vals {
+		if strings.TrimSpace(v) != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 // RelayConfigs 从配置根快照读取全部继电器（按名称排序由调用方处理）。
@@ -185,27 +191,33 @@ func (rc *RelayController) RelayOp(all map[string]RelayConfig, name string, chan
 	if cfg.EffectivePort == "" {
 		return ctlErr("relay port not configured")
 	}
-	inverted := cfg.IOInverted || cfg.PolarityInv
-	if hasPolarity {
-		inverted = buttonPolarity
-	}
+	ioInv := cfg.IOInverted || cfg.PolarityInv
 	mu := rc.lockFor(name)
 	mu.Lock()
 	defer mu.Unlock()
 	switch strings.ToLower(strings.TrimSpace(mode)) {
 	case "on", "hold_on":
-		return rc.writeFrame(cfg, channel, true, inverted)
+		// 与 v4 一致：on/off 只受继电器级 io_inverted 影响，按钮级 polarity_inverted 仅用于 pulse。
+		return rc.writeFrame(cfg, channel, true, ioInv)
 	case "off", "hold_off":
-		return rc.writeFrame(cfg, channel, false, inverted)
+		return rc.writeFrame(cfg, channel, false, ioInv)
 	default: // pulse
 		if holdSeconds <= 0 {
 			holdSeconds = 1.0
 		}
-		if err := rc.writeFrame(cfg, channel, true, inverted); err != nil {
+		// 与 v4 relay_ctrl_pulse 一致：先发脉冲线电平（io_inverted XOR 按钮 polarity_inverted）
+		// 并保持 hold_seconds，再回到相反的稳态线电平。默认极性为先 0 后 1；
+		// 反相/按钮极性覆盖时为先 1 后 0（OK3568 reboot 即此形态：先断电再上电）。
+		pulsePol := false
+		if hasPolarity {
+			pulsePol = buttonPolarity
+		}
+		pulseWire := ioInv != pulsePol
+		if err := rc.writeFrame(cfg, channel, false, pulseWire); err != nil {
 			return err
 		}
 		time.Sleep(time.Duration(holdSeconds * float64(time.Second)))
-		return rc.writeFrame(cfg, channel, false, inverted)
+		return rc.writeFrame(cfg, channel, false, !pulseWire)
 	}
 }
 
