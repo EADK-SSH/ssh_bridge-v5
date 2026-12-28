@@ -225,6 +225,8 @@
           else if (bs.length) S.current = bs[0].name;
         } else if (saved && channelOf(saved)) S.current = saved;
         SB.applyUI();
+        renderChannelList();
+        renderChannelQuick();
         renderPage();
       });
       if (document.body.dataset.page === "dashboard") loadAgentState();

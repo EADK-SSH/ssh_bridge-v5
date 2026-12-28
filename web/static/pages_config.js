@@ -109,7 +109,7 @@
       SB.modalClose(); if (onDone) onDone(res);
     }).catch(function (e) {
       var msg = String(e && e.message || e);
-      SB.toast(msg.indexOf("canceled") >= 0 || msg.indexOf("cancel") >= 0 ? t("upload_canceled") : t("upload_failed") + ": " + msg);
+      SB.toast(opts._cancelled || msg.indexOf("cancel") >= 0 || msg.indexOf("canceled") >= 0 ? t("upload_canceled") : t("upload_failed") + ": " + msg);
       SB.modalClose(); if (onDone) onDone(null);
     });
   }
@@ -150,7 +150,7 @@
       SB.toast(t("upload_done")); SB.modalClose(); if (onDone) onDone(res);
     }).catch(function (e) {
       var msg = String(e && e.message || e);
-      SB.toast(msg.indexOf("cancel") >= 0 || msg.indexOf("canceled") >= 0 ? t("upload_canceled") : t("upload_failed") + ": " + msg);
+      SB.toast(opts._cancelled || msg.indexOf("cancel") >= 0 || msg.indexOf("canceled") >= 0 ? t("upload_canceled") : t("upload_failed") + ": " + msg);
       SB.modalClose(); if (onDone) onDone(null);
     });
   }
