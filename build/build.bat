@@ -57,6 +57,18 @@ if errorlevel 1 goto :fail
 if errorlevel 1 goto :fail
 "%GOEXE%" build -trimpath -ldflags "%LDFLAGS%" -o "%OUT%\eadk-nfsd.exe" .\cmd\eadk-nfsd
 if errorlevel 1 goto :fail
+set "GOOS="
+set "GOARCH="
+set "STAGE=%OUT%\.stage-win"
+if exist "%STAGE%" rmdir /s /q "%STAGE%"
+mkdir "%STAGE%"
+copy /Y "%OUT%\ssh_bridge_manager.exe" "%STAGE%\" >nul
+copy /Y "%OUT%\ssh_bridge_updater.exe" "%STAGE%\" >nul
+copy /Y "%OUT%\eadk-tunnel.exe" "%STAGE%\" >nul
+copy /Y "%OUT%\eadk-nfsd.exe" "%STAGE%\" >nul
+"%GOEXE%" run .\tools\packrelease -dir "%STAGE%" -platform windows -arch x64 -version %VER% -out "%OUT%\ssh_bridge_manager-windows-x64-%VER%.zip"
+if errorlevel 1 goto :fail
+rmdir /s /q "%STAGE%"
 if /i "%TARGET%"=="win" goto :ok
 
 :linux
@@ -82,6 +94,16 @@ if errorlevel 1 goto :fail
 if errorlevel 1 goto :fail
 "%GOEXE%" run .\tools\checkstatic "%OUT%\linux\eadk-nfsd"
 if errorlevel 1 goto :fail
+set "STAGE=%OUT%\.stage-linux"
+if exist "%STAGE%" rmdir /s /q "%STAGE%"
+mkdir "%STAGE%"
+copy /Y "%OUT%\linux\ssh_bridge_manager" "%STAGE%\" >nul
+copy /Y "%OUT%\linux\ssh_bridge_updater" "%STAGE%\" >nul
+copy /Y "%OUT%\linux\eadk-tunnel" "%STAGE%\" >nul
+copy /Y "%OUT%\linux\eadk-nfsd" "%STAGE%\" >nul
+"%GOEXE%" run .\tools\packrelease -dir "%STAGE%" -platform linux -arch x64 -version %VER% -out "%OUT%\ssh_bridge_manager-linux-x64-%VER%.zip"
+if errorlevel 1 goto :fail
+rmdir /s /q "%STAGE%"
 
 :ok
 echo [build] done: version %VER%  out=%OUT%

@@ -525,6 +525,9 @@ const boardCLIHelp = `# eadk_board.py 板卡 CLI 说明（eadk_board.md）
 Agent 独占锁通过 --session 传入 X-Agent-Session 会话标识。
 `
 
+// BoardCLIAssets 返回预置板卡 CLI 的说明与脚本内容，供发布打包写入 share/tools/。
+func BoardCLIAssets() (md, py string) { return boardCLIHelp, boardCLIPy }
+
 const boardCLIPy = `#!/usr/bin/env python3
 """eadk_board.py — ssh-bridge-v5 零依赖板卡 CLI（仅标准库）。"""
 import argparse, json, sys, urllib.request, urllib.error
