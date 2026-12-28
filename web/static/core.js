@@ -24,7 +24,7 @@
       full_history: "加载完整历史", clear_view: "清空显示", clear_server: "软清服务端日志", confirm_clear_server: "确认软清服务端日志视图？epoch 将递增，所有终端会重新加载。",
       download_log: "下载日志", download_raw: "下载原始日志", send_file: "发送文件", protocol: "协议", send_keys: "发送按键",
       upload_common: "上传到 common", find: "查找", copy_local: "复制终端文本", font_inc: "增大字号", font_dec: "减小字号",
-      display_mode: "显示模式", mode_raw: "原文", mode_ascii: "ASCII", mode_hex: "HEX", mode_mixed: "混合", fullscreen_term: "终端全屏",
+      display_mode: "显示模式", mode_raw: "原文", mode_ascii: "ASCII", mode_hex: "HEX", mode_mixed: "混合", fullscreen_term: "终端全屏", fullscreen_failed: "当前环境无法进入全屏",
       send_cmd: "发送命令", cmd_placeholder: "输入命令后回车（/command，持锁时返回 423）", stty: "stty sane",
       stty_confirm: "仅当通道处于 shell 状态时发送 stty sane？", status_bar: "通道名 / 类型 / 在线 / 收发 / WS / 编码 / 链路",
       locks_remaining: "剩余", unlock_confirm: "确认释放该 Agent 锁？", unlocked: "已解锁", keys_placeholder: "按键序列，如 <enter><ctrl-c>hello",
@@ -127,7 +127,7 @@
       full_history: "Load full history", clear_view: "Clear view", clear_server: "Clear server view", confirm_clear_server: "Clear the server log view? Epoch increments and all terminals reload.",
       download_log: "Download log", download_raw: "Download raw log", send_file: "Send file", protocol: "Protocol", send_keys: "Send keys",
       upload_common: "Upload to common", find: "Find", copy_local: "Copy terminal text", font_inc: "Increase font", font_dec: "Decrease font",
-      display_mode: "Display mode", mode_raw: "Raw", mode_ascii: "ASCII", mode_hex: "HEX", mode_mixed: "Mixed", fullscreen_term: "Terminal fullscreen",
+      display_mode: "Display mode", mode_raw: "Raw", mode_ascii: "ASCII", mode_hex: "HEX", mode_mixed: "Mixed", fullscreen_term: "Terminal fullscreen", fullscreen_failed: "Fullscreen is not available in this environment",
       send_cmd: "Send command", cmd_placeholder: "Command (Enter sends via /command; 423 when locked)", stty: "stty sane",
       stty_confirm: "Send stty sane only in shell state?", status_bar: "Channel / Type / Online / RX-TX / WS / Encoding / Link",
       locks_remaining: "remaining", unlock_confirm: "Release this Agent lock?", unlocked: "Unlocked", keys_placeholder: "Key tokens, e.g. <enter><ctrl-c>hello",
@@ -273,7 +273,11 @@
     state.modalBusy = false;
     var onOk = opts.onOk || null;
     state.modalOnOk = onOk;
-    var closeFn = function () { m.classList.add("hidden"); state.modalOnOk = null; state.modalBusy = false; };
+    var prevFocus = document.activeElement;
+    var closeFn = function () {
+      m.classList.add("hidden"); state.modalOnOk = null; state.modalBusy = false;
+      try { if (prevFocus && prevFocus.isConnected && prevFocus.focus && prevFocus.offsetWidth) prevFocus.focus(); } catch (e) {}
+    };
     var cancelFn = function () { if (opts.onCancel) { try { opts.onCancel(); } catch (e) {} } closeFn(); };
     if (!opts.hideCancel) actions.appendChild(el("button", { class: "btn", id: "modal-cancel", text: opts.cancelText || t("cancel"), onclick: cancelFn }));
     if (!opts.hideOk) {
@@ -405,7 +409,9 @@
   var fieldSeq = 0;
   function field(labelText, control, opts) {
     opts = opts || {};
-    var ctrl = control && control.querySelector ? control.querySelector("input,select,textarea") : null;
+    var ctrl = control && control.matches && control.matches("input,select,textarea")
+      ? control
+      : (control && control.querySelector ? control.querySelector("input,select,textarea") : null);
     var lbl = el("label", { text: labelText });
     if (ctrl) {
       if (!ctrl.id) ctrl.id = "sb-f-" + (++fieldSeq);
@@ -634,6 +640,9 @@
       cq.value = curName || "";
     }
     var lo = $("lang-select"); if (lo) lo.options[0].textContent = "中文";
+    var langNow = state.ui.lang === "en" ? "en" : "zh-CN";
+    if (state._appliedLang && state._appliedLang !== langNow && typeof SB.rebuildSidebar === "function") SB.rebuildSidebar();
+    state._appliedLang = langNow;
   }
   function saveUI(patch, silent) {
     return api("/ui_settings", { method: "POST", body: patch }).then(function (r) {

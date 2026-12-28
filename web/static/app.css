@@ -230,6 +230,15 @@ pre.raw{font-family:var(--mono);background:var(--bg-term);color:var(--term-fg);p
   .sidebar{width:220px;flex-basis:220px}
   .top-select{max-width:110px}
 }
+@media (max-width:640px){
+  .topbar{gap:6px;padding:0 8px}
+  .top-quick{display:none}
+  .brand .ver{display:none}
+  .topactions{gap:4px}
+  .topactions #btn-settings,.topactions #btn-help,.topactions #btn-fullscreen{display:none}
+  .topactions .top-select{max-width:118px}
+  .topactions #lang-select{max-width:76px}
+}
 @media (max-width:800px){
   .menu-btn{display:inline-flex}
   .brand-name{display:none}

@@ -22,14 +22,14 @@ from remote import Remote, load_remote_config  # noqa: E402
 REMOTE_ROOT = "/root/ssh-bridge-v5_work"
 REMOTE_RUN = REMOTE_ROOT + "/run-fz"
 LOCAL_RUN = mk_temp_dir("fz-")
-HTTP_PORT = 39089
-TUN_HEALTH_PORT = 39641
-TUN_DASH_PORT = 39623
-FRPS_PORT = 39600
-FRP_HTTP_REMOTE = 39688
-INBOUND_LOCAL = 39622
-INBOUND_REMOTE = 28000
-RZ_CTRL_PORT = 39291
+HTTP_PORT = 39889
+TUN_HEALTH_PORT = 39841
+TUN_DASH_PORT = 39823
+FRPS_PORT = 39800
+FRP_HTTP_REMOTE = 39888
+INBOUND_LOCAL = 39822
+INBOUND_REMOTE = 28100
+RZ_CTRL_PORT = 39891
 TOKEN = "FZ-SECRET-TOKEN-77aa"
 DASH_SECRET = "FZ-DASH-SECRET-99bb"
 
@@ -101,7 +101,7 @@ def main() -> int:
     http_pid = None
     try:
         # 清理旧进程与目录
-        r.run("pkill -f '[r]un-fz' 2>/dev/null || true; pkill -f 'rz_pty_peer.py 39291' 2>/dev/null || true; "
+        r.run("pkill -f '[r]un-fz' 2>/dev/null || true; pkill -f 'rz_pty_peer.py 39891' 2>/dev/null || true; "
               "pkill -f 'tmp-frps-fz|frps-fz' 2>/dev/null || true; pkill -f 'http.server 39681' 2>/dev/null || true; "
               "pkill -f 'echo_server_fz' 2>/dev/null || true; sleep 0.3")
         r.run(f"rm -rf '{REMOTE_RUN}' && mkdir -p '{REMOTE_RUN}/wd' '{REMOTE_RUN}/recv' '{REMOTE_RUN}/log' '{REMOTE_RUN}/front' '{REMOTE_RUN}/backend'", check=True)
@@ -263,7 +263,7 @@ auth.method = "token"
 auth.token = "{TOKEN}"
 log.to = "console"
 log.level = "info"
-allowPorts = [{{ start = 28000, end = 28999 }}, {{ single = {FRP_HTTP_REMOTE} }}]
+allowPorts = [{{ start = 28100, end = 28999 }}, {{ single = {FRP_HTTP_REMOTE} }}]
 '''
         with open(os.path.join(LOCAL_RUN, "frps.toml"), "w", encoding="utf-8") as f:
             f.write(frps_cfg)
@@ -424,7 +424,7 @@ allowPorts = [{{ start = 28000, end = 28999 }}, {{ single = {FRP_HTTP_REMOTE} }}
                 r.run(f"kill {frps_pid} 2>/dev/null; true")
         except Exception:  # noqa: BLE001
             pass
-        r.run("pkill -f '[r]un-fz' 2>/dev/null || true; pkill -f 'rz_pty_peer.py 39291' 2>/dev/null || true; "
+        r.run("pkill -f '[r]un-fz' 2>/dev/null || true; pkill -f 'rz_pty_peer.py 39891' 2>/dev/null || true; "
               "pkill -f 'http.server 39681' 2>/dev/null || true; pkill -f 'echo_server_fz' 2>/dev/null || true; true")
         r.close()
     return runner.summary()

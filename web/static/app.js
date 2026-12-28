@@ -166,6 +166,20 @@
         var m = $("modal"); if (m && !m.classList.contains("hidden")) { if (!S.modalBusy && $("modal-x")) $("modal-x").click(); }
         var cm = $("ctx-menu"); if (cm) cm.classList.add("hidden");
       }
+      if (ev.key === "Tab") {
+        var mm = $("modal");
+        if (mm && !mm.classList.contains("hidden")) {
+          var list = [].filter.call(mm.querySelectorAll('button,input,select,textarea,a[href],[tabindex]:not([tabindex="-1"])'), function (x) {
+            var r = x.getBoundingClientRect(), st = getComputedStyle(x);
+            return !x.disabled && r.width > 1 && r.height > 1 && st.visibility !== "hidden" && st.display !== "none";
+          });
+          if (list.length) {
+            var first = list[0], last = list[list.length - 1], act = document.activeElement;
+            if (ev.shiftKey && (act === first || !mm.contains(act))) { ev.preventDefault(); last.focus(); }
+            else if (!ev.shiftKey && (act === last || !mm.contains(act))) { ev.preventDefault(); first.focus(); }
+          }
+        }
+      }
     });
     var modal = $("modal"); if (modal) modal.addEventListener("mousedown", function (ev) {
       if (ev.target === modal && !S.modalBusy && $("modal-x")) $("modal-x").click();
@@ -215,6 +229,7 @@
     }
     SB.loadBoot().then(function () {
       SB.applyUI();
+      buildSidebarControls();
       refreshStatus().then(function () {
         // default select first channel if none selected on dashboard
         var qBoard = new URLSearchParams(location.search).get("board");
@@ -240,6 +255,7 @@
 
   document.addEventListener("DOMContentLoaded", boot);
 
+  SB.rebuildSidebar = buildSidebarControls;
   SB.App = {
     channelOf: channelOf, probeOf: probeOf, refreshStatus: refreshStatus, renderPage: renderPage, loadAgentState: loadAgentState,
     onChannelPick: onChannelPick, openDrawer: openDrawer, closeDrawer: closeDrawer

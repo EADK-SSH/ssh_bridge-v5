@@ -886,7 +886,7 @@ def main() -> int:
             # 停 v5 测试实例
             inst.stop()
             time.sleep(0.4)
-            rc, out, _ = r.run("pgrep -af '^/home/yanggan/share2/ssh-bridge-v5_work/output/linux/ssh_bridge_manager' || true")
+            rc, out, _ = r.run("pgrep -af '[s]sh_bridge_manager --work-dir /root/ssh-bridge-v5_work/run-ok3568-test/wd' || true")
             assert out.strip() == "", f"v5 测试实例未退净: {out!r}"
             # 恢复旧正式版串口占用
             old.restore_serial()

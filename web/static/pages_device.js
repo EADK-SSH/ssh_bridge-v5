@@ -93,7 +93,7 @@
   }
   function makeScriptEditor(value, opts) {
     opts = opts || {};
-    var ta = SB.textarea(value || "", { rows: opts.rows || 16, class: "mono code-ta", attrs: { spellcheck: "false" } });
+    var ta = SB.textarea(value || "", { rows: opts.rows || 16, class: "mono code-ta", attrs: { spellcheck: "false", "aria-label": t("script_editor") } });
     var gutter = el("pre", { class: "linenos", "aria-hidden": "true" });
     var wrap = el("div", { class: "code-editor" }, [gutter, ta]);
     function syncLines() {
@@ -229,12 +229,12 @@
       onOk: function () {
         SB.clearFormErrors(form);
         var id = idInp.value.trim();
-        if (!id) { SB.toast(t("button_id") + " required"); return true; }
-        for (var i = 0; i < arr.length; i++) if (i !== index && arr[i].id === id) { SB.toast(t("duplicate_id", { id: id })); return true; }
+        if (!id) { SB.toast(t("button_id") + " required"); return false; }
+        for (var i = 0; i < arr.length; i++) if (i !== index && arr[i].id === id) { SB.toast(t("duplicate_id", { id: id })); return false; }
         var b = backendSel.value;
         if (b === "script") {
           var errS = validateScript(ed.get());
-          if (errS) { SB.toast(errS); var fe = form.querySelector(".form-msg"); fe.textContent = errS; fe.style.display = "block"; return true; }
+          if (errS) { SB.toast(errS); var fe = form.querySelector(".form-msg"); fe.textContent = errS; fe.style.display = "block"; return false; }
         }
         var nb = existing ? P().clone(existing) : {};
         ["commands", "run", "delay_ms", "stop_on_error", "relay", "channel", "mode", "hold_seconds", "polarity_inverted", "script"].forEach(function (k) { delete nb[k]; });
@@ -270,7 +270,7 @@
     root.appendChild(listCard); root.appendChild(testCard); root.appendChild(presetCard);
 
     // 预设（继电器页也提供四个可编辑预设）
-    var pChSel = P().channelSelect(null), pSel = SB.select("login", presetOptions());
+    var pChSel = P().channelSelect(null), pSel = SB.select("login", presetOptions()); pSel.setAttribute("aria-label", t("preset"));
     presetCard.appendChild(el("div", { class: "row" }, [pChSel, pSel, el("button", { class: "btn primary", text: t("edit_button"), onclick: function () {
       var ch = pChSel.value; if (!ch) { SB.toast(t("select_channel")); return; }
       SB.api("/boards?name=" + encodeURIComponent(ch)).then(function (r) {
@@ -342,7 +342,7 @@
         onOk: function () {
           SB.clearFormErrors(form);
           var name = nameInp.value.trim();
-          if (!/^[A-Za-z0-9_-]+$/.test(name)) { SB.toast(t("invalid_name")); return true; }
+          if (!/^[A-Za-z0-9_-]+$/.test(name)) { SB.toast(t("invalid_name")); return false; }
           var cfg = {
             enable: en.querySelector("input").checked, port: port.value.trim(), linux_port: lp.value.trim(), windows_port: wp.value.trim(),
             relay_channels: parseInt(chn.value, 10) || 1, baudrate: parseInt(baud.value, 10) || 9600,
@@ -398,7 +398,7 @@
     var chSel = P().channelSelect(function () { load(); });
     if (!chSel.value && (S.status && S.status.bridges && S.status.bridges.length)) chSel.value = S.status.bridges[0].name;
     var addBtn = el("button", { class: "btn primary", text: t("add_button"), onclick: function () { var ch = chSel.value; if (!ch) return; SB.api("/boards?name=" + encodeURIComponent(ch)).then(function (r) { openButtonEditor(ch, (r.data && r.data.buttons) || [], -1, null, load); }); } });
-    var presetSel = SB.select("login", presetOptions());
+    var presetSel = SB.select("login", presetOptions()); presetSel.setAttribute("aria-label", t("preset"));
     var fillBtn = el("button", { class: "btn", text: t("preset") + " → " + t("edit_button"), onclick: function () {
       var ch = chSel.value; if (!ch) { SB.toast(t("select_channel")); return; }
       SB.api("/boards?name=" + encodeURIComponent(ch)).then(function (r) {
@@ -497,7 +497,7 @@
     var idInp = SB.input(""), labelInp = SB.input("");
     var enableCb = SB.checkbox(false, t("enable"));
     var ed = makeScriptEditor("", { rows: 18 });
-    var pSel = SB.select("login", presetOptions());
+    var pSel = SB.select("login", presetOptions()); pSel.setAttribute("aria-label", t("insert_preset"));
     var formMsg = SB.formMsg();
     var form = el("div", {}, [
       el("div", { class: "form-grid" }, [
@@ -638,14 +638,14 @@
 
     // operations table
     var opsData = [];
-    var searchOps = SB.input("", { placeholder: t("search_operations") });
+    var searchOps = SB.input("", { placeholder: t("search_operations"), attrs: { "aria-label": t("search_operations") } });
     var opsBox = el("div");
     SB.api("/operations").then(function (r) {
       SB.clear(opsCard); opsCard.appendChild(el("div", { class: "card-head" }, [el("h2", { text: t("operations_summary") }), el("span", { class: "spacer" }), el("span", { class: "muted", id: "ops-count" })]));
       if (r.status !== 200 || !r.data) { opsCard.appendChild(P().notice(SB.jerr(r), "error")); return; }
       opsData = r.data.operations || [];
-      var countEl = el("span", { class: "muted", text: t("operation_count", { n: opsData.length }) });
-      opsCard.querySelector(".card-head").appendChild(countEl);
+      var countEl = opsCard.querySelector("#ops-count");
+      if (countEl) countEl.textContent = t("operation_count", { n: opsData.length });
       opsCard.appendChild(searchOps); opsCard.appendChild(opsBox);
       var renderOps = function () {
         SB.clear(opsBox);

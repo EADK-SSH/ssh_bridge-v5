@@ -23,10 +23,56 @@
   function channelSelect(onChange, includeEmpty) {
     var cur = S.current || "";
     var sel = SB.select(cur, channelOptions(includeEmpty));
+    sel.setAttribute("aria-label", t("select_channel"));
     if (onChange) sel.addEventListener("change", function () { onChange(sel.value); });
     return sel;
   }
   function clone(v) { return JSON.parse(JSON.stringify(v)); }
+  var SCHEMA_GROUP_EN = {
+    default: "Basic service", web: "Web page", agent: "Agent access", inbound_ssh: "Shared inbound SSH",
+    tftp: "TFTP file service", nfs: "NFS file service", board_net: "Board network", agent_net: "Agent network",
+    tcp_forward: "Board TCP forward", tunnel: "Tunnel", share: "Share folder", discovery: "Device discovery",
+    relays: "Relays", boards: "Serial channels", ssh: "SSH Link"
+  };
+  var SCHEMA_FIELD_EN = {
+    alias: "Host alias", http_port: "HTTP port", work_dir: "Work dir", log_dir: "Log root",
+    buffer_size: "Log ring size", log_enabled: "Disk log", username: "Username", password: "Password",
+    login_credentials: "Login candidates", auto_discover_serial: "Auto-discover serial", auto_follow_active: "Auto-follow active",
+    discoverable: "Discoverable", serial_device: "Serial device", baudrate: "Baudrate", databits: "Data bits",
+    parity: "Parity", stopbits: "Stop bits", flowcontrol: "Flow control", dtr: "DTR", rts: "RTS",
+    line_ending: "Line ending", encoding: "Encoding", auto_open: "Auto open", timestamp: "Timestamp",
+    connect_timeout: "Connect timeout", keepalive: "Keepalive", enable: "Enable", require_token: "Require token",
+    token: "Token", port: "Port", root: "Root", bind_ip: "Bind IP", create_board_dirs: "Create board dirs",
+    allow_write: "Allow write", export_alias: "Export alias", uid: "UID", gid: "GID", cidr: "CIDR",
+    host_ip: "Host IP", listen_ip: "Listen IP", port_base: "Port base", target_port: "Target port",
+    rules: "Rules", board_cidr: "Board CIDR", server_addr: "Server address", server_port: "Server port",
+    dashboard_port: "Dashboard port", dashboard_user: "Dashboard user", dashboard_password: "Dashboard password",
+    local_host: "Local host", local_port: "Local port", remote_port: "Remote HTTP port", map_http: "Map HTTP",
+    map_inbound_ssh: "Map inbound SSH", inbound_ssh_remote_port: "Inbound SSH remote port", proxy_name: "Proxy name",
+    exe_path: "Tunnel client path", relay_channels: "Relay channels", io_inverted: "IO inverted",
+    post_write_delay_ms: "Post-write delay", polarity_inverted: "Polarity inverted", name: "Name",
+    target_host: "Target host", target_username: "Target username", target_password: "Target password",
+    term: "Terminal type", width: "PTY width", height: "PTY height", buttons: "Buttons", actions: "Legacy actions",
+    relay_actions: "Legacy relay actions", inbound_port: "Inbound compat port", linux_port: "Linux serial path"
+  };
+  function schemaGroupLabel(g) {
+    if (S.ui.lang === "en") return SCHEMA_GROUP_EN[g.group] || (g.group || "");
+    return g.label || g.group || "";
+  }
+  function schemaFieldLabel(f, path) {
+    if (S.ui.lang !== "en") return f.label || f.path || path;
+    var suffix = String(path || f.path || "").split(".").pop();
+    if (path && path.indexOf("relays.") === 0 && suffix === "port") return "Serial port name";
+    if (path && path.indexOf("boards.") === 0 && suffix === "port") return "Compat port";
+    if (path && path.indexOf("default.") === 0 && (suffix === "baudrate" || suffix === "databits" || suffix === "parity" || suffix === "stopbits" || suffix === "flowcontrol" || suffix === "dtr" || suffix === "rts" || suffix === "line_ending" || suffix === "encoding" || suffix === "auto_open" || suffix === "timestamp" || suffix === "connect_timeout" || suffix === "keepalive" || suffix === "serial_device" || suffix === "discoverable")) return "Default " + SCHEMA_FIELD_EN[suffix].toLowerCase();
+    if (path && path.indexOf("tunnel.") === 0 && suffix === "port") return "Tunnel port";
+    return SCHEMA_FIELD_EN[suffix] || suffix || (f.path || "");
+  }
+  function schemaHelpText(f) {
+    var generic = "default: " + (f.default === undefined ? "" : JSON.stringify(f.default)) + ((f.min != null || f.max != null) ? " · range " + (f.min != null ? f.min : "") + ".." + (f.max != null ? f.max : "") : "");
+    if (S.ui.lang === "en") return generic;
+    return f.help || generic;
+  }
   function makeProgress() {
     var bar = el("div", { class: "progress-bar" });
     var txt = el("div", { class: "muted", text: "" });
@@ -249,7 +295,7 @@
       var fullSnap = clone(rf.data);
       var inputs = {};
       var formMsg = SB.formMsg();
-      var filter = SB.input("", { placeholder: t("search_fields") });
+      var filter = SB.input("", { placeholder: t("search_fields"), attrs: { "aria-label": t("search_fields") } });
       filter.addEventListener("input", function () {
         var q = filter.value.trim().toLowerCase();
         schemaCard.querySelectorAll(".schema-group").forEach(function (d) {
@@ -265,7 +311,7 @@
       var groupsWrap = el("div", { class: "schema-groups" });
       (rs.data.groups || []).forEach(function (g) {
         var details = el("details", { class: "schema-group", open: false });
-        details.appendChild(el("summary", { text: (g.label || g.group || "") + " · " + (g.fields || []).length + " fields" }));
+        details.appendChild(el("summary", { text: schemaGroupLabel(g) + " · " + (g.fields || []).length + " fields" }));
         var grid = el("div", { class: "form-grid" });
         (g.fields || []).forEach(function (f) {
           var actualPath = f.path || f.name || "";
@@ -292,8 +338,10 @@
             var preview = dv === undefined ? "" : (typeof dv === "object" ? JSON.stringify(dv) : String(dv));
             control = el("div", { class: "code-preview", text: preview.length > 120 ? preview.slice(0, 120) + "…" : preview });
           }
-          var fEl = SB.field((f.label || f.path || actualPath) + (f.unit ? " (" + f.unit + ")" : ""), control, { name: actualPath, help: f.help || ("default: " + (f.default === undefined ? "" : JSON.stringify(f.default)) + ((f.min != null || f.max != null) ? " · range " + (f.min != null ? f.min : "") + ".." + (f.max != null ? f.max : "") : "")) });
-          fEl.dataset.search = ((actualPath || "") + " " + (f.label || "") + " " + (f.help || "") + " " + (g.group || "")).toLowerCase();
+          var fieldLabel = schemaFieldLabel(f, actualPath) + (f.unit ? " (" + f.unit + ")" : "");
+          var fieldHelp = schemaHelpText(f);
+          var fEl = SB.field(fieldLabel, control, { name: actualPath, help: fieldHelp });
+          fEl.dataset.search = ((actualPath || "") + " " + (f.label || "") + " " + fieldLabel + " " + (f.help || "") + " " + fieldHelp + " " + (g.group || "") + " " + (g.label || "")).toLowerCase();
           grid.appendChild(fEl);
           if (inner) inputs[actualPath] = { kind: kind, inp: inner, orig: cur, sensitive: sensitive, def: dv };
         });
@@ -328,27 +376,26 @@
     });
 
     // Raw full config
-    var rawTa = SB.textarea("", { rows: 16, class: "mono" });
+    var rawTa = SB.textarea("", { rows: 16, class: "mono" }); rawTa.setAttribute("aria-label", t("raw_config"));
     var rawMsg = SB.formMsg();
+    var saveFullBtn = el("button", { class: "btn primary", text: t("save_full"), onclick: function () {
+      return SB.exclusive(this, function () {
+        var obj; try { obj = JSON.parse(rawTa.value); } catch (e) { rawMsg.textContent = t("json_syntax_error", { err: e.message }); rawMsg.style.display = "block"; return; }
+        rawMsg.style.display = "none";
+        return SB.api("/config/full", { method: "POST", body: obj }).then(function (rr) {
+          if (rr.status === 200) { SB.toast(t("config_saved")); } else { rawMsg.textContent = SB.jerr(rr); rawMsg.style.display = "block"; }
+        });
+      });
+    } });
+    var loadFullBtn = el("button", { class: "btn", text: t("load_full"), onclick: function () {
+      SB.api("/config/full").then(function (rr) { if (rr.status === 200) rawTa.value = JSON.stringify(rr.data, null, 2); else { rawMsg.textContent = SB.jerr(rr); rawMsg.style.display = "block"; } });
+    } });
     SB.api("/config/full").then(function (rf) {
       SB.clear(rawCard); rawCard.appendChild(el("div", { class: "card-head" }, [el("h2", { text: t("raw_config") })]));
-      if (rf.status === 200) rawTa.value = JSON.stringify(rf.data, null, 2); else rawMsg.textContent = SB.jerr(rf), rawMsg.style.display = "block";
+      if (rf.status === 200) rawTa.value = JSON.stringify(rf.data, null, 2); else { rawMsg.textContent = SB.jerr(rf); rawMsg.style.display = "block"; }
+      rawCard.appendChild(rawTa); rawCard.appendChild(rawMsg);
+      rawCard.appendChild(el("div", { class: "row" }, [saveFullBtn, loadFullBtn]));
     });
-    rawCard.appendChild(rawTa); rawCard.appendChild(rawMsg);
-    rawCard.appendChild(el("div", { class: "row" }, [
-      el("button", { class: "btn primary", text: t("save_full"), onclick: function () {
-        return SB.exclusive(this, function () {
-          var obj; try { obj = JSON.parse(rawTa.value); } catch (e) { rawMsg.textContent = t("json_syntax_error", { err: e.message }); rawMsg.style.display = "block"; return; }
-          rawMsg.style.display = "none";
-          return SB.api("/config/full", { method: "POST", body: obj }).then(function (rr) {
-            if (rr.status === 200) { SB.toast(t("config_saved")); } else { rawMsg.textContent = SB.jerr(rr); rawMsg.style.display = "block"; }
-          });
-        });
-      } }),
-      el("button", { class: "btn", text: t("load_full"), onclick: function () {
-        SB.api("/config/full").then(function (rr) { if (rr.status === 200) rawTa.value = JSON.stringify(rr.data, null, 2); else { rawMsg.textContent = SB.jerr(rr); rawMsg.style.display = "block"; } });
-      } })
-    ]));
   }
   function serviceSetEnable(key, enable) {
     var map = { tftp: "/tftp/config", nfs: "/nfs/config", tcp: "/tcp_forward/config", tunnel: "/tunnel/config" };
@@ -360,7 +407,7 @@
     var busyBatch = false;
     function load() {
       Promise.all([
-        SB.api("/health"), SB.api("/tftp/status"), SB.api("/nfs/status"), SB.api("/tcp_forward/status"), SB.api("/tunnel/status")
+        SB.api("/health"), SB.api("/tftp/status"), SB.api("/nfs/status"), SB.api("/tcp_forward/status"), SB.api("/tunnel/status"), SB.api("/tunnel/config")
       ]).then(function (ars) {
         SB.clear(box);
         if (ars[0].status === 200 && ars[0].data) {
@@ -378,6 +425,7 @@
           var d = df.r.status === 200 && df.r.data ? df.r.data : {};
           var statusBadge = SB.badge(d.running ? t("running") : t("stopped"), d.running ? "ok" : "");
           var enableVal = d.enable !== undefined ? !!d.enable : !!d.running;
+          if (df.key === "tunnel" && ars[5] && ars[5].status === 200 && ars[5].data) enableVal = !!ars[5].data.enable;
           var toggle = el("button", { class: "btn small", text: t("toggle_enable"), onclick: function () {
             var want = !enableVal;
             var go = function () {
@@ -476,7 +524,7 @@
     } })]));
   }
   function renderUpdateCard(card) {
-    var chInp = SB.input("", { placeholder: t("update_channel") }), forceBox = SB.checkbox(false, t("update_force"));
+    var chInp = SB.input("", { placeholder: t("update_channel"), attrs: { "aria-label": t("update_channel") } }), forceBox = SB.checkbox(false, t("update_force"));
     var msg = el("div", { class: "muted pre-wrap", style: "margin:8px 0;white-space:pre-wrap" });
     var logPre = el("pre", { class: "raw", style: "max-height:180px;overflow:auto;display:none" });
     var timer = null, busy = false;
@@ -777,7 +825,7 @@
     var cfgCard = SB.card(t("tcp_config"), [el("div", { class: "muted", text: t("loading") })]);
     root.appendChild(stCard); root.appendChild(mapCard); root.appendChild(cfgCard);
 
-    var mapIp = SB.input("", { placeholder: "192.168.1.10" }), mapOut = el("div", { class: "muted" });
+    var mapIp = SB.input("", { placeholder: "192.168.1.10", attrs: { "aria-label": t("map_ip") } }), mapOut = el("div", { class: "muted" });
     mapCard.appendChild(el("div", { class: "row" }, [mapIp, el("button", { class: "btn", text: t("lookup"), onclick: function () {
       SB.api("/tcp_forward/map?ip=" + encodeURIComponent(mapIp.value.trim())).then(function (r) {
         if (r.status !== 200 || !r.data) { mapOut.textContent = SB.jerr(r); mapOut.className = "err-text"; return; }

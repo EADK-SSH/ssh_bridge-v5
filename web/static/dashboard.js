@@ -503,7 +503,7 @@
       onOk: function () {
         SB.clearFormErrors(wrap);
         var typ = typSel.value, name = nameInp.value.trim();
-        if (!name) { SB.toast(t("name") + " required"); return true; }
+        if (!name) { SB.toast(t("name") + " required"); return false; }
         var f = formBox._fields, body = { op: "add", type: typ, name: name };
         if (typ === "board") {
           body.serial_device = f.device.value.trim();
@@ -656,8 +656,10 @@
   }
   function termFullscreen() {
     if (!ui.wrap) return;
-    if (document.fullscreenElement) document.exitFullscreen();
-    else if (ui.wrap.requestFullscreen) ui.wrap.requestFullscreen();
+    try {
+      var p = document.fullscreenElement ? document.exitFullscreen() : (ui.wrap.requestFullscreen && ui.wrap.requestFullscreen());
+      if (p && p.catch) p.catch(function () { SB.toast(t("fullscreen_failed")); });
+    } catch (e) { SB.toast(t("fullscreen_failed")); }
   }
   function uploadCommon() {
     if (!S.current) { SB.toast(t("select_channel_first")); return; }
