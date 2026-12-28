@@ -165,16 +165,22 @@
     box.appendChild(el("div", { class: "side-search" }, [search]));
     box.appendChild(el("div", { class: "side-btns" }, [addBtn, scanBtn, lanBtn, refBtn]));
   }
-  function openDrawer() { document.body.classList.add("drawer-open"); var mk = $("sidebar-mask"); if (mk) mk.hidden = false; }
-  function closeDrawer() { document.body.classList.remove("drawer-open"); var mk = $("sidebar-mask"); if (mk) mk.hidden = true; }
+  function openDrawer() { document.body.classList.add("drawer-open"); var mk = $("sidebar-mask"); if (mk) mk.hidden = false; syncCollapseBtn(); }
+  function closeDrawer() { document.body.classList.remove("drawer-open"); var mk = $("sidebar-mask"); if (mk) mk.hidden = true; syncCollapseBtn(); }
   function syncCollapseBtn() {
     var b = $("btn-collapse"); if (!b) return;
+    var drawer = document.body.classList.contains("drawer-open");
+    if (drawer && window.innerWidth <= 800) {
+      b.title = t("close_side"); b.setAttribute("aria-label", b.title);
+      return;
+    }
     var collapsed = document.body.classList.contains("side-collapsed");
     var key = collapsed ? "expand_side" : "collapse_side";
     b.setAttribute("data-title-i18n", key);
     b.title = t(key); b.setAttribute("aria-label", b.title);
   }
   function toggleSidebarCollapse() {
+    if (window.innerWidth <= 800 && document.body.classList.contains("drawer-open")) { closeDrawer(); syncCollapseBtn(); return; }
     document.body.classList.toggle("side-collapsed");
     localStorage.setItem("sb_side_collapsed", document.body.classList.contains("side-collapsed") ? "1" : "0");
     syncCollapseBtn();
@@ -199,6 +205,9 @@
     $("btn-menu").addEventListener("click", function () { if (document.body.classList.contains("drawer-open")) closeDrawer(); else openDrawer(); });
     $("btn-collapse").addEventListener("click", toggleSidebarCollapse);
     var mask = $("sidebar-mask"); if (mask) mask.addEventListener("click", closeDrawer);
+    document.addEventListener("click", function (ev) {
+      if (window.innerWidth <= 800 && document.body.classList.contains("drawer-open") && ev.target && ev.target.closest && ev.target.closest(".sidenav a, .ch-item")) closeDrawer();
+    });
     var cq = $("channel-quick"); if (cq) cq.addEventListener("change", function () { if (cq.value) onChannelPick(cq.value); else if (document.body.dataset.page === "dashboard" && SB.Dash) SB.Dash.selectChannel(null); });
     document.addEventListener("keydown", function (ev) {
       if (ev.key === "Escape") {
@@ -230,7 +239,8 @@
       if (SB.Dash && SB.Dash.onVisibility) SB.Dash.onVisibility();
     });
     window.addEventListener("beforeunload", function () { if (SB.Dash && SB.Dash.cleanup) SB.Dash.cleanup(); });
-    if (localStorage.getItem("sb_side_collapsed") === "1" && window.innerWidth >= 800) document.body.classList.add("side-collapsed");
+    var sidePref = localStorage.getItem("sb_side_collapsed");
+    if (window.innerWidth >= 800 && (sidePref === "1" || (sidePref === null && document.body.dataset.page === "dashboard"))) document.body.classList.add("side-collapsed");
     syncCollapseBtn();
   }
 
@@ -297,7 +307,7 @@
 
   SB.rebuildSidebar = buildSidebarControls;
   SB.App = {
-    channelOf: channelOf, probeOf: probeOf, refreshStatus: refreshStatus, renderPage: renderPage, loadAgentState: loadAgentState,
+    channelOf: channelOf, probeOf: probeOf, refreshStatus: refreshStatus, renderPage: renderPage, loadAgentState: loadAgentState, closeDrawer: closeDrawer,
     onChannelPick: onChannelPick, openDrawer: openDrawer, closeDrawer: closeDrawer
   };
 })();

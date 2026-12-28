@@ -135,8 +135,10 @@
       var ok = rr.ok !== false && rr.lineOk !== false;
       if (rr.ok === true && rr.line && /^(error|fail)/i.test(String(rr.line).trim())) ok = false;
       var out = rr.output != null ? rr.output : (rr.line != null ? rr.line : "");
+      if (!out && rr.pending === true) out = t("action_queued");
+      if (out && String(out).indexOf("\n") < 0) out = SB.jerr({ data: { error: String(out) } });
       body.appendChild(el("div", { class: "result-item" }, [
-        el("div", { class: "row" }, [SB.badge("#" + (idx + 1) + " " + (rr.cmd || "run"), ok ? "ok" : "err"), el("span", { class: "mono", text: String(rr.cmd || "") })]),
+        el("div", { class: "row" }, [SB.badge("#" + (idx + 1) + " " + (rr.pending === true ? t("queued") : (rr.cmd || "run")), rr.pending === true ? "warn" : (ok ? "ok" : "err")), el("span", { class: "mono", text: String(rr.cmd || "") })]),
         el("pre", { class: "raw", text: out || "(no output)" })
       ]));
     });
@@ -145,8 +147,10 @@
       if (rr.line && /^(error|fail)/i.test(String(rr.line).trim())) return false;
       return true;
     });
+    var anyPending = results.some(function (rr) { return rr.pending === true; });
     SB.openModal({ title: t("test_result") + " · " + id, body: body, hideOk: true, okText: t("close") });
-    SB.toast(allOk ? t("success") : t("test_result") + ": " + t("error"), 2000);
+    if (anyPending && allOk) SB.toast(t("action_queued"), 2400);
+    else SB.toast(allOk ? t("success") : t("test_result") + ": " + t("error"), 2000);
   }
   function testAction(channel, id) {
     if (!channel) { SB.toast(t("select_channel")); return Promise.resolve(); }
@@ -229,8 +233,8 @@
       onOk: function () {
         SB.clearFormErrors(form);
         var id = idInp.value.trim();
-        if (!id) { SB.toast(t("button_id") + " required"); return false; }
-        for (var i = 0; i < arr.length; i++) if (i !== index && arr[i].id === id) { SB.toast(t("duplicate_id", { id: id })); return false; }
+        if (!id) { SB.setFormError(form, { data: { error: t("button_id_required"), field: "id" } }); return false; }
+        for (var i = 0; i < arr.length; i++) if (i !== index && arr[i].id === id) { SB.setFormError(form, { data: { error: t("duplicate_id", { id: id }), field: "id" } }); return false; }
         var b = backendSel.value;
         if (b === "script") {
           var errS = validateScript(ed.get());
@@ -342,7 +346,7 @@
         onOk: function () {
           SB.clearFormErrors(form);
           var name = nameInp.value.trim();
-          if (!/^[A-Za-z0-9_-]+$/.test(name)) { SB.toast(t("invalid_name")); return false; }
+          if (!/^[A-Za-z0-9_-]+$/.test(name)) { SB.setFormError(form, { data: { error: t("invalid_name"), field: "name" } }); return false; }
           var cfg = {
             enable: en.querySelector("input").checked, port: port.value.trim(), linux_port: lp.value.trim(), windows_port: wp.value.trim(),
             relay_channels: parseInt(chn.value, 10) || 1, baudrate: parseInt(baud.value, 10) || 9600,
@@ -386,7 +390,6 @@
         ])]));
       });
     }
-    tChSel.addEventListener("change", loadTestButtons);
     loadTestButtons();
     loadRelays();
   }
@@ -413,10 +416,13 @@
     var listCard = SB.card(t("channel_actions"), [el("div", { class: "muted", text: t("loading") })]);
     root.appendChild(listCard);
 
+    var loadSeq = 0;
     function load() {
+      var seq = ++loadSeq;
       var ch = chSel.value; SB.clear(listCard); listCard.appendChild(el("div", { class: "card-head" }, [el("h2", { text: t("channel_actions") + (ch ? " · " + ch : "") })]));
       if (!ch) { listCard.appendChild(el("div", { class: "muted", text: t("select_channel") })); return; }
       Promise.all([SB.api("/boards?name=" + encodeURIComponent(ch)), SB.api("/actions?" + addrQueryFor(ch))]).then(function (ars) {
+        if (seq !== loadSeq) return;
         var rb = ars[0], ra = ars[1];
         if (rb.status !== 200 || !rb.data) { listCard.appendChild(P().notice(SB.jerr(rb), "error")); return; }
         if (ra.status !== 200 || !ra.data) { listCard.appendChild(P().notice(SB.jerr(ra), "error")); return; }
@@ -475,7 +481,6 @@
         ])]));
       });
     }
-    chSel.addEventListener("change", load);
     load();
   }
 
@@ -486,7 +491,7 @@
       el("button", { class: "btn", text: t("docs"), onclick: function () { SB.downloadAuth("/docs/button_script.md", "button_script.md"); } }),
       P().refreshBtn(function () { renderScript(root); })
     ]));
-    var chSel = P().channelSelect(function () { loadData(); });
+    var chSel = P().channelSelect(function () { state.selected = null; loadData(); });
     if (!chSel.value && S.status && S.status.bridges && S.status.bridges.length) chSel.value = S.status.bridges[0].name;
     root.appendChild(el("div", { class: "toolbar card pad" }, [el("div", { class: "row wrap" }, [el("span", { class: "tool-label", text: t("select_channel") }), chSel])]));
 
@@ -568,7 +573,7 @@
       var ch = state.channel;
       if (!ch) { SB.toast(t("select_channel")); return Promise.resolve(false); }
       var id = idInp.value.trim();
-      if (!id) { SB.toast(t("button_id") + " required"); return Promise.resolve(false); }
+      if (!id) { SB.setFormError(form, { data: { error: t("button_id_required"), field: "id" } }); return Promise.resolve(false); }
       var errS = validateScript(ed.get());
       if (errS) { formMsg.textContent = errS; formMsg.style.display = "block"; return Promise.resolve(false); }
       var nb = { id: id, label: labelInp.value || id, enable: enableCb.querySelector("input").checked, backend: "script", script: ed.get() };
@@ -603,7 +608,6 @@
       var scripts = state.parsed.filter(function (b) { return (b.backend || "commands") === "script"; });
       if (scripts.length) selectScript(scripts[0]); else renderList();
     }
-    chSel.addEventListener("change", function () { state.selected = null; loadData(); });
     loadData();
   }
 
@@ -654,7 +658,6 @@
       btnHtml.className = "btn small " + (viewMode === "html" ? "primary" : "");
       btnMd.className = "btn small " + (viewMode === "md" ? "primary" : "");
     }
-    chSel.addEventListener("change", loadHelp);
 
     // operations table
     var opsData = [];
@@ -671,6 +674,7 @@
         SB.clear(opsBox);
         var q = searchOps.value.trim().toLowerCase();
         var list = opsData.filter(function (o) { return !q || JSON.stringify(o).toLowerCase().indexOf(q) >= 0; });
+        if (countEl) countEl.textContent = q ? t("operation_filtered", { n: list.length, total: opsData.length }) : t("operation_count", { n: opsData.length });
         if (!list.length) { opsBox.appendChild(el("div", { class: "muted pad", text: t("none") })); return; }
         var tb = el("tbody");
         list.forEach(function (o) {

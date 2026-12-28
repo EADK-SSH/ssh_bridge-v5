@@ -271,7 +271,7 @@
               if (autoFollow.querySelector("input").checked !== !!b.auto_follow_active) body.auto_follow_active = autoFollow.querySelector("input").checked;
               if (bnCidr.value !== (bn.cidr || "") || bnHost.value !== (bn.host_ip || "")) body.board_net = { cidr: bnCidr.value, host_ip: bnHost.value };
               if (anCidr.value !== (an.cidr || "") || anHost.value !== (an.host_ip || "")) body.agent_net = { cidr: anCidr.value, host_ip: anHost.value };
-              if (!Object.keys(body).length) { SB.toast(t("none")); return; }
+              if (!Object.keys(body).length) { SB.toast(t("no_changes")); return; }
               return SB.api("/config/basic", { method: "POST", body: body }).then(function (rr) {
                 if (rr.status === 200) {
                   SB.toast(t("config_saved") + (rr.data && rr.data.reload_hint ? " · " + rr.data.reload_hint : ""));
@@ -375,7 +375,7 @@
               var origCmp = it.orig === undefined ? it.def : it.orig;
               if (JSON.stringify(val) !== JSON.stringify(origCmp)) { SB.setPath(out, path, val); changed++; }
             });
-            if (!changed) { SB.toast(t("none")); return; }
+            if (!changed) { SB.toast(t("no_changes")); return; }
             return SB.api("/config/full", { method: "POST", body: out }).then(function (rr) {
               if (rr.status === 200) { SB.toast(t("config_saved")); renderConfig(root); }
               else SB.setFormError(schemaCard, rr);
@@ -504,6 +504,15 @@
       return SB.exclusive(this, function () {
         SB.clearFormErrors(card);
         var macros; try { macros = JSON.parse(macroTa.value || "[]"); } catch (e) { SB.toast(t("macros_invalid_json")); return; }
+        var origTheme = S.ui.theme || "aurora";
+        var origLang = S.ui.lang === "en" ? "en" : "zh-CN";
+        var origNav = S.ui.nav_open || "same";
+        var origDensity = S.ui.density || "comfortable";
+        var origMacros = JSON.stringify(S.ui.macros || []);
+        if (themeSel.value === origTheme && langSel.value === origLang && navSel.value === origNav && denSel.value === origDensity && JSON.stringify(macros) === origMacros) {
+          SB.toast(t("no_changes"));
+          return;
+        }
         return SB.api("/ui_settings", { method: "POST", body: { theme: themeSel.value, lang: langSel.value, nav_open: navSel.value, density: denSel.value, macros: macros } }).then(function (r) {
           if (r.status !== 200) { SB.setFormError(card, r); return; }
           S.ui = Object.assign(S.ui, r.data || {});

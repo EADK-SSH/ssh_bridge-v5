@@ -157,7 +157,7 @@ func (s *Server) handleWebUI(w http.ResponseWriter, r *http.Request) {
 	sum := sha256.Sum256(data)
 	etag := `"` + hex.EncodeToString(sum[:8]) + `"`
 	w.Header().Set("ETag", etag)
-	w.Header().Set("Cache-Control", "public, max-age=300")
+	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", contentTypeFor(raw))
 	if r.Header.Get("If-None-Match") == etag {
@@ -652,19 +652,21 @@ func helpMarkdown(ops []help.Operation, channel, base string) string {
 	return b.String()
 }
 
-func helpBodyHTML(ops []help.Operation, channel, base string) string {
+func helpBodyHTML(ops []help.Operation, channel, base string, compact bool) string {
 	var b strings.Builder
 	b.WriteString("<h1>SSH Bridge v5 Agent 手册</h1>")
 	if channel != "" {
 		b.WriteString("<h2>当前通道：" + html.EscapeString(channel) + "</h2><pre>" + html.EscapeString(
 			"curl -s "+base+"/agent/probe?board="+channel+"\ncurl -s "+base+"/log?board="+channel+"&chars=4096") + "</pre>")
 	}
-	b.WriteString("<h2>公开操作总览（" + fmt.Sprint(len(ops)) + " 条）</h2><table><thead><tr><th>#</th><th>操作</th><th>方法</th><th>路径</th><th>说明</th></tr></thead><tbody>")
-	for i, o := range ops {
-		b.WriteString(fmt.Sprintf("<tr><td>%d</td><td>%s</td><td>%s</td><td><code>%s</code></td><td>%s</td></tr>", i+1,
-			html.EscapeString(o.Name), html.EscapeString(o.Method), html.EscapeString(o.Path), html.EscapeString(o.Description)))
+	if !compact {
+		b.WriteString("<h2>公开操作总览（" + fmt.Sprint(len(ops)) + " 条）</h2><table><thead><tr><th>#</th><th>操作</th><th>方法</th><th>路径</th><th>说明</th></tr></thead><tbody>")
+		for i, o := range ops {
+			b.WriteString(fmt.Sprintf("<tr><td>%d</td><td>%s</td><td>%s</td><td><code>%s</code></td><td>%s</td></tr>", i+1,
+				html.EscapeString(o.Name), html.EscapeString(o.Method), html.EscapeString(o.Path), html.EscapeString(o.Description)))
+		}
+		b.WriteString("</tbody></table>")
 	}
-	b.WriteString("</tbody></table>")
 	b.WriteString("<h2>核心约定</h2><ul><li>Agent 锁只约束其他 SID 的受锁写入口，人类键入/无 SID /write 永不被拦。</li>")
 	b.WriteString("<li>日志游标使用 X-Log-Epoch + X-Log-Total；增量读取 /log?since=&amp;epoch=。</li>")
 	b.WriteString("<li>优先用 /wait 与 /expect 代替固定 sleep；超时返回 200 timed_out:true。</li></ul>")
@@ -680,7 +682,7 @@ func helpBodyHTML(ops []help.Operation, channel, base string) string {
 func helpHTML(ops []help.Operation, channel, base string) string {
 	return "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><title>SSH Bridge v5 Agent 手册</title>" +
 		"<style>body{font:14px/1.55 system-ui,'Microsoft YaHei',sans-serif;max-width:1080px;margin:24px auto;padding:0 16px;color:#17243a}pre,code{font-family:Consolas,monospace}table{border-collapse:collapse;width:100%}th,td{border:1px solid #d4deea;padding:4px 6px;text-align:left;font-size:12.5px}pre{background:#0b1724;color:#d6f1ff;padding:10px;border-radius:6px;overflow:auto}</style></head><body>" +
-		helpBodyHTML(ops, channel, base) + "</body></html>"
+		helpBodyHTML(ops, channel, base, false) + "</body></html>"
 }
 
 func wantsHTML(r *http.Request) (htmlMode bool, ok bool) {
@@ -721,7 +723,7 @@ func (s *Server) serveHelp(w http.ResponseWriter, r *http.Request, channel strin
 	var body string
 	if htmlMode {
 		if fragment {
-			body = helpBodyHTML(ops, channel, base)
+			body = helpBodyHTML(ops, channel, base, true)
 		} else {
 			body = helpHTML(ops, channel, base)
 		}

@@ -18,14 +18,17 @@
       add_channel: "添加通道", scan_serial: "串口扫描", lan_scan: "局域网扫描", collapse_side: "折叠侧栏", serial_group: "串口通道",
       ssh_group: "SSH Link", serial: "串口", add_serial: "串口通道", add_ssh: "SSH Link", name: "名称", device: "设备", target: "目标",
       target_host: "目标主机", target_port: "目标端口", username: "用户名", password: "密码", baudrate: "波特率", databits: "数据位",
-      parity: "校验", stopbits: "停止位", flowcontrol: "流控", auto_open: "自动打开", created: "已创建", confirm_delete_channel: "确认删除通道 {name}？此操作不可恢复。",
+      parity: "校验", stopbits: "停止位", flowcontrol: "流控", auto_open: "自动打开", created: "已创建", channel_deleted: "通道已删除", confirm_delete_channel: "确认删除通道 {name}？此操作不可恢复。",
       open_serial: "打开串口", close_serial: "关闭串口", reconnect: "重连", config_channel: "通道配置", serial_config: "串口参数配置",
       link_config: "SSH Link 配置", timestamp: "时间戳", disk_log: "磁盘日志", encoding: "编码", reload_history: "重载历史",
       full_history: "加载完整历史", clear_view: "清空显示", clear_server: "软清服务端日志", confirm_clear_server: "确认软清服务端日志视图？epoch 将递增，所有终端会重新加载。",
       download_log: "下载日志", download_raw: "下载原始日志", send_file: "发送文件", protocol: "协议", send_keys: "发送按键",
       upload_common: "上传到 common", find: "查找", copy_local: "复制终端文本", font_inc: "增大字号", font_dec: "减小字号",
-      display_mode: "显示模式", mode_raw: "原文", mode_ascii: "ASCII", mode_hex: "HEX", mode_mixed: "混合", fullscreen_term: "终端全屏", fullscreen_failed: "当前环境无法进入全屏",
-      send_cmd: "发送命令", cmd_placeholder: "输入命令后回车（/command，持锁时返回 423）", stty: "stty sane",
+      display_mode: "显示模式", mode_raw: "原文", mode_ascii: "ASCII", mode_hex: "HEX", mode_mixed: "混合", fullscreen_term: "终端全屏", exit_fullscreen_term: "退出全屏", fullscreen_failed: "当前环境无法进入全屏",
+      more: "更多", tool_file: "文件与按键", action_ran: "已执行：{label}", action_queued: "已入队，等待通道连接", action_failed: "执行失败", queued: "已入队", no_changes: "没有可保存的更改", keys_required: "请填写要发送的字符或按键序列", button_id_required: "请填写按钮 ID", baud_invalid: "波特率必须是 300–4000000 之间的整数", nothing_to_copy: "终端暂无内容可复制",
+      close_side: "关闭侧栏", open_side: "打开侧栏",
+      err_serial_control_failed: "串口控制失败：设备可能不存在或未打开", err_char_keys_required: "请填写要发送的字符或按键序列", err_ip_required: "请输入板卡 IP", err_channel_not_found: "通道不存在", err_relay_disabled: "继电器 {name} 未启用", err_relay_not_found: "继电器 {name} 不存在", device_required: "请填写串口设备路径", host_required: "请填写目标主机", port_invalid: "端口必须在 1–65535 之间",
+      stream_hint: "实时流式：按键即发 · Enter 发送回车", stty: "stty sane",
       stty_confirm: "仅当通道处于 shell 状态时发送 stty sane？", status_bar: "通道名 / 类型 / 在线 / 收发 / WS / 编码 / 链路",
       locks_remaining: "剩余", unlock_confirm: "确认释放该 Agent 锁？", unlocked: "已解锁", keys_placeholder: "按键序列，如 <enter><ctrl-c>hello",
       once: "仅发送一次", duration: "持续秒数", interval: "间隔秒数", send: "发送", keys_sent: "按键序列已提交",
@@ -80,7 +83,7 @@
       script_save_test: "保存并测试", script_saved: "脚本已保存", line_numbers: "行号", insert_preset: "插入预设模板", docs: "按钮脚本文档",
       preset_login: "login 登录", preset_enter_uboot: "enter_uboot 进 U-Boot", preset_upgrade: "upgrade 升级", preset_enter_upgrade_mode: "enter_upgrade_mode 进升级模式",
       help_title: "Agent 手册", help_markdown: "Markdown 原文", help_rendered: "渲染 HTML", help_context: "通道上下文", all_channels: "全部通道",
-      operations_summary: "全部操作摘要", operation_count: "共 {n} 条操作", curl_examples: "常用 curl 示例", copy_curl: "复制 curl",
+      operations_summary: "全部操作摘要", operation_count: "共 {n} 条操作", operation_filtered: "匹配 {n} / {total} 条", curl_examples: "常用 curl 示例", copy_curl: "复制 curl",
       search_operations: "搜索操作…", operation_name: "操作", method: "方法", api_path: "路径", auth: "鉴权", description: "说明",
       form_has_errors: "请修正表单中的错误", request_failed: "请求失败", global_error: "全局错误", show: "显示", hide: "隐藏",
       confirm_delete_rule: "确认删除该规则？", confirm_delete_relay: "确认删除继电器 {name}？", confirm_delete_button: "确认删除按钮 {id}？",
@@ -99,7 +102,7 @@
       link_use_reconnect: "SSH Link 使用重连接口", keep_password_placeholder: "留空保持不变", keep_password_help: "留空不改动已保存密码",
       serial_device_placeholder: "/dev/ttyUSB0 或 COM3", serial_device_help: "串口设备路径", keys_help: "支持 <enter> <ctrl-c> <up> <tab> <esc> 等 token",
       paste: "粘贴", stty_shell_only_title: "仅 shell 状态可用（当前探测状态: {state}）", stty_shell_only: "仅 shell 状态可发送 stty sane",
-      tool_channel: "通道", tool_log: "日志", tool_view: "视图", term_wrap_title: "终端：键盘输入直达通道",
+      tool_channel: "通道", tool_log: "日志", tool_view: "视图", term_wrap_title: "终端（流式输入）：键盘按键即时发送，Enter 发送回车",
       cmd_empty: "命令不能为空", cmd_locked: "通道被 Agent 锁占用：{sid}，剩余 {ms}",
       search_fields: "搜索字段…", json_syntax_error: "JSON 语法错误: {err}", macros_help: "JSON 数组", macros_invalid_json: "macros 不是合法 JSON",
       feedback_kind_msg: "消息", feedback_kind_advice: "建议", feedback_kind_bug: "问题", feedback_kind_feature: "功能",
@@ -122,14 +125,17 @@
       add_channel: "Add channel", scan_serial: "Scan serial", lan_scan: "LAN scan", collapse_side: "Collapse sidebar", serial_group: "Serial channels",
       ssh_group: "SSH Link", serial: "Serial", add_serial: "Serial channel", add_ssh: "SSH Link", name: "Name", device: "Device", target: "Target",
       target_host: "Target host", target_port: "Target port", username: "Username", password: "Password", baudrate: "Baudrate", databits: "Data bits",
-      parity: "Parity", stopbits: "Stop bits", flowcontrol: "Flow control", auto_open: "Auto open", created: "Created", confirm_delete_channel: "Delete channel {name}? This cannot be undone.",
+      parity: "Parity", stopbits: "Stop bits", flowcontrol: "Flow control", auto_open: "Auto open", created: "Created", channel_deleted: "Channel deleted", confirm_delete_channel: "Delete channel {name}? This cannot be undone.",
       open_serial: "Open serial", close_serial: "Close serial", reconnect: "Reconnect", config_channel: "Channel config", serial_config: "Serial parameters",
       link_config: "SSH Link settings", timestamp: "Timestamp", disk_log: "Disk log", encoding: "Encoding", reload_history: "Reload history",
       full_history: "Load full history", clear_view: "Clear view", clear_server: "Clear server view", confirm_clear_server: "Clear the server log view? Epoch increments and all terminals reload.",
       download_log: "Download log", download_raw: "Download raw log", send_file: "Send file", protocol: "Protocol", send_keys: "Send keys",
       upload_common: "Upload to common", find: "Find", copy_local: "Copy terminal text", font_inc: "Increase font", font_dec: "Decrease font",
-      display_mode: "Display mode", mode_raw: "Raw", mode_ascii: "ASCII", mode_hex: "HEX", mode_mixed: "Mixed", fullscreen_term: "Terminal fullscreen", fullscreen_failed: "Fullscreen is not available in this environment",
-      send_cmd: "Send command", cmd_placeholder: "Command (Enter sends via /command; 423 when locked)", stty: "stty sane",
+      display_mode: "Display mode", mode_raw: "Raw", mode_ascii: "ASCII", mode_hex: "HEX", mode_mixed: "Mixed", fullscreen_term: "Terminal fullscreen", exit_fullscreen_term: "Exit fullscreen", fullscreen_failed: "Fullscreen is not available in this environment",
+      more: "More", tool_file: "File & keys", action_ran: "Executed: {label}", action_queued: "Queued until channel connects", action_failed: "Action failed", queued: "Queued", no_changes: "No changes to save", keys_required: "Enter characters or key tokens to send", button_id_required: "Button ID is required", baud_invalid: "Baud rate must be an integer between 300 and 4000000", nothing_to_copy: "Nothing to copy from terminal",
+      close_side: "Close sidebar", open_side: "Open sidebar",
+      err_serial_control_failed: "Serial control failed: device may be missing or not open", err_char_keys_required: "char/keys is required", err_ip_required: "Enter a board IP", err_channel_not_found: "Channel not found", err_relay_disabled: "Relay {name} is disabled", err_relay_not_found: "Relay {name} not found", device_required: "Serial device path is required", host_required: "Target host is required", port_invalid: "Port must be between 1 and 65535",
+      stream_hint: "Live stream: each key sent instantly · Enter sends CR", stty: "stty sane",
       stty_confirm: "Send stty sane only in shell state?", status_bar: "Channel / Type / Online / RX-TX / WS / Encoding / Link",
       locks_remaining: "remaining", unlock_confirm: "Release this Agent lock?", unlocked: "Unlocked", keys_placeholder: "Key tokens, e.g. <enter><ctrl-c>hello",
       once: "Once", duration: "Duration (s)", interval: "Interval (s)", send: "Send", keys_sent: "Key sequence submitted",
@@ -184,7 +190,7 @@
       script_save_test: "Save and test", script_saved: "Script saved", line_numbers: "Line numbers", insert_preset: "Insert preset", docs: "Button script docs",
       preset_login: "login", preset_enter_uboot: "enter_uboot", preset_upgrade: "upgrade", preset_enter_upgrade_mode: "enter_upgrade_mode",
       help_title: "Agent help", help_markdown: "Markdown source", help_rendered: "Rendered HTML", help_context: "Channel context", all_channels: "All channels",
-      operations_summary: "Operations summary", operation_count: "{n} operations", curl_examples: "Common curl examples", copy_curl: "Copy curl",
+      operations_summary: "Operations summary", operation_count: "{n} operations", operation_filtered: "Matching {n} / {total}", curl_examples: "Common curl examples", copy_curl: "Copy curl",
       search_operations: "Search operations…", operation_name: "Operation", method: "Method", api_path: "Path", auth: "Auth", description: "Description",
       form_has_errors: "Fix the form errors", request_failed: "Request failed", global_error: "Global error", show: "Show", hide: "Hide",
       confirm_delete_rule: "Delete this rule?", confirm_delete_relay: "Delete relay {name}?", confirm_delete_button: "Delete button {id}?",
@@ -203,7 +209,7 @@
       link_use_reconnect: "Use Reconnect for SSH Link", keep_password_placeholder: "Leave blank to keep", keep_password_help: "Leave blank to keep the saved password",
       serial_device_placeholder: "/dev/ttyUSB0 or COM3", serial_device_help: "Serial device path", keys_help: "Tokens like <enter> <ctrl-c> <up> <tab> <esc>",
       paste: "Paste", stty_shell_only_title: "Shell state only (current probe state: {state})", stty_shell_only: "stty sane is allowed only in shell state",
-      tool_channel: "Channel", tool_log: "Log", tool_view: "View", term_wrap_title: "Terminal: keyboard input goes straight to the channel",
+      tool_channel: "Channel", tool_log: "Log", tool_view: "View", term_wrap_title: "Terminal (live stream): each key is sent immediately; Enter sends CR",
       cmd_empty: "Command cannot be empty", cmd_locked: "Channel locked by Agent: {sid}, remaining {ms}",
       search_fields: "Search fields…", json_syntax_error: "JSON syntax error: {err}", macros_help: "JSON array", macros_invalid_json: "macros is not valid JSON",
       feedback_kind_msg: "Message", feedback_kind_advice: "Suggestion", feedback_kind_bug: "Bug", feedback_kind_feature: "Feature",
@@ -356,13 +362,22 @@
         return { status: 0, ok: false, headers: new Headers(), text: String(e && e.message || e), data: null, networkError: true };
       });
   }
+  var ERR_MAP = {
+    "serial control failed": "err_serial_control_failed",
+    "char/keys is required": "err_char_keys_required",
+    "command is required": "err_char_keys_required",
+    "ip required": "err_ip_required",
+    "channel not found": "err_channel_not_found"
+  };
   function jerr(r) {
     if (!r) return t("error");
     if (r.networkError) return (r.text || "network error");
-    if (r.data) {
-      if (r.data.error) return r.data.error;
-      if (r.data.message) return r.data.message;
-    }
+    var msg = "";
+    if (r.data) msg = r.data.error || r.data.message || "";
+    if (msg && ERR_MAP[msg]) return t(ERR_MAP[msg]);
+    var relayMatch = /^relay '([^']+)' (disabled|not found)$/.exec(msg || "");
+    if (relayMatch) return t(relayMatch[2] === "disabled" ? "err_relay_disabled" : "err_relay_not_found", { name: relayMatch[1] });
+    if (msg) return msg;
     return "HTTP " + r.status;
   }
   function fieldErrorOf(r) {
@@ -385,23 +400,23 @@
     var fe = fieldErrorOf(r);
     var msg = fe ? (fe.field ? fe.field + ": " + fe.message : fe.message) : jerr(r);
     var top = container.querySelector(".form-msg");
-    if (top) { top.textContent = msg; top.style.display = msg ? "block" : "none"; }
-    else if (fe && fe.field) {
-      var node = findFieldNode(container, fe.field);
-      if (node) {
-        var e = node.querySelector(".field-err");
-        if (e) e.textContent = fe.message;
-      }
-    }
+    var matched = false;
     if (fe && fe.field) {
       var fnode = findFieldNode(container, fe.field);
       if (fnode) {
+        matched = true;
         fnode.classList.add("has-error");
         var err = fnode.querySelector(".field-err");
         if (err) err.textContent = fe.message;
         var inp = fnode.querySelector("input,select,textarea");
         if (inp) { try { inp.focus(); } catch (e2) {} }
       }
+    }
+    if (top) {
+      if (!matched && msg) { top.textContent = msg; top.style.display = "block"; }
+      else { top.textContent = ""; top.style.display = "none"; }
+    } else if (!matched && msg) {
+      try { toast(msg); } catch (e3) {}
     }
   }
   function findFieldNode(container, field) {
@@ -486,7 +501,7 @@
   function fmtMs(ms) { var s = Math.max(0, Math.round((ms || 0) / 1000)); return s + "s"; }
   function debounce(fn, ms) { var tm; return function () { var a = arguments, self = this; clearTimeout(tm); tm = setTimeout(function () { fn.apply(self, a); }, ms); }; }
   function copyText(text, okMsg) {
-    if (!text) { toast(t("none")); return; }
+    if (!text) { toast(t("nothing_to_copy")); return; }
     var done = function () { toast(okMsg || t("copied")); };
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text); done(); });

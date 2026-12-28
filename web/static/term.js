@@ -287,7 +287,7 @@
   };
   FallbackTerminal.prototype.scheduleRender = function () {
     var self = this; if (this.raf) return;
-    this.raf = requestAnimationFrame(function () { self.raf = 0; self.render(); });
+    this.raf = setTimeout(function () { self.raf = 0; self.render(); }, 16);
   };
   FallbackTerminal.prototype.scrollBottom = function () { this.host.scrollTop = this.host.scrollHeight; };
   FallbackTerminal.prototype.getCursor = function () { return { row: this.row + 1, col: this.col + 1 }; };
@@ -325,12 +325,21 @@
     return this.lines.join("\n").replace(/\s+$/gm, "");
   };
   FallbackTerminal.prototype.dispose = function () {
-    cancelAnimationFrame(this.raf);
+    clearTimeout(this.raf);
     if (this._scrollBound) this.host.removeEventListener("scroll", this._scrollBound);
   };
 
   // ---------- xterm.js loader (optional CDN; failure falls back) ----------
   var xtermPromise = null;
+  function rafAvailable() {
+    return new Promise(function (resolve) {
+      var done = false;
+      try {
+        requestAnimationFrame(function () { done = true; resolve(true); });
+      } catch (e) { resolve(false); return; }
+      setTimeout(function () { if (!done) resolve(false); }, 180);
+    });
+  }
   function loadCssOnce(href) {
     return new Promise(function (resolve) {
       var l = document.createElement("link"); l.rel = "stylesheet"; l.href = href;
@@ -355,7 +364,10 @@
       loadScriptOnce("/webui/xterm.js", 5000)
     ]).then(function () {
       if (!window.Terminal) throw new Error("no Terminal");
-      SB.state.xtermReady = true; SB.state.xtermTried = true; return true;
+      return rafAvailable().then(function (ok) {
+        if (!ok) throw new Error("no rAF");
+        SB.state.xtermReady = true; SB.state.xtermTried = true; return true;
+      });
     }).catch(function () {
       SB.state.xtermReady = false; SB.state.xtermTried = true; return false;
     });
@@ -382,6 +394,11 @@
     var self = this;
     this.term.open(box);
     this.term.resize(this.cols, this.rows);
+    this._rafOk = false; this._forceRefresh = false; this._refreshTimer = 0;
+    try {
+      requestAnimationFrame(function () { self._rafOk = true; });
+      setTimeout(function () { if (!self._rafOk) { self._forceRefresh = true; if (self.rawBuf) self.scheduleForceRefresh(); } }, 150);
+    } catch (e) {}
     this.dataDisp = this.term.onData(function (data) { if (self.opts.onInput) self.opts.onInput(data); });
     this.scrollDisp = this.term.onScroll(function () {
       var b = self.term.buffer.active;
@@ -408,7 +425,17 @@
     if (!noCapture) this.appendRaw(text);
     var out = transformText(text, this.mode);
     try { this.term.write(out); } catch (e) {}
+    if (this._forceRefresh) this.scheduleForceRefresh();
     if (this.autoScroll) this.scrollBottom();
+  };
+  XtermAdapter.prototype.scheduleForceRefresh = function () {
+    if (this._refreshTimer) return;
+    var self = this;
+    this._refreshTimer = setTimeout(function () {
+      self._refreshTimer = 0;
+      if (document.hidden) return;
+      try { self.term.refresh(0, Math.max(0, self.rows - 1)); } catch (e) {}
+    }, 40);
   };
   XtermAdapter.prototype.setMode = function (mode) {
     if (!mode || mode === this.mode) return;
@@ -451,6 +478,7 @@
     if (this.opts.onInput) this.opts.onInput(txt);
   };
   XtermAdapter.prototype.dispose = function () {
+    if (this._refreshTimer) { clearTimeout(this._refreshTimer); this._refreshTimer = 0; }
     try { if (this.dataDisp) this.dataDisp.dispose(); if (this.scrollDisp) this.scrollDisp.dispose(); if (this.cursorDisp) this.cursorDisp.dispose(); } catch (e) {}
     try { this.term.dispose(); } catch (e) {}
     var pre = this.host.querySelector(".term"); if (pre) pre.style.display = "";
