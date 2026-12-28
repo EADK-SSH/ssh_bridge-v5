@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 )
@@ -60,4 +61,17 @@ func spawnUpdater(path string, args []string, workDir string) error {
 		logf.Close()
 	}
 	return nil
+}
+
+func hostOSName() string { return runtime.GOOS }
+
+func hostExeName(name string) string { return name }
+
+// hostExecutableMode 对 Unix 更新包中的固定可执行文件强制 0755，避免 zip 丢失可执行位。
+func hostExecutableMode(name string, mode os.FileMode) os.FileMode {
+	switch name {
+	case "ssh_bridge_manager", "ssh_bridge_updater", "eadk-tunnel":
+		return 0755
+	}
+	return mode
 }

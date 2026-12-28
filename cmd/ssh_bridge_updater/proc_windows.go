@@ -9,6 +9,14 @@ import (
 	"syscall"
 )
 
+func platformWhitelist() []string { return whitelistWindows }
+
+func platformManagerName() string { return "ssh_bridge_manager.exe" }
+
+func platformCopyPerm(string, os.FileMode) os.FileMode { return 0644 }
+
+func platformChmod(string, os.FileMode) {}
+
 func processAlive(pid int) bool {
 	if pid <= 0 {
 		return false

@@ -11,7 +11,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -202,23 +201,10 @@ func validName(name string) bool {
 			return false
 		}
 	}
-	if runtime.GOOS == "windows" {
-		if strings.ContainsAny(name, `<>:"|?*`) {
-			return false
-		}
-		if strings.HasSuffix(name, ".") || strings.HasSuffix(name, " ") {
-			return false
-		}
-		base := strings.ToUpper(name)
-		if i := strings.IndexByte(base, '.'); i >= 0 {
-			base = base[:i]
-		}
-		switch base {
-		case "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-			"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9":
-			return false
-		}
+	if !validPlatformName(name) {
+		return false
 	}
+
 	return true
 }
 
@@ -767,7 +753,7 @@ func (s *Server) applySattr(abs string, sa sattr3) error {
 		_ = gid
 	}
 	if sa.mode != nil {
-		if err := os.Chmod(abs, os.FileMode(*sa.mode&0777)); err != nil && runtime.GOOS != "windows" {
+		if err := chmodMode(abs, os.FileMode(*sa.mode&0777)); err != nil {
 			return err
 		}
 	}

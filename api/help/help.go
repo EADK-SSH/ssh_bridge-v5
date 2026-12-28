@@ -5,6 +5,8 @@
 package help
 
 import (
+	"net"
+	"strconv"
 	"strings"
 
 	"ssh-bridge-v5/core/version"
@@ -46,7 +48,7 @@ func Index(ops []Operation, hostIP string, httpPort int) map[string]any {
 	examples := make([]Example, 0, len(ops))
 	base := "http://127.0.0.1"
 	if httpPort > 0 {
-		base = "http://" + hostForURL(hostIP) + ":" + itoa(httpPort)
+		base = "http://" + net.JoinHostPort(cleanHost(hostIP), strconv.Itoa(httpPort))
 	}
 	for _, o := range ops {
 		curl := strings.TrimSpace(o.Example)
@@ -93,31 +95,12 @@ func autoCurl(method, path, base string) string {
 	}
 }
 
-func hostForURL(h string) string {
+// cleanHost 去掉空白与 IPv6 方括号，保证 net.JoinHostPort 产出合法的 host:port。
+func cleanHost(h string) string {
+	h = strings.TrimSpace(h)
+	h = strings.TrimSuffix(strings.TrimPrefix(h, "["), "]")
 	if h == "" {
 		return "127.0.0.1"
 	}
 	return h
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	neg := n < 0
-	if neg {
-		n = -n
-	}
-	var buf [20]byte
-	i := len(buf)
-	for n > 0 {
-		i--
-		buf[i] = byte('0' + n%10)
-		n /= 10
-	}
-	if neg {
-		i--
-		buf[i] = '-'
-	}
-	return string(buf[i:])
 }

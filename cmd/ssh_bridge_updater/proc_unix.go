@@ -7,8 +7,22 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 )
+
+func platformWhitelist() []string { return whitelistLinux }
+
+func platformManagerName() string { return "ssh_bridge_manager" }
+
+func platformCopyPerm(dst string, srcMode os.FileMode) os.FileMode {
+	if srcMode.Perm()&0111 != 0 || strings.HasPrefix(filepath.Base(dst), "ssh_bridge_") || strings.HasPrefix(filepath.Base(dst), "eadk-tunnel") {
+		return 0755
+	}
+	return 0644
+}
+
+func platformChmod(path string, mode os.FileMode) { _ = os.Chmod(path, mode) }
 
 func processAlive(pid int) bool {
 	if pid <= 0 {

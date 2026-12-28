@@ -74,7 +74,7 @@ func (s *Server) Apply(enabled bool, port int, payload func(proto string) map[st
 		return
 	}
 	if port <= 0 || port > 65535 {
-		s.setErr("invalid discovery port")
+		s.setLoopErr(gen, "invalid discovery port")
 		return
 	}
 	targets := []struct {
@@ -102,9 +102,12 @@ func (s *Server) Apply(enabled bool, port int, payload func(proto string) map[st
 	s.mu.Unlock()
 }
 
-func (s *Server) setErr(msg string) {
+// setLoopErr 只在仍属当前配置代次时记录监听/运行错误，避免 Apply 关闭旧连接产生误报。
+func (s *Server) setLoopErr(gen uint64, msg string) {
 	s.mu.Lock()
-	s.err = msg
+	if s.gen == gen {
+		s.err = msg
+	}
 	s.mu.Unlock()
 }
 
@@ -113,6 +116,7 @@ func (s *Server) loop(conn *net.UDPConn, proto string, gen uint64) {
 	for {
 		n, addr, err := conn.ReadFromUDP(buf)
 		if err != nil {
+			s.setLoopErr(gen, "udp read: "+err.Error())
 			return
 		}
 		s.mu.Lock()
@@ -129,9 +133,12 @@ func (s *Server) loop(conn *net.UDPConn, proto string, gen uint64) {
 		resp["proto"] = proto
 		b, err := json.Marshal(resp)
 		if err != nil {
+			s.setLoopErr(gen, "response encode: "+err.Error())
 			continue
 		}
-		_, _ = conn.WriteToUDP(append(b, '\n'), addr)
+		if _, err := conn.WriteToUDP(append(b, '\n'), addr); err != nil {
+			s.setLoopErr(gen, "udp write: "+err.Error())
+		}
 		_ = n
 	}
 }

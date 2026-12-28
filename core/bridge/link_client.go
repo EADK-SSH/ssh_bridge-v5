@@ -59,7 +59,7 @@ const (
 var (
 	// ErrLinkAuth 表示用户名/密码认证被服务端拒绝。
 	ErrLinkAuth = errors.New("ssh authentication failed")
-	errBad  = errors.New("ssh protocol error")
+	errBad      = errors.New("ssh protocol error")
 )
 
 type sshReader struct {

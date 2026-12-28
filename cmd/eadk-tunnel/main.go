@@ -50,30 +50,30 @@ type config struct {
 }
 
 type proxyTarget struct {
-	role       string // "http" / "ssh"
-	name       string
-	localHost  string
-	localPort  int
-	remotePort int
-	running    bool
-	failed     bool
-	errMsg     string
+	role             string // "http" / "ssh"
+	name             string
+	localHost        string
+	localPort        int
+	remotePort       int
+	running          bool
+	failed           bool
+	errMsg           string
 	remotePortActual int
 }
 
 type state struct {
-	mu           sync.RWMutex
-	cfg          config
-	frpOK        bool
-	remote       string
-	rport        int
-	lastErr      string
-	inErr        string
-	started      time.Time
-	httpTarget   *proxyTarget
-	sshTarget    *proxyTarget
-	serviceErr   string
-	serviceDone  bool
+	mu          sync.RWMutex
+	cfg         config
+	frpOK       bool
+	remote      string
+	rport       int
+	lastErr     string
+	inErr       string
+	started     time.Time
+	httpTarget  *proxyTarget
+	sshTarget   *proxyTarget
+	serviceErr  string
+	serviceDone bool
 }
 
 func (s *state) health() map[string]any {
@@ -463,4 +463,3 @@ func main() {
 	defer cancel()
 	_ = srv.Shutdown(shutdownCtx)
 }
-

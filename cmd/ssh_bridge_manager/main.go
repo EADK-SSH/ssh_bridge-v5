@@ -25,10 +25,10 @@ import (
 	"ssh-bridge-v5/core/version"
 	"ssh-bridge-v5/peripheral"
 	"ssh-bridge-v5/peripheral/tunnel"
+	"ssh-bridge-v5/peripheral/update"
 	"ssh-bridge-v5/service/device"
 	"ssh-bridge-v5/service/events"
 	webui "ssh-bridge-v5/web"
-	"ssh-bridge-v5/peripheral/update"
 )
 
 const (
@@ -191,8 +191,11 @@ func serve(workDir, host string, port int) error {
 			ListenAddr: net.JoinHostPort("0.0.0.0", strconv.Itoa(inboundPort)),
 			Auth:       store.InboundSSHAuth,
 			Channel:    mgr.SerialChannel,
-			OnEvent:    func(e inbound.Event) { s := e.Remote; evRing.Add(events.Event{Kind: "session", Op: e.Op, Channel: events.StrPtr(e.Channel), Actor: events.Actor{Type: "human", Remote: &s}, OK: true, Detail: e.Detail}) },
-			Logf:       func(format string, args ...any) { fmt.Printf(format+"\n", args...) },
+			OnEvent: func(e inbound.Event) {
+				s := e.Remote
+				evRing.Add(events.Event{Kind: "session", Op: e.Op, Channel: events.StrPtr(e.Channel), Actor: events.Actor{Type: "human", Remote: &s}, OK: true, Detail: e.Detail})
+			},
+			Logf: func(format string, args ...any) { fmt.Printf(format+"\n", args...) },
 		})
 		if err := inSrv.Start(); err != nil {
 			fmt.Printf("[manager] 入站 SSH 监听 0.0.0.0:%d 失败: %v（HTTP 服务继续运行）\n", inboundPort, err)

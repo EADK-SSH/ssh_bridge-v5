@@ -11,7 +11,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -139,7 +138,7 @@ func Normalize(rel string) (string, error) {
 		if seg == "" || seg == "." || seg == ".." {
 			return "", ErrInvalidPath
 		}
-		if runtime.GOOS == "windows" && windowsBadSegment(seg) {
+		if badPlatformSegment(seg) {
 			return "", ErrInvalidPath
 		}
 		out = append(out, seg)
@@ -457,7 +456,7 @@ func SafeUploadName(name string) (string, error) {
 	if strings.ContainsAny(base, "/\\") {
 		return "", ErrInvalidPath
 	}
-	if runtime.GOOS == "windows" && windowsBadSegment(base) {
+	if badPlatformSegment(base) {
 		return "", ErrInvalidPath
 	}
 	return base, nil

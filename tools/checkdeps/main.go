@@ -5,8 +5,11 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -77,6 +80,43 @@ var externalTree = map[string][]string{
 	"peripheral": {"tftp", "nfs", "share", "tcp_forward", "tunnel", "discovery", "xfer", "update"},
 }
 
+var goosBranch = regexp.MustCompile(`\bruntime\.GOOS\b`)
+
+// checkPlatformIsolation 校验设计文档 §3.7：core/service/api/web 不出现平台构建标签；
+// core/service/api/peripheral/cmd/web 的共享 .go 文件不得写 runtime.GOOS 分支（只能放 *_windows.go/*_unix.go）。
+func checkPlatformIsolation() int {
+	bad := 0
+	for _, root := range []string{"core", "service", "api", "peripheral", "cmd", "web"} {
+		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return nil
+			}
+			b, err := os.ReadFile(path)
+			if err != nil {
+				return nil
+			}
+			rel := filepath.ToSlash(path)
+			head := string(b)
+			if i := strings.IndexByte(head, '\n'); i >= 0 {
+				head = head[:i]
+			}
+			hasBuildTag := strings.HasPrefix(head, "//go:build ")
+			sharedLayer := strings.HasPrefix(rel, "core/") || strings.HasPrefix(rel, "service/") || strings.HasPrefix(rel, "api/") || strings.HasPrefix(rel, "web/")
+			if sharedLayer && hasBuildTag {
+				fmt.Printf("platform violation: %s uses build tags in shared layer\n", rel)
+				bad++
+				return nil
+			}
+			if !hasBuildTag && goosBranch.Match(b) {
+				fmt.Printf("platform violation: %s uses runtime.GOOS in shared file\n", rel)
+				bad++
+			}
+			return nil
+		})
+	}
+	return bad
+}
+
 func main() {
 	cmd := exec.Command("go", "list", "-json", "./...")
 	out, err := cmd.Output()
@@ -113,9 +153,10 @@ func main() {
 			bad++
 		}
 	}
+	bad += checkPlatformIsolation()
 	if bad > 0 {
-		fmt.Printf("%d dependency violation(s)\n", bad)
+		fmt.Printf("%d dependency/platform violation(s)\n", bad)
 		os.Exit(1)
 	}
-	fmt.Println("deps OK: all internal imports match design §3.9")
+	fmt.Println("deps OK: internal imports and platform isolation match design §3.9/§3.7")
 }

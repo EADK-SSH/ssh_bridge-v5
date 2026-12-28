@@ -21,10 +21,10 @@ import (
 	"ssh-bridge-v5/core/version"
 	"ssh-bridge-v5/peripheral"
 	"ssh-bridge-v5/peripheral/tunnel"
+	"ssh-bridge-v5/peripheral/update"
+	"ssh-bridge-v5/peripheral/xfer"
 	"ssh-bridge-v5/service/device"
 	"ssh-bridge-v5/service/events"
-	"ssh-bridge-v5/peripheral/xfer"
-	"ssh-bridge-v5/peripheral/update"
 )
 
 // Options 是 HTTP 服务启动参数。后续里程碑陆续追加依赖（通道注册表、配置、
@@ -521,4 +521,3 @@ func (s *Server) healthInfo() HealthInfo {
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusOK, s.healthInfo())
 }
-

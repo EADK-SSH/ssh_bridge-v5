@@ -22,20 +22,20 @@ const (
 	zmZHEX   = 'B'
 	zmZBIN32 = 'C'
 
-	zmZRQINIT = 0
-	zmZRINIT  = 1
-	zmZSINIT  = 2
-	zmZACK    = 3
-	zmZFILE   = 4
-	zmZSKIP   = 5
-	zmZNAK    = 6
-	zmZABORT  = 7
-	zmZFIN    = 8
-	zmZRPOS   = 9
-	zmZDATA   = 10
-	zmZEOF    = 11
-	zmZFERR   = 12
-	zmZCRC    = 13
+	zmZRQINIT    = 0
+	zmZRINIT     = 1
+	zmZSINIT     = 2
+	zmZACK       = 3
+	zmZFILE      = 4
+	zmZSKIP      = 5
+	zmZNAK       = 6
+	zmZABORT     = 7
+	zmZFIN       = 8
+	zmZRPOS      = 9
+	zmZDATA      = 10
+	zmZEOF       = 11
+	zmZFERR      = 12
+	zmZCRC       = 13
 	zmZCHALLENGE = 14
 	zmZCOMPL     = 15
 	zmZCAN       = 16
@@ -75,9 +75,9 @@ type zmSender struct {
 	payload  []byte
 	filename string
 
-	crc32   bool
-	ctlesc  bool
-	turbo   bool
+	crc32    bool
+	ctlesc   bool
+	turbo    bool
 	lastSent byte
 }
 

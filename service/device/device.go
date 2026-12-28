@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+
 	"ssh-bridge-v5/core/bridge"
 	"ssh-bridge-v5/platform/common"
 )
@@ -38,13 +39,13 @@ type Options struct {
 
 // Service 是设备控制面执行器（按钮 / 继电器 / 脚本）。
 type Service struct {
-	Bridge        *bridge.Manager
-	Relays        *RelayController
-	osName        string
-	scriptLimit   time.Duration
+	Bridge         *bridge.Manager
+	Relays         *RelayController
+	osName         string
+	scriptLimit    time.Duration
 	configSnapshot func() map[string]any
-	saveConfig    func(map[string]any) error
-	reloadBridge  func(map[string]any)
+	saveConfig     func(map[string]any) error
+	reloadBridge   func(map[string]any)
 }
 
 // New 创建设备控制面服务。

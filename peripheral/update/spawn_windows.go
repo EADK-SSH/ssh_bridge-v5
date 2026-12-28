@@ -35,3 +35,9 @@ func spawnUpdater(path string, args []string, workDir string) error {
 	}
 	return nil
 }
+
+func hostOSName() string { return "windows" }
+
+func hostExeName(name string) string { return name + ".exe" }
+
+func hostExecutableMode(_ string, mode os.FileMode) os.FileMode { return mode }

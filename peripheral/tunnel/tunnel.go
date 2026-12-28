@@ -15,20 +15,19 @@ import (
 	"strings"
 	"sync"
 	"time"
-
 )
 
 // Options 构造 Tunnel 管理器。
 //
 // Tunnel 属于 peripheral 层，不直接依赖 api/schema；配置快照与入站端口由装配层注入回调。
 type Options struct {
-	Snapshot    func() map[string]any
-	InboundSSH  func() (bool, int)
-	WorkDir     string
-	ExeDir      string
-	OSName      string
-	HTTPPort    func() int
-	StartWait   time.Duration
+	Snapshot   func() map[string]any
+	InboundSSH func() (bool, int)
+	WorkDir    string
+	ExeDir     string
+	OSName     string
+	HTTPPort   func() int
+	StartWait  time.Duration
 }
 
 // Manager 管理单个隧道子进程与运行状态。

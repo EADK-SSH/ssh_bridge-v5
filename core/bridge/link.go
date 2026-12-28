@@ -3,8 +3,8 @@ package bridge
 import (
 	"errors"
 	"fmt"
-	"time"
 	"ssh-bridge-v5/platform/common"
+	"time"
 )
 
 // LinkUpdate 是 POST /channel/configure 对 SSH Link 的运行期更新字段。

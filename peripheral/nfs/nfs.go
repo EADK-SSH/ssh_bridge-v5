@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -50,7 +49,7 @@ func (m *Manager) findBinary() string {
 	// 便于部署/测试时强制验证“缺失服务程序”的可读错误。
 	if v := strings.TrimSpace(os.Getenv("EADK_NFSD")); v != "" {
 		if st, err := os.Stat(v); err == nil && !st.IsDir() {
-			if runtime.GOOS != "windows" && st.Mode()&0o111 == 0 {
+			if !hostFileExecutable(st) {
 				return ""
 			}
 			return v
@@ -58,10 +57,7 @@ func (m *Manager) findBinary() string {
 		return ""
 	}
 	candidates := []string{}
-	names := []string{"eadk-nfsd"}
-	if runtime.GOOS == "windows" {
-		names = []string{"eadk-nfsd.exe", "eadk-nfsd", "WinNFSd.exe"}
-	}
+	names := hostServerBinaryNames()
 	for _, d := range []string{m.exeDir, m.workDir} {
 		if d == "" {
 			continue
@@ -72,7 +68,7 @@ func (m *Manager) findBinary() string {
 	}
 	for _, c := range candidates {
 		if st, err := os.Stat(c); err == nil && !st.IsDir() {
-			if runtime.GOOS != "windows" && st.Mode()&0o111 == 0 {
+			if !hostFileExecutable(st) {
 				continue
 			}
 			return c
@@ -161,11 +157,7 @@ func (m *Manager) Apply(cfg Config, hostIP string) {
 	}
 	bin := m.findBinary()
 	if bin == "" {
-		name := "eadk-nfsd"
-		if runtime.GOOS == "windows" {
-			name = "eadk-nfsd.exe"
-		}
-		m.error = fmt.Sprintf("nfs server binary not found: %s", name)
+		m.error = fmt.Sprintf("nfs server binary not found: %s", hostServerBinaryName())
 		m.mu.Unlock()
 		return
 	}
@@ -271,10 +263,7 @@ func (m *Manager) Status() map[string]any {
 	if m.cfg.ExportAlias != "" {
 		export = host + ":" + m.cfg.ExportAlias
 	}
-	note := ""
-	if runtime.GOOS == "windows" {
-		note = "Windows 忽略 uid/gid（由内嵌 eadk-nfsd 用户态导出服务处理）"
-	}
+	note := hostStatusNote()
 	return map[string]any{
 		"enable":   m.cfg.Enable,
 		"running":  m.running,

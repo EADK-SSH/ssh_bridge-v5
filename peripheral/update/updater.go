@@ -1,6 +1,7 @@
 // Package updater 实现 Manager 侧自升级状态机：查版 → 下载 → 解压 → 启动独立 updater → 重启后收口。
 // 状态持久化到 <workdir>/work/updater_status.json；敏感信息（token/密码）不进入状态与日志。
 package update
+
 import (
 	"archive/zip"
 	"encoding/json"
@@ -435,7 +436,7 @@ func (s *Service) run(force bool, channel string) {
 	}
 
 	// 2. 解析 asset
-	plat := runtime.GOOS
+	plat := hostOSName()
 	arch := normArch(runtime.GOARCH)
 	file := ""
 	assetURL := ""
@@ -573,12 +574,8 @@ func (s *Service) run(force bool, channel string) {
 		return
 	}
 	staging := findStagingRoot(root)
-	mgrName := "ssh_bridge_manager"
-	updName := "ssh_bridge_updater"
-	if runtime.GOOS == "windows" {
-		mgrName += ".exe"
-		updName += ".exe"
-	}
+	mgrName := hostExeName("ssh_bridge_manager")
+	updName := hostExeName("ssh_bridge_updater")
 	if _, err := os.Stat(filepath.Join(staging, mgrName)); err != nil {
 		fail("更新包缺少 " + mgrName)
 		return
@@ -624,10 +621,7 @@ func (s *Service) run(force bool, channel string) {
 
 // findStagingRoot：若压缩包只有一个顶层目录且其中包含管理器，则下钻到该目录。
 func findStagingRoot(root string) string {
-	mgr := "ssh_bridge_manager"
-	if runtime.GOOS == "windows" {
-		mgr += ".exe"
-	}
+	mgr := hostExeName("ssh_bridge_manager")
 	if _, err := os.Stat(filepath.Join(root, mgr)); err == nil {
 		return root
 	}
@@ -699,12 +693,8 @@ func extractZip(zipPath, dest string, progress func(done, all int)) (string, err
 			mode = 0755
 		}
 		// Windows 上打的 zip 可能没有保留 Unix 可执行位；Linux 更新包中的固定可执行文件强制 0755。
-		if runtime.GOOS != "windows" {
-			switch filepath.Base(clean) {
-			case "ssh_bridge_manager", "ssh_bridge_updater", "eadk-tunnel":
-				mode = 0755
-			}
-		}
+		mode = hostExecutableMode(filepath.Base(clean), mode)
+
 		out, err := os.OpenFile(target, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode)
 		if err != nil {
 			rc.Close()

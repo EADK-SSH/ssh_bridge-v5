@@ -74,3 +74,7 @@ func diskSpace(path string) (total, free, avail uint64) {
 	bs := uint64(st.Bsize)
 	return st.Blocks * bs, st.Bfree * bs, st.Bavail * bs
 }
+
+func validPlatformName(string) bool { return true }
+
+func chmodMode(path string, mode os.FileMode) error { return os.Chmod(path, mode) }

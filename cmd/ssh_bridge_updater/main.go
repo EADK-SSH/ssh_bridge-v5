@@ -13,7 +13,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 )
@@ -104,10 +103,7 @@ func main() {
 	time.Sleep(150 * time.Millisecond)
 
 	// 2. 白名单覆盖
-	wl := whitelistLinux
-	if runtime.GOOS == "windows" {
-		wl = whitelistWindows
-	}
+	wl := platformWhitelist()
 	copied := 0
 	for _, name := range wl {
 		if protectedNames[name] {
@@ -129,10 +125,7 @@ func main() {
 	logf("whitelist copy done: %d files", copied)
 
 	// 3. 重启 Manager
-	mgrName := "ssh_bridge_manager"
-	if runtime.GOOS == "windows" {
-		mgrName += ".exe"
-	}
+	mgrName := platformManagerName()
 	mgr := filepath.Join(app, mgrName)
 	if st, err := os.Stat(mgr); err != nil || st.IsDir() {
 		logf("restart failed: %s not found", mgr)
@@ -162,10 +155,7 @@ func copyAtomic(src, dst string, mode os.FileMode) error {
 	}
 	defer in.Close()
 	tmp := dst + ".upd-new"
-	perm := os.FileMode(0644)
-	if runtime.GOOS != "windows" && (mode.Perm()&0111 != 0 || strings.HasPrefix(filepath.Base(dst), "ssh_bridge_") || strings.HasPrefix(filepath.Base(dst), "eadk-tunnel")) {
-		perm = 0755
-	}
+	perm := platformCopyPerm(dst, mode)
 	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, perm)
 	if err != nil {
 		return err
@@ -184,9 +174,7 @@ func copyAtomic(src, dst string, mode os.FileMode) error {
 		_ = os.Remove(tmp)
 		return err
 	}
-	if runtime.GOOS != "windows" {
-		_ = os.Chmod(tmp, perm)
-	}
+	platformChmod(tmp, perm)
 	if err := os.Rename(tmp, dst); err != nil {
 		// Windows 上覆盖正在运行的 updater 自身会失败：记录并保留旧文件
 		_ = os.Remove(tmp)
