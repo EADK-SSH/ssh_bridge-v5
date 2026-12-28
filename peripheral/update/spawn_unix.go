@@ -1,7 +1,6 @@
 //go:build !windows
 
-package updater
-
+package update
 import (
 	"os"
 	"os/exec"
@@ -19,7 +18,7 @@ func spawnUpdater(path string, args []string, workDir string) error {
 			// 通过 /bin/sh 包装启动：部分 SELinux enforcing 主机禁止 PID1 直接 exec
 			// /root、/tmp 等Label 下的文件；由 shell 域 exec 可避免 203/EXEC，同时保持参数原样传递。
 			sargs := []string{"--collect", "--quiet", "--unit=ssh-bridge-updater", "--property=KillMode=process",
-				"--setenv=" + envWork, "--setenv=SSH_BRIDGE_LOG_FILE=" + filepath.Join(workDir, "work", "updater.log")}
+				"--setenv=" + envWork, "--setenv=SSH_BRIDGE_LOG_FILE=" + filepath.Join(workDir, "work", "update.log")}
 			// systemd-run 不继承 Manager 环境；显式透传 SSH_BRIDGE_*，保证重启后的新 Manager 仍能看到
 			// 测试/部署覆盖项（如 SSH_BRIDGE_UPDATE_BASE）与其他桥接环境变量。
 			for _, kv := range os.Environ() {
@@ -40,12 +39,12 @@ func spawnUpdater(path string, args []string, workDir string) error {
 			}
 		}
 	}
-	logf, err := os.OpenFile(filepath.Join(workDir, "work", "updater.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
+	logf, err := os.OpenFile(filepath.Join(workDir, "work", "update.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
 	if err != nil {
 		logf = nil
 	}
 	cmd := exec.Command(path, args...)
-	cmd.Env = append(os.Environ(), envWork, "SSH_BRIDGE_LOG_FILE="+filepath.Join(workDir, "work", "updater.log"))
+	cmd.Env = append(os.Environ(), envWork, "SSH_BRIDGE_LOG_FILE="+filepath.Join(workDir, "work", "update.log"))
 	cmd.Stdout = logf
 	cmd.Stderr = logf
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}

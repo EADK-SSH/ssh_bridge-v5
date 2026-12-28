@@ -9,8 +9,6 @@ import (
 
 	"ssh-bridge-v5/core/cmdq"
 	"ssh-bridge-v5/core/log"
-	"ssh-bridge-v5/core/probe"
-	"ssh-bridge-v5/core/sshlink"
 	"ssh-bridge-v5/platform/common"
 )
 
@@ -339,7 +337,7 @@ func (c *SerialChannel) tryOpenLocked() error {
 		c.stateMu.Lock()
 		c.st.connectFailures++
 		c.st.lastErr = err.Error()
-		c.st.lastErrIsAuth = errors.Is(err, sshlink.ErrAuth)
+		c.st.lastErrIsAuth = errors.Is(err, ErrLinkAuth)
 		if c.st.lastErrIsAuth {
 			c.authFailures.Add(1)
 		}
@@ -989,17 +987,17 @@ func (c *SerialChannel) ProbeTail() []byte {
 func (c *SerialChannel) ProbeState() string {
 	connected := c.stateSnapshot().connected
 	if !connected {
-		return probe.StateDisconnected
+		return StateDisconnected
 	}
-	return probe.Detect(true, c.ProbeTail())
+	return Detect(true, c.ProbeTail())
 }
 
 // Probe 返回 /agent/probe 单通道探测对象。
 func (c *SerialChannel) Probe() map[string]any {
 	st := c.stateSnapshot()
-	state := probe.StateDisconnected
+	state := StateDisconnected
 	if st.connected {
-		state = probe.Detect(true, c.ProbeTail())
+		state = Detect(true, c.ProbeTail())
 	}
 	key := "0000"
 	for i, b := range []byte(c.name) {

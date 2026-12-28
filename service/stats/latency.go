@@ -1,6 +1,5 @@
-// Package latency 实现轻量延迟埋点（仅 EADK_LAT=1 时启用）。
-package latency
-
+// Package stats 实现轻量延迟埋点（仅 EADK_LAT=1 时启用）。
+package stats
 import (
 	"fmt"
 	"os"

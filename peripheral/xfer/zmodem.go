@@ -1,4 +1,4 @@
-package sendfile
+package xfer
 
 import (
 	"bytes"

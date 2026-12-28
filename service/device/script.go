@@ -316,10 +316,10 @@ func (e *scriptEnv) tailRecent() string {
 }
 
 func (e *scriptEnv) findAction(id string) (Button, error) {
-	if e.svc.Store == nil {
+	root := e.svc.Snapshot()
+	if root == nil {
 		return Button{}, fmt.Errorf("action '%s' not found", id)
 	}
-	root := e.svc.Store.Snapshot()
 	for _, sec := range []string{"boards", "ssh"} {
 		m, _ := root[sec].(map[string]any)
 		entry, ok := m[e.channel].(map[string]any)

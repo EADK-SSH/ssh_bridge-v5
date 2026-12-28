@@ -4,8 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"time"
-
-	"ssh-bridge-v5/core/sshlink"
 	"ssh-bridge-v5/platform/common"
 )
 
@@ -23,9 +21,9 @@ type LinkUpdate struct {
 	TargetPassword *string
 }
 
-// linkPort 把 sshlink.Session 适配为 common.SerialPort，复用 RX/TX 线程与队列。
+// linkPort 把 LinkSession 适配为 common.SerialPort，复用 RX/TX 线程与队列。
 type linkPort struct {
-	s *sshlink.Session
+	s *LinkSession
 }
 
 func (p *linkPort) Read(b []byte, timeout time.Duration) (int, error)  { return p.s.Read(b, timeout) }
@@ -49,7 +47,7 @@ func (c *SerialChannel) openLinkPort(spec SerialSpec) (common.SerialPort, error)
 	if spec.TargetHost == "" {
 		return nil, errors.New("target_host required")
 	}
-	sess, err := sshlink.Dial(sshlink.Options{
+	sess, err := DialLink(LinkOptions{
 		Host:            spec.TargetHost,
 		Port:            spec.TargetPort,
 		Username:        spec.TargetUser,

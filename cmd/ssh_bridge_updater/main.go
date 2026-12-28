@@ -23,7 +23,7 @@ var whitelistWindows = []string{
 	"ssh_bridge_desktop.exe",
 	"windows_manager.exe",
 	"eadk-tunnel.exe",
-	"ssh_bridge_updater.exe",
+	"ssh_bridge_update.exe",
 	"WebView2Loader.dll",
 	"Microsoft.Web.WebView2.Core.dll",
 	"Microsoft.Web.WebView2.WinForms.dll",
@@ -81,7 +81,7 @@ func main() {
 	lf := strings.TrimSpace(os.Getenv("SSH_BRIDGE_LOG_FILE"))
 	if lf == "" {
 		_ = os.MkdirAll(filepath.Join(wd, "work"), 0755)
-		lf = filepath.Join(wd, "work", "updater.log")
+		lf = filepath.Join(wd, "work", "update.log")
 	}
 	if f, err := os.OpenFile(lf, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644); err == nil {
 		logFile = f

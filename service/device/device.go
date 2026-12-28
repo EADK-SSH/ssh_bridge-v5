@@ -5,12 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
-
-	"ssh-bridge-v5/api/schema"
 	"ssh-bridge-v5/core/bridge"
 	"ssh-bridge-v5/platform/common"
 )
@@ -22,49 +19,72 @@ const MaxOutputBytes = 64 * 1024
 const DefaultScriptLimit = 180 * time.Second
 
 // Options 构建设备控制面服务。
+//
+// service/device 不依赖 api/schema：配置读取/保存由装配层（api/http 或 cmd）
+// 以回调注入，保证依赖方向只向内（§3.9）。
 type Options struct {
-	Store    *schema.Store
 	Bridge   *bridge.Manager
 	Provider common.SerialProvider
 	OSName   string
+	// ConfigSnapshot 返回配置根快照；nil 表示无配置能力。
+	ConfigSnapshot func() map[string]any
+	// SaveConfig 持久化完整配置快照（原子写盘）；nil 表示无配置能力。
+	SaveConfig func(snapshot map[string]any) error
+	// ReloadBridge 在配置写盘后应用到通道管理器；可为 nil。
+	ReloadBridge func(snapshot map[string]any)
 	// ScriptLimit 覆盖脚本墙钟上限（测试用；<=0 使用 180s）。
 	ScriptLimit time.Duration
 }
 
 // Service 是设备控制面执行器（按钮 / 继电器 / 脚本）。
 type Service struct {
-	Store       *schema.Store
-	Bridge      *bridge.Manager
-	Relays      *RelayController
-	osName      string
-	scriptLimit time.Duration
+	Bridge        *bridge.Manager
+	Relays        *RelayController
+	osName        string
+	scriptLimit   time.Duration
+	configSnapshot func() map[string]any
+	saveConfig    func(map[string]any) error
+	reloadBridge  func(map[string]any)
 }
 
 // New 创建设备控制面服务。
 func New(opts Options) *Service {
 	osName := opts.OSName
 	if osName == "" {
-		osName = runtime.GOOS
+		// 共享服务层不做平台探测（§3.7 红线 2），装配层必须传入实际 OS；
+		// 单测/未注入时按非 Windows 的 Linux 语义处理。
+		osName = "linux"
 	}
 	limit := opts.ScriptLimit
 	if limit <= 0 {
 		limit = DefaultScriptLimit
 	}
 	return &Service{
-		Store:       opts.Store,
-		Bridge:      opts.Bridge,
-		Relays:      NewRelayController(opts.Provider, osName),
-		osName:      osName,
-		scriptLimit: limit,
+		Bridge:         opts.Bridge,
+		Relays:         NewRelayController(opts.Provider, osName),
+		osName:         osName,
+		scriptLimit:    limit,
+		configSnapshot: opts.ConfigSnapshot,
+		saveConfig:     opts.SaveConfig,
+		reloadBridge:   opts.ReloadBridge,
 	}
+}
+
+// Snapshot 返回配置根快照（无配置能力时返回 nil）。
+func (s *Service) Snapshot() map[string]any {
+	if s.configSnapshot == nil {
+		return nil
+	}
+	return s.configSnapshot()
 }
 
 // RelaysSnapshot 返回当前继电器配置。
 func (s *Service) RelaysSnapshot() map[string]RelayConfig {
-	if s.Store == nil {
+	snap := s.Snapshot()
+	if snap == nil {
 		return map[string]RelayConfig{}
 	}
-	return RelayConfigs(s.Store.Snapshot(), s.osName)
+	return RelayConfigs(snap, s.osName)
 }
 
 // Execute 执行一个按钮，返回结果列表。ch 可为 nil（例如仅继电器按钮或通道已删除时的 host 按钮）。
@@ -175,10 +195,10 @@ func (s *Service) execHostCommands(ctx context.Context, b Button) []Result {
 
 // SaveCredentials 将登录成功后的实际用户名/密码写回通道配置（target_username/target_password）。
 func (s *Service) SaveCredentials(channel, user, pass string) error {
-	if s.Store == nil {
+	snap := s.Snapshot()
+	if snap == nil || s.saveConfig == nil {
 		return errors.New("store not configured")
 	}
-	snap := s.Store.Snapshot()
 	secName := "boards"
 	if _, ok := snap["boards"].(map[string]any)[channel]; !ok {
 		if _, ok2 := snap["ssh"].(map[string]any)[channel]; ok2 {
@@ -192,25 +212,21 @@ func (s *Service) SaveCredentials(channel, user, pass string) error {
 	}
 	entry["target_username"] = user
 	entry["target_password"] = pass
-	_, fe, err := s.Store.ReplaceFull(snap)
-	if fe != nil {
-		return errors.New(fe.Message)
-	}
-	if err != nil {
+	if err := s.saveConfig(snap); err != nil {
 		return err
 	}
-	if s.Bridge != nil {
-		s.Bridge.ApplyConfig(s.Store.Snapshot())
+	if s.reloadBridge != nil {
+		s.reloadBridge(s.Snapshot())
 	}
 	return nil
 }
 
 // ChannelCredentials 读取通道配置中的登录凭据。
 func (s *Service) ChannelCredentials(channel string) (string, string) {
-	if s.Store == nil {
+	snap := s.Snapshot()
+	if snap == nil {
 		return "", ""
 	}
-	snap := s.Store.Snapshot()
 	for _, secName := range []string{"boards", "ssh"} {
 		sec, _ := snap[secName].(map[string]any)
 		if entry, ok := sec[channel].(map[string]any); ok {

@@ -20,7 +20,6 @@ import (
 	"ssh-bridge-v5/api/help"
 	"ssh-bridge-v5/api/schema"
 	"ssh-bridge-v5/core/version"
-	webui "ssh-bridge-v5/web"
 )
 
 var webPages = []struct{ Path, Page, Title string }{
@@ -76,7 +75,11 @@ func (s *Server) registerWebRoutes() {
 				WriteError(w, http.StatusNotFound, "not found")
 				return
 			}
-			page := strings.ReplaceAll(webui.ShellHTML(), "__TITLE__", html.EscapeString(pg.Title))
+			shell := ""
+			if s.opts.ShellHTML != nil {
+				shell = s.opts.ShellHTML()
+			}
+			page := strings.ReplaceAll(shell, "__TITLE__", html.EscapeString(pg.Title))
 			page = strings.ReplaceAll(page, "__PAGE__", pg.Page)
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-cache")
@@ -132,7 +135,11 @@ func (s *Server) handleWebUI(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotFound, "not found")
 		return
 	}
-	data, err := fs.ReadFile(webui.Static(), raw)
+	if s.opts.WebFS == nil {
+		WriteError(w, http.StatusNotFound, "not found")
+		return
+	}
+	data, err := fs.ReadFile(s.opts.WebFS, raw)
 	if err != nil {
 		WriteError(w, http.StatusNotFound, "not found")
 		return

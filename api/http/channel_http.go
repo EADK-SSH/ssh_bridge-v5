@@ -11,6 +11,7 @@ import (
 
 	"ssh-bridge-v5/core/bridge"
 	"ssh-bridge-v5/platform/common"
+	"ssh-bridge-v5/service/stats"
 )
 
 // applyConfigToBridge 把当前配置快照手术式应用到通道注册表（§9.6：
@@ -779,5 +780,5 @@ func (s *Server) handleChannelStats(w http.ResponseWriter, r *http.Request) {
 		respondBridgeErr(w, err, false)
 		return
 	}
-	WriteJSON(w, http.StatusOK, ch.Stats())
+	WriteJSON(w, http.StatusOK, stats.Snapshot(ch))
 }

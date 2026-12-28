@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"ssh-bridge-v5/core/bridge"
-	"ssh-bridge-v5/service/events"
 )
 
 const (
@@ -26,6 +25,15 @@ const (
 	slowReaderNotice = "[output skipped: slow reader]\r\n"
 )
 
+// Event 是入站网关产生的会话事件（本地事件类型，避免 core 反向依赖 service/events）。
+// 由装配层（cmd）转换为 service/events.Event 写入事件时间线。
+type Event struct {
+	Op      string
+	Channel string
+	Remote  string
+	Detail  map[string]any
+}
+
 // Options 是入站 SSH 网关的启动参数。
 type Options struct {
 	ListenAddr string
@@ -34,7 +42,7 @@ type Options struct {
 	// Channel 按通道名取共享串口通道。
 	Channel func(name string) (*bridge.SerialChannel, error)
 	// OnEvent 记录会话事件（protocol:"ssh"）。
-	OnEvent func(events.Event)
+	OnEvent func(Event)
 	// Logf 诊断日志（可为 nil）。
 	Logf func(format string, args ...any)
 }
@@ -211,15 +219,7 @@ func (s *Server) emit(channel, remote, op string, detail map[string]any) {
 	if s.opts.OnEvent == nil {
 		return
 	}
-	r := remote
-	s.opts.OnEvent(events.Event{
-		Kind:    "session",
-		Op:      op,
-		Channel: events.StrPtr(channel),
-		Actor:   events.Actor{Type: "human", Remote: &r},
-		OK:      true,
-		Detail:  detail,
-	})
+	s.opts.OnEvent(Event{Op: op, Channel: channel, Remote: remote, Detail: detail})
 }
 
 type sshSession struct {

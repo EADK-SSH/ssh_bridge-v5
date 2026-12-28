@@ -1,7 +1,6 @@
 // Package sendfile 实现串口发文件协议族（xmodem/ymodem/kermit/srec/raw/zmodem）
 // 与全局最近一次进度状态。协议参考 v4 serial_xfer.c，用纯 Go 标准库实现。
-package sendfile
-
+package xfer
 import (
 	"bytes"
 	"context"

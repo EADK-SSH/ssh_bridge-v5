@@ -1,35 +1,16 @@
 package httpapi
 
 import (
-	"bytes"
 	"errors"
 	"net/http"
 	"strings"
-	"time"
 
 	"ssh-bridge-v5/core/bridge"
 	"ssh-bridge-v5/core/keys"
-	"ssh-bridge-v5/core/probe"
+	"ssh-bridge-v5/service/wait"
 )
 
-type expectStep struct {
-	Mode      string
-	Pattern   []byte
-	PatternS  string
-	Targets   []string
-	IdleMs    int
-	MinBytes  int
-	TimeoutMs int
-
-	HasSend  bool
-	SendKind string // "text" | "keys"
-	SendText []byte
-	SendToks [][]byte
-	SendSize int
-
-	DelayMs    int
-	DelayGiven bool
-}
+type expectStep = wait.Step
 
 func parseExpectWait(w http.ResponseWriter, wm map[string]any) (expectStep, bool) {
 	var st expectStep
@@ -225,17 +206,6 @@ func parseExpectSteps(w http.ResponseWriter, m map[string]any) ([]expectStep, bo
 	return steps, true
 }
 
-func expectTranscriptBase(idx int, st expectStep) map[string]any {
-	return map[string]any{
-		"index":      idx,
-		"wait":       map[string]any{"mode": st.Mode, "timeout_ms": st.TimeoutMs},
-		"matched":    false,
-		"timed_out":  false,
-		"elapsed_ms": int64(0),
-		"send":       nil,
-	}
-}
-
 func expect409(w http.ResponseWriter, reason, board string, step, completed int, epoch uint32, total, since, scanPos uint64) {
 	WriteJSON(w, http.StatusConflict, map[string]any{
 		"error":           "log cursor invalid",
@@ -311,409 +281,27 @@ func (s *Server) handleExpect(w http.ResponseWriter, r *http.Request) {
 	ch.BeginTask()
 	defer ch.EndTask()
 
-	ctx := r.Context()
-	ring := ch.Ring()
-	startTime := time.Now()
-	deadline := startTime.Add(time.Duration(timeoutMs) * time.Millisecond)
-	baseEpoch := ring.Epoch()
-	baseTotal := ring.Total()
-	capBytes := uint64(ring.Cap())
-	floorOf := func(total uint64) uint64 {
-		if total > capBytes {
-			return total - capBytes
-		}
-		return 0
+	req := wait.ExpectRequest{Steps: steps, TimeoutMs: timeoutMs, HasSince: hasSince, Since: reqSince, Epoch: reqEpoch}
+	resp, cerr, serr, alive := wait.RunExpect(r.Context(), ch, name, req)
+	if !alive {
+		return
 	}
-	initialSince := baseTotal
-	if hasSince {
-		if reqEpoch != baseEpoch {
-			expect409(w, "epoch", name, 1, 0, baseEpoch, baseTotal, reqSince, reqSince)
-			return
-		}
-		if reqSince > baseTotal {
-			expect409(w, "since", name, 1, 0, baseEpoch, baseTotal, reqSince, reqSince)
-			return
-		}
-		if reqSince < floorOf(baseTotal) {
-			expect409(w, "truncated", name, 1, 0, baseEpoch, baseTotal, reqSince, reqSince)
-			return
-		}
-		initialSince = reqSince
+	if cerr != nil {
+		expect409(w, cerr.Reason, name, cerr.Step, cerr.Completed, cerr.Epoch, cerr.Total, cerr.Since, cerr.ScanPos)
+		return
 	}
-	scanStart := initialSince
-	completed := 0
-	transcript := []map[string]any{}
-	totalSteps := len(steps)
-	lastStepTextMatched := false
-	lastMatchEnd := uint64(0)
-
-	finishTimeout := func(elapsed int64, curTotal uint64, epoch uint32) {
-		cursor := curTotal
-		if cursor < initialSince {
-			cursor = initialSince
+	if serr != nil {
+		code := http.StatusServiceUnavailable
+		msg := serr.Err.Error()
+		if !errors.Is(serr.Err, bridge.ErrNotRunning) && !errors.Is(serr.Err, bridge.ErrQueueFull) {
+			msg = "send failed"
 		}
-		out, outTrunc := makeWaitOutput(ch, initialSince, cursor)
-		WriteJSON(w, http.StatusOK, map[string]any{
-			"board":            name,
-			"ok":               false,
-			"timed_out":        true,
-			"elapsed_ms":       elapsed,
-			"timeout_ms":       timeoutMs,
-			"completed_steps":  completed,
-			"total_steps":      totalSteps,
-			"failed_step":      completed + 1,
-			"since":            initialSince,
-			"epoch":            epoch,
-			"cursor":           cursor,
-			"total":            curTotal,
-			"state":            channelProbeState(ch),
-			"output":           out,
-			"output_truncated": outTrunc,
-			"steps":            transcript,
+		WriteJSON(w, code, map[string]any{
+			"error":           msg,
+			"failed_step":     serr.Step,
+			"completed_steps": serr.Completed,
 		})
+		return
 	}
-
-	for i := range steps {
-		st := &steps[i]
-		stepNo := i + 1
-		entry := expectTranscriptBase(stepNo, *st)
-		if ctx.Err() != nil {
-			return
-		}
-		// 总预算检查。
-		now := time.Now()
-		if !now.Before(deadline) {
-			entry["matched"] = false
-			entry["timed_out"] = true
-			entry["elapsed_ms"] = int64(0)
-			fillModeFields(entry, st, false, 0, 0, "", ch, 0, ring)
-			entry["send"] = nil
-			transcript = append(transcript, entry)
-			finishTimeout(time.Since(startTime).Milliseconds(), ring.Total(), ring.Epoch())
-			return
-		}
-		if ring.Epoch() != baseEpoch {
-			expect409(w, "epoch", name, stepNo, completed, ring.Epoch(), ring.Total(), scanStart, scanStart)
-			return
-		}
-		remaining := time.Until(deadline)
-		stepBudget := time.Duration(st.TimeoutMs) * time.Millisecond
-		if remaining < stepBudget {
-			stepBudget = remaining
-		}
-		stepDeadline := time.Now().Add(stepBudget)
-		stepStart := time.Now()
-		matched := false
-		var matchAbs, matchEnd uint64
-		var matchedText string
-		var idleBytes uint64
-		var stateVal string
-
-		switch st.Mode {
-		case "text":
-			scannedEnd := scanStart
-			scanPos := scanStart
-			firstScan := true
-			for {
-				snap := ring.Snapshot(true)
-				if snap.Epoch != baseEpoch {
-					expect409(w, "epoch", name, stepNo, completed, snap.Epoch, snap.Total, scanStart, scanPos)
-					return
-				}
-				floor := floorOf(snap.Total)
-				if scanPos < floor {
-					expect409(w, "truncated", name, stepNo, completed, snap.Epoch, snap.Total, scanStart, scanPos)
-					return
-				}
-				if scanStart > snap.Total {
-					expect409(w, "since", name, stepNo, completed, snap.Epoch, snap.Total, scanStart, scanPos)
-					return
-				}
-				base := snap.Total - uint64(len(snap.Data))
-				from := scanPos
-				if from < base {
-					from = base
-				}
-				search := snap.Data[from-base:]
-				off := 0
-				for off <= len(search)-len(st.Pattern) {
-					idx := bytes.Index(search[off:], st.Pattern)
-					if idx < 0 {
-						break
-					}
-					abs := from + uint64(off+idx)
-					end := abs + uint64(len(st.Pattern))
-					if end > scannedEnd {
-						matched = true
-						matchAbs, matchEnd = abs, end
-						matchedText = decodeChannelText(st.Pattern, ch.Spec().Encoding)
-						break
-					}
-					off += idx + 1
-				}
-				if matched {
-					break
-				}
-				scannedEnd = snap.Total
-				if snap.Total >= uint64(len(st.Pattern)-1) {
-					np := snap.Total - uint64(len(st.Pattern)-1)
-					if np < scanStart {
-						np = scanStart
-					}
-					scanPos = np
-				} else {
-					scanPos = scanStart
-				}
-				_ = firstScan
-				firstScan = false
-				if !time.Now().Before(stepDeadline) {
-					break
-				}
-				remain := time.Until(stepDeadline)
-				if remain > 50*time.Millisecond {
-					remain = 50 * time.Millisecond
-				}
-				if !waitForRing(ctx, ch, remain) {
-					return
-				}
-			}
-		case "state":
-			stateVal = ch.ProbeState()
-			if probe.ContainsTarget(st.Targets, stateVal) {
-				matched = true
-				break
-			}
-			for {
-				stateVal = ch.ProbeState()
-				if probe.ContainsTarget(st.Targets, stateVal) {
-					matched = true
-					break
-				}
-				if ring.Epoch() != baseEpoch {
-					expect409(w, "epoch", name, stepNo, completed, ring.Epoch(), ring.Total(), scanStart, scanStart)
-					return
-				}
-				if !time.Now().Before(stepDeadline) {
-					break
-				}
-				remain := time.Until(stepDeadline)
-				if remain > 50*time.Millisecond {
-					remain = 50 * time.Millisecond
-				}
-				if !waitForRing(ctx, ch, remain) {
-					return
-				}
-			}
-		case "idle":
-			startTotal := ring.Total()
-			lastTotal := startTotal
-			lastChange := time.Now()
-			for {
-				total := ring.Total()
-				now2 := time.Now()
-				if total != lastTotal {
-					lastTotal = total
-					lastChange = now2
-				}
-				if total > startTotal {
-					idleBytes = total - startTotal
-				}
-				if ring.Epoch() != baseEpoch {
-					expect409(w, "epoch", name, stepNo, completed, ring.Epoch(), ring.Total(), scanStart, scanStart)
-					return
-				}
-				if idleBytes >= uint64(st.MinBytes) && now2.Sub(lastChange) >= time.Duration(st.IdleMs)*time.Millisecond {
-					matched = true
-					break
-				}
-				if !now2.Before(stepDeadline) {
-					break
-				}
-				remain := time.Until(stepDeadline)
-				if remain > 50*time.Millisecond {
-					remain = 50 * time.Millisecond
-				}
-				if remIdle := time.Until(lastChange.Add(time.Duration(st.IdleMs) * time.Millisecond)); remIdle > 0 && remIdle < remain {
-					remain = remIdle
-				}
-				if !waitForRing(ctx, ch, remain) {
-					return
-				}
-			}
-		}
-
-		elapsed := time.Since(stepStart).Milliseconds()
-		if !matched {
-			// 等待超时：不执行本步 send，后续步骤不发。
-			entry["matched"] = false
-			entry["timed_out"] = true
-			entry["elapsed_ms"] = elapsed
-			fillModeFields(entry, st, false, matchAbs, matchEnd, matchedText, ch, idleBytes, ring)
-			if st.Mode == "state" {
-				entry["state"] = stateVal
-			}
-			entry["send"] = nil
-			transcript = append(transcript, entry)
-			finishTimeout(time.Since(startTime).Milliseconds(), ring.Total(), ring.Epoch())
-			return
-		}
-
-		// 等待命中：决定后续扫描起点。
-		stepCompletionTotal := ring.Total()
-		if st.HasSend {
-			// 延迟期间检查断开/总超时。
-			if st.DelayMs > 0 {
-				delayDeadline := time.Now().Add(time.Duration(st.DelayMs) * time.Millisecond)
-				for {
-					if ctx.Err() != nil {
-						return
-					}
-					if !time.Now().Before(deadline) {
-						entry["matched"] = true
-						entry["timed_out"] = true
-						entry["elapsed_ms"] = time.Since(stepStart).Milliseconds()
-						fillModeFields(entry, st, true, matchAbs, matchEnd, matchedText, ch, idleBytes, ring)
-						if st.Mode == "state" {
-							entry["state"] = stateVal
-						}
-						entry["send"] = nil
-						transcript = append(transcript, entry)
-						finishTimeout(time.Since(startTime).Milliseconds(), ring.Total(), ring.Epoch())
-						return
-					}
-					if !time.Now().Before(delayDeadline) {
-						break
-					}
-					wait := time.Until(delayDeadline)
-					if rem := time.Until(deadline); rem < wait {
-						wait = rem
-					}
-					if wait > 50*time.Millisecond {
-						wait = 50 * time.Millisecond
-					}
-					if wait > 0 {
-						select {
-						case <-ctx.Done():
-							return
-						case <-time.After(wait):
-						}
-					}
-				}
-			}
-			if ctx.Err() != nil {
-				return
-			}
-			if !time.Now().Before(deadline) {
-				entry["matched"] = true
-				entry["timed_out"] = true
-				entry["elapsed_ms"] = time.Since(stepStart).Milliseconds()
-				fillModeFields(entry, st, true, matchAbs, matchEnd, matchedText, ch, idleBytes, ring)
-				if st.Mode == "state" {
-					entry["state"] = stateVal
-				}
-				entry["send"] = nil
-				transcript = append(transcript, entry)
-				finishTimeout(time.Since(startTime).Milliseconds(), ring.Total(), ring.Epoch())
-				return
-			}
-			if ring.Epoch() != baseEpoch {
-				expect409(w, "epoch", name, stepNo, completed, ring.Epoch(), ring.Total(), scanStart, scanStart)
-				return
-			}
-			// 发送前一刻捕获 pre_send_total。
-			preSendTotal := ring.Total()
-			var sendErr error
-			if st.SendKind == "text" {
-				sendErr = ch.WriteBytes(st.SendText)
-			} else {
-				for _, tok := range st.SendToks {
-					if sendErr = ch.WriteBytes(tok); sendErr != nil {
-						break
-					}
-				}
-			}
-			if sendErr != nil {
-				code := http.StatusServiceUnavailable
-				msg := sendErr.Error()
-				if !errors.Is(sendErr, bridge.ErrNotRunning) && !errors.Is(sendErr, bridge.ErrQueueFull) {
-					msg = "send failed"
-				}
-				WriteJSON(w, code, map[string]any{
-					"error":           msg,
-					"failed_step":     stepNo,
-					"completed_steps": completed,
-				})
-				return
-			}
-			entry["send"] = map[string]any{"kind": st.SendKind, "bytes": st.SendSize}
-			scanStart = preSendTotal
-		} else {
-			if st.Mode == "text" {
-				scanStart = matchEnd
-			} else {
-				scanStart = stepCompletionTotal
-			}
-		}
-		entry["matched"] = true
-		entry["timed_out"] = false
-		entry["elapsed_ms"] = elapsed
-		fillModeFields(entry, st, true, matchAbs, matchEnd, matchedText, ch, idleBytes, ring)
-		if st.Mode == "state" {
-			entry["state"] = stateVal
-		}
-		transcript = append(transcript, entry)
-		completed = stepNo
-		lastStepTextMatched = st.Mode == "text"
-		if lastStepTextMatched {
-			lastMatchEnd = matchEnd
-		}
-	}
-
-	curTotal := ring.Total()
-	epoch := ring.Epoch()
-	cursor := curTotal
-	if lastStepTextMatched && lastMatchEnd > 0 {
-		cursor = lastMatchEnd
-	}
-	if cursor < initialSince {
-		cursor = initialSince
-	}
-	out, outTrunc := makeWaitOutput(ch, initialSince, cursor)
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"board":            name,
-		"ok":               true,
-		"timed_out":        false,
-		"elapsed_ms":       time.Since(startTime).Milliseconds(),
-		"timeout_ms":       timeoutMs,
-		"completed_steps":  completed,
-		"total_steps":      totalSteps,
-		"failed_step":      nil,
-		"since":            initialSince,
-		"epoch":            epoch,
-		"cursor":           cursor,
-		"total":            curTotal,
-		"state":            channelProbeState(ch),
-		"output":           out,
-		"output_truncated": outTrunc,
-		"steps":            transcript,
-	})
-}
-
-func fillModeFields(entry map[string]any, st *expectStep, matched bool, matchAbs, matchEnd uint64, matchedText string, ch *bridge.SerialChannel, idleBytes uint64, ring interface{ Epoch() uint32 }) {
-	switch st.Mode {
-	case "text":
-		if matched {
-			entry["match_abs"] = matchAbs
-			entry["match_end"] = matchEnd
-			entry["matched_text"] = matchedText
-		} else {
-			entry["match_abs"] = nil
-			entry["match_end"] = nil
-			entry["matched_text"] = ""
-		}
-	case "state":
-		entry["state"] = ch.ProbeState()
-	case "idle":
-		entry["bytes"] = idleBytes
-	}
+	WriteJSON(w, http.StatusOK, resp)
 }

@@ -1,6 +1,5 @@
-// Package probe 实现终端/登录状态探测状态机（设计文档 §11.10，零依赖叶子包）。
-// 只读日志尾部，不修改日志环，不发送任何字节。
-package probe
+// 终端/登录状态探测状态机（设计文档 §11.10），归属 core/bridge 内部实现。
+package bridge
 
 import "strings"
 

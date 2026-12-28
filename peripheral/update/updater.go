@@ -1,7 +1,6 @@
 // Package updater 实现 Manager 侧自升级状态机：查版 → 下载 → 解压 → 启动独立 updater → 重启后收口。
 // 状态持久化到 <workdir>/work/updater_status.json；敏感信息（token/密码）不进入状态与日志。
-package updater
-
+package update
 import (
 	"archive/zip"
 	"encoding/json"

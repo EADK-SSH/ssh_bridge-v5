@@ -4,6 +4,8 @@ package httpapi
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -21,8 +23,8 @@ import (
 	"ssh-bridge-v5/peripheral/tunnel"
 	"ssh-bridge-v5/service/device"
 	"ssh-bridge-v5/service/events"
-	"ssh-bridge-v5/service/sendfile"
-	"ssh-bridge-v5/service/updater"
+	"ssh-bridge-v5/peripheral/xfer"
+	"ssh-bridge-v5/peripheral/update"
 )
 
 // Options 是 HTTP 服务启动参数。后续里程碑陆续追加依赖（通道注册表、配置、
@@ -57,11 +59,15 @@ type Options struct {
 	// Peripheral 是外围服务管理器（S-8 起提供 /tftp/*、/share/*、/nfs/*、/tcp_forward/*、发现与 /agent/scan）；nil 时自动创建但不主动 Apply。
 	Peripheral *peripheral.Manager
 	// SendFile 是串口发文件管理器（S-9）；nil 时自动创建。
-	SendFile *sendfile.Manager
+	SendFile *xfer.Manager
 	// Tunnel 是 Tunnel 子进程管理器（S-9）；nil 时按 Store/WorkDir 自动创建。
 	Tunnel *tunnel.Manager
 	// Updater 是自升级服务（S-9）；nil 时自动创建（不产生文件副作用，需主程序显式 Init）。
-	Updater *updater.Service
+	Updater *update.Service
+	// WebFS 是 Web 静态资源文件系统（由装配层注入，api/http 不反向依赖 web 包）。
+	WebFS fs.FS
+	// ShellHTML 返回页面壳 HTML（__TITLE__/__PAGE__ 占位符由 API 层替换）。
+	ShellHTML func() string
 }
 
 // Server 持有 HTTP 服务器与路由表。
@@ -84,9 +90,9 @@ type Server struct {
 	lastStates   map[string]string
 	device       *device.Service
 	periph       *peripheral.Manager
-	sendfile     *sendfile.Manager
+	sendfile     *xfer.Manager
 	tunnel       *tunnel.Manager
-	updater      *updater.Service
+	updater      *update.Service
 }
 
 // New 创建 HTTP 服务并注册全部已实现路由。
@@ -109,10 +115,25 @@ func New(opts Options) *Server {
 	s.events = opts.Events
 	if opts.Device == nil {
 		osName := ""
+		devOpts := device.Options{Bridge: opts.Bridge}
 		if opts.Store != nil {
-			osName = opts.Store.Env().OS
+			st := opts.Store
+			osName = st.Env().OS
+			devOpts.ConfigSnapshot = st.Snapshot
+			devOpts.SaveConfig = func(snap map[string]any) error {
+				_, fe, err := st.ReplaceFull(snap)
+				if fe != nil {
+					return errors.New(fe.Message)
+				}
+				return err
+			}
+			if opts.Bridge != nil {
+				br := opts.Bridge
+				devOpts.ReloadBridge = func(snap map[string]any) { br.ApplyConfig(snap) }
+			}
 		}
-		opts.Device = device.New(device.Options{Store: opts.Store, Bridge: opts.Bridge, OSName: osName})
+		devOpts.OSName = osName
+		opts.Device = device.New(devOpts)
 	}
 	s.device = opts.Device
 	if opts.Peripheral == nil {
@@ -129,11 +150,11 @@ func New(opts Options) *Server {
 			staticIP := opts.HostIP
 			hostFn = func() string { return staticIP }
 		}
-		opts.Peripheral = peripheral.New(peripheral.Options{
-			Store:   opts.Store,
+		pOpts := peripheral.Options{
 			WorkDir: workDir,
 			ExeDir:  exeDir,
 			HostIP:  hostFn,
+			Version: version.Version,
 			HTTPPort: func() int {
 				if opts.HTTPPort > 0 {
 					return opts.HTTPPort
@@ -143,7 +164,22 @@ func New(opts Options) *Server {
 				}
 				return 18081
 			},
-		})
+		}
+		if opts.Store != nil {
+			st := opts.Store
+			pOpts.Snapshot = st.Snapshot
+			pOpts.InboundSSH = st.InboundSSH
+			pOpts.OSName = st.Env().OS
+		}
+		pOpts.ExtractButtons = func(entry map[string]any) []peripheral.ButtonBrief {
+			btns, _, _ := device.ExtractButtons(entry)
+			out := make([]peripheral.ButtonBrief, 0, len(btns))
+			for _, b := range btns {
+				out = append(out, peripheral.ButtonBrief{ID: b.ID, Label: b.Label, Enable: b.Enable})
+			}
+			return out
+		}
+		opts.Peripheral = peripheral.New(pOpts)
 	}
 	s.periph = opts.Peripheral
 	wd := "."
@@ -166,13 +202,20 @@ func New(opts Options) *Server {
 		return 18081
 	}
 	if opts.SendFile == nil {
-		opts.SendFile = sendfile.NewManager()
+		opts.SendFile = xfer.NewManager()
 	}
 	if opts.Tunnel == nil {
-		opts.Tunnel = tunnel.New(tunnel.Options{Store: opts.Store, WorkDir: wd, ExeDir: exeDir, HTTPPort: portFn})
+		tOpts := tunnel.Options{WorkDir: wd, ExeDir: exeDir, HTTPPort: portFn}
+		if opts.Store != nil {
+			st := opts.Store
+			tOpts.Snapshot = st.Snapshot
+			tOpts.InboundSSH = st.InboundSSH
+			tOpts.OSName = st.Env().OS
+		}
+		opts.Tunnel = tunnel.New(tOpts)
 	}
 	if opts.Updater == nil {
-		opts.Updater = updater.New(updater.Options{WorkDir: wd, ExeDir: exeDir})
+		opts.Updater = update.New(update.Options{WorkDir: wd, ExeDir: exeDir})
 	}
 	s.sendfile = opts.SendFile
 	s.tunnel = opts.Tunnel

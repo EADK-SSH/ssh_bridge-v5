@@ -12,21 +12,23 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
 
-	"ssh-bridge-v5/api/schema"
 )
 
 // Options 构造 Tunnel 管理器。
+//
+// Tunnel 属于 peripheral 层，不直接依赖 api/schema；配置快照与入站端口由装配层注入回调。
 type Options struct {
-	Store     *schema.Store
-	WorkDir   string
-	ExeDir    string
-	HTTPPort  func() int
-	StartWait time.Duration
+	Snapshot    func() map[string]any
+	InboundSSH  func() (bool, int)
+	WorkDir     string
+	ExeDir      string
+	OSName      string
+	HTTPPort    func() int
+	StartWait   time.Duration
 }
 
 // Manager 管理单个隧道子进程与运行状态。
@@ -127,10 +129,10 @@ func intOf(m map[string]any, k string, def int) int {
 // Config 返回 tunnel 段配置副本（含敏感字段原文；页面/调用方自行遮蔽）。
 func (m *Manager) Config() map[string]any {
 	out := map[string]any{}
-	if m.opts.Store == nil {
+	if m.opts.Snapshot == nil {
 		return out
 	}
-	sec := mapOf(m.opts.Store.Snapshot(), "tunnel")
+	sec := mapOf(m.opts.Snapshot(), "tunnel")
 	b, _ := json.Marshal(sec)
 	_ = json.Unmarshal(b, &out)
 	return out
@@ -181,11 +183,6 @@ func (m *Manager) httpPort() int {
 			return p
 		}
 	}
-	if m.opts.Store != nil {
-		if p := m.opts.Store.HTTPPort(); p > 0 {
-			return p
-		}
-	}
 	return 18081
 }
 
@@ -202,7 +199,7 @@ func (m *Manager) exePath(tcfg map[string]any) (string, error) {
 		return p, nil
 	}
 	name := "eadk-tunnel"
-	if runtime.GOOS == "windows" {
+	if strings.HasPrefix(strings.ToLower(m.opts.OSName), "windows") {
 		name += ".exe"
 	}
 	dirs := []string{}
@@ -241,8 +238,8 @@ func portListening(port int) bool {
 func (m *Manager) reservedPorts() func(int) bool {
 	used := map[int]bool{}
 	// TCP 转发端口段
-	if m.opts.Store != nil {
-		snap := m.opts.Store.Snapshot()
+	if m.opts.Snapshot != nil {
+		snap := m.opts.Snapshot()
 		tcpSec := mapOf(snap, "tcp_forward")
 		base := intOf(tcpSec, "port_base", 22000)
 		for p := base; p <= base+255 && p <= 65535; p++ {
@@ -309,10 +306,10 @@ type runtimeConfig struct {
 }
 
 func (m *Manager) effectiveConfig() (runtimeConfig, int, error) {
-	if m.opts.Store == nil {
+	if m.opts.Snapshot == nil {
 		return runtimeConfig{}, 0, errors.New("config store unavailable")
 	}
-	tcfg := mapOf(m.opts.Store.Snapshot(), "tunnel")
+	tcfg := mapOf(m.opts.Snapshot(), "tunnel")
 	rc := runtimeConfig{
 		ServerAddr:        strOf(tcfg, "server_addr", "sshbridge.online"),
 		ServerPort:        intOf(tcfg, "server_port", 7321),
@@ -339,10 +336,11 @@ func (m *Manager) effectiveConfig() (runtimeConfig, int, error) {
 	if rc.LocalHost == "" {
 		rc.LocalHost = "127.0.0.1"
 	}
-	if _, port := m.opts.Store.InboundSSH(); port > 0 {
-		rc.InboundSSHLocal = port
-	} else {
-		rc.InboundSSHLocal = 2222
+	rc.InboundSSHLocal = 2222
+	if m.opts.InboundSSH != nil {
+		if _, port := m.opts.InboundSSH(); port > 0 {
+			rc.InboundSSHLocal = port
+		}
 	}
 	if rc.MapInboundSSH && rc.InboundSSHRemote == 0 {
 		p := m.allocateInbound()

@@ -27,7 +27,8 @@ import (
 	"ssh-bridge-v5/peripheral/tunnel"
 	"ssh-bridge-v5/service/device"
 	"ssh-bridge-v5/service/events"
-	"ssh-bridge-v5/service/updater"
+	webui "ssh-bridge-v5/web"
+	"ssh-bridge-v5/peripheral/update"
 )
 
 const (
@@ -103,7 +104,20 @@ func serve(workDir, host string, port int) error {
 	mgr.ApplyConfig(store.Snapshot())
 	defer mgr.Close()
 	evRing := events.New(nil)
-	devSvc := device.New(device.Options{Store: store, Bridge: mgr, Provider: serialProvider(), OSName: plat.OS})
+	devSvc := device.New(device.Options{
+		Bridge:         mgr,
+		Provider:       serialProvider(),
+		OSName:         plat.OS,
+		ConfigSnapshot: store.Snapshot,
+		SaveConfig: func(snap map[string]any) error {
+			_, fe, err := store.ReplaceFull(snap)
+			if fe != nil {
+				return errors.New(fe.Message)
+			}
+			return err
+		},
+		ReloadBridge: func(snap map[string]any) { mgr.ApplyConfig(snap) },
+	})
 	addr := net.JoinHostPort(host, strconv.Itoa(port))
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -121,11 +135,29 @@ func serve(workDir, host string, port int) error {
 	if httpPortForPeripheral == 0 {
 		httpPortForPeripheral = store.HTTPPort()
 	}
-	periph := peripheral.New(peripheral.Options{Store: store, WorkDir: wd, ExeDir: exeDir, HostIP: hostIPFn, HTTPPort: func() int { return httpPortForPeripheral }})
+	periphOpts := peripheral.Options{
+		WorkDir:    wd,
+		ExeDir:     exeDir,
+		HostIP:     hostIPFn,
+		HTTPPort:   func() int { return httpPortForPeripheral },
+		Version:    version.Version,
+		OSName:     plat.OS,
+		Snapshot:   store.Snapshot,
+		InboundSSH: store.InboundSSH,
+		ExtractButtons: func(entry map[string]any) []peripheral.ButtonBrief {
+			btns, _, _ := device.ExtractButtons(entry)
+			out := make([]peripheral.ButtonBrief, 0, len(btns))
+			for _, b := range btns {
+				out = append(out, peripheral.ButtonBrief{ID: b.ID, Label: b.Label, Enable: b.Enable})
+			}
+			return out
+		},
+	}
+	periph := peripheral.New(periphOpts)
 	periph.Apply()
 	defer periph.Close()
 	portFn := func() int { return port }
-	tunnelMgr := tunnel.New(tunnel.Options{Store: store, WorkDir: wd, ExeDir: exeDir, HTTPPort: portFn})
+	tunnelMgr := tunnel.New(tunnel.Options{WorkDir: wd, ExeDir: exeDir, OSName: plat.OS, Snapshot: store.Snapshot, InboundSSH: store.InboundSSH, HTTPPort: portFn})
 	defer tunnelMgr.Close()
 	exitCh := make(chan struct{}, 1)
 	requestExit := func() {
@@ -134,7 +166,7 @@ func serve(workDir, host string, port int) error {
 		default:
 		}
 	}
-	updaterSvc := updater.New(updater.Options{WorkDir: wd, ExeDir: exeDir, RequestExit: requestExit})
+	updaterSvc := update.New(update.Options{WorkDir: wd, ExeDir: exeDir, RequestExit: requestExit})
 	updaterSvc.Init()
 	srv := httpapi.New(httpapi.Options{
 		ListenAddr:     ln.Addr().String(),
@@ -150,6 +182,8 @@ func serve(workDir, host string, port int) error {
 		Peripheral:     periph,
 		Tunnel:         tunnelMgr,
 		Updater:        updaterSvc,
+		WebFS:          webui.Static(),
+		ShellHTML:      webui.ShellHTML,
 	})
 	var inSrv *inbound.Server
 	if inboundEnable {
@@ -157,7 +191,7 @@ func serve(workDir, host string, port int) error {
 			ListenAddr: net.JoinHostPort("0.0.0.0", strconv.Itoa(inboundPort)),
 			Auth:       store.InboundSSHAuth,
 			Channel:    mgr.SerialChannel,
-			OnEvent:    func(e events.Event) { evRing.Add(e) },
+			OnEvent:    func(e inbound.Event) { s := e.Remote; evRing.Add(events.Event{Kind: "session", Op: e.Op, Channel: events.StrPtr(e.Channel), Actor: events.Actor{Type: "human", Remote: &s}, OK: true, Detail: e.Detail}) },
 			Logf:       func(format string, args ...any) { fmt.Printf(format+"\n", args...) },
 		})
 		if err := inSrv.Start(); err != nil {

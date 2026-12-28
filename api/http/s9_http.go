@@ -12,7 +12,7 @@ import (
 	"ssh-bridge-v5/api/schema"
 	"ssh-bridge-v5/core/bridge"
 	"ssh-bridge-v5/core/version"
-	"ssh-bridge-v5/service/sendfile"
+	"ssh-bridge-v5/peripheral/xfer"
 )
 
 // ---- 过期停用 ----
@@ -137,13 +137,13 @@ func (s *Server) handleSendFile(w http.ResponseWriter, r *http.Request) {
 		}
 		protoRaw = ps
 	}
-	proto, valid := sendfile.CanonicalProtocol(protoRaw)
+	proto, valid := xfer.CanonicalProtocol(protoRaw)
 	if !valid {
 		WriteError(w, http.StatusBadRequest, "unsupported protocol")
 		return
 	}
 	filename := safeTransferFilename(strOf(m, "filename", ""))
-	if proto == sendfile.ProtoZmodem && filename == "" {
+	if proto == xfer.ProtoZmodem && filename == "" {
 		WriteError(w, http.StatusBadRequest, "filename is required for zmodem")
 		return
 	}

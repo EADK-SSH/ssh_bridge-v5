@@ -1,9 +1,5 @@
-// Package sshlink 实现 ssh-bridge-v5 的出站 SSH Link 客户端传输层（只用 Go 标准库）。
-//
-// 支持 curve25519-sha256 / ssh-ed25519 / aes128-ctr / hmac-sha2-256、none 与
-// password 认证、session 通道、pty-req / shell / window-change、keepalive
-// （keepalive@openssh.com），不依赖系统 ssh 或第三方库。
-package sshlink
+// 出站 SSH Link 客户端传输层（设计文档 §3.7/§5），归属 core/bridge 内部实现。
+package bridge
 
 import (
 	"crypto/aes"
@@ -61,8 +57,8 @@ const (
 )
 
 var (
-	// ErrAuth 表示用户名/密码认证被服务端拒绝。
-	ErrAuth = errors.New("ssh authentication failed")
+	// ErrLinkAuth 表示用户名/密码认证被服务端拒绝。
+	ErrLinkAuth = errors.New("ssh authentication failed")
 	errBad  = errors.New("ssh protocol error")
 )
 
@@ -370,14 +366,14 @@ func makeKexInit() []byte {
 	return p
 }
 
-// AuthError 在认证失败时返回，包装 ErrAuth。
+// AuthError 在认证失败时返回，包装 ErrLinkAuth。
 type AuthError struct{ msg string }
 
 func (e *AuthError) Error() string { return e.msg }
-func (e *AuthError) Unwrap() error { return ErrAuth }
+func (e *AuthError) Unwrap() error { return ErrLinkAuth }
 
 // Session 是已认证并打开 shell 的 SSH Link 会话。
-type Session struct {
+type LinkSession struct {
 	t      *transport
 	conn   net.Conn
 	chID   uint32
@@ -406,7 +402,7 @@ type Session struct {
 }
 
 // Options 是 Dial 参数。
-type Options struct {
+type LinkOptions struct {
 	Host            string
 	Port            int
 	Username        string
@@ -420,7 +416,7 @@ type Options struct {
 }
 
 // Dial 连接并认证 SSH 服务端，请求 PTY 并打开交互 shell。
-func Dial(opts Options) (*Session, error) {
+func DialLink(opts LinkOptions) (*LinkSession, error) {
 	if opts.ConnectTimeout <= 0 {
 		opts.ConnectTimeout = 15 * time.Second
 	}
@@ -445,7 +441,7 @@ func Dial(opts Options) (*Session, error) {
 		_ = conn.Close()
 		return nil, err
 	}
-	s := &Session{
+	s := &LinkSession{
 		t:        t,
 		conn:     conn,
 		term:     opts.Term,
@@ -761,7 +757,7 @@ auth:
 }
 
 // chanRequest 发送 channel 请求；wantReply=true 时等待 CHANNEL_SUCCESS/FAILURE。
-func (s *Session) chanRequest(payload []byte, wantReply bool) error {
+func (s *LinkSession) chanRequest(payload []byte, wantReply bool) error {
 	s.reqOrder.Lock()
 	defer s.reqOrder.Unlock()
 	if s.closed.Load() {
@@ -804,7 +800,7 @@ func (s *Session) chanRequest(payload []byte, wantReply bool) error {
 }
 
 // Resize 发送 window-change 请求调整远端 PTY 尺寸（不等待回复）。
-func (s *Session) Resize(cols, rows int) error {
+func (s *LinkSession) Resize(cols, rows int) error {
 	if s.closed.Load() {
 		return io.ErrClosedPipe
 	}
@@ -836,10 +832,10 @@ func clampInt(v, lo, hi int) int {
 }
 
 // Size 返回当前 PTY 尺寸。
-func (s *Session) Size() (int, int) { return int(s.width.Load()), int(s.height.Load()) }
+func (s *LinkSession) Size() (int, int) { return int(s.width.Load()), int(s.height.Load()) }
 
 // Read 读取远端输出；超时返回 (0, nil)。
-func (s *Session) Read(p []byte, timeout time.Duration) (int, error) {
+func (s *LinkSession) Read(p []byte, timeout time.Duration) (int, error) {
 	deadline := time.NewTimer(timeout)
 	defer deadline.Stop()
 	for {
@@ -872,7 +868,7 @@ func (s *Session) Read(p []byte, timeout time.Duration) (int, error) {
 }
 
 // Write 写数据到远端通道（遵守远端窗口与最大包长）。
-func (s *Session) Write(p []byte, timeout time.Duration) (int, error) {
+func (s *LinkSession) Write(p []byte, timeout time.Duration) (int, error) {
 	deadline := time.Now().Add(timeout)
 	written := 0
 	for len(p) > 0 {
@@ -916,7 +912,7 @@ func (s *Session) Write(p []byte, timeout time.Duration) (int, error) {
 	return written, nil
 }
 
-func (s *Session) readLoop() {
+func (s *LinkSession) readLoop() {
 	defer s.markClosed()
 	for {
 		pkt, err := s.t.readPacket()
@@ -1016,7 +1012,7 @@ func (s *Session) readLoop() {
 	}
 }
 
-func (s *Session) finishRead() {
+func (s *LinkSession) finishRead() {
 	s.inMu.Lock()
 	s.inEOF = true
 	s.inMu.Unlock()
@@ -1026,7 +1022,7 @@ func (s *Session) finishRead() {
 	}
 }
 
-func (s *Session) markClosed() {
+func (s *LinkSession) markClosed() {
 	s.closed.Store(true)
 	s.kaOnce.Do(func() { close(s.kaStop) })
 	s.inMu.Lock()
@@ -1038,7 +1034,7 @@ func (s *Session) markClosed() {
 	}
 }
 
-func (s *Session) keepaliveLoop(interval time.Duration) {
+func (s *LinkSession) keepaliveLoop(interval time.Duration) {
 	tk := time.NewTicker(interval)
 	defer tk.Stop()
 	for {
@@ -1061,7 +1057,7 @@ func (s *Session) keepaliveLoop(interval time.Duration) {
 	}
 }
 
-func (s *Session) globalRequest(payload []byte, timeout time.Duration) error {
+func (s *LinkSession) globalRequest(payload []byte, timeout time.Duration) error {
 	s.reqOrder.Lock()
 	defer s.reqOrder.Unlock()
 	if s.closed.Load() {
@@ -1098,7 +1094,7 @@ func (s *Session) globalRequest(payload []byte, timeout time.Duration) error {
 }
 
 // Close 关闭会话与底层 TCP 连接（幂等）。
-func (s *Session) Close() error {
+func (s *LinkSession) Close() error {
 	s.closed.Store(true)
 	s.kaOnce.Do(func() { close(s.kaStop) })
 	s.finishRead()

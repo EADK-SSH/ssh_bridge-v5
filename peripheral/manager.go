@@ -10,23 +10,34 @@ import (
 	"strings"
 	"sync"
 
-	"ssh-bridge-v5/api/schema"
-	"ssh-bridge-v5/core/version"
 	"ssh-bridge-v5/peripheral/discovery"
 	"ssh-bridge-v5/peripheral/nfs"
 	"ssh-bridge-v5/peripheral/share"
 	"ssh-bridge-v5/peripheral/tcp_forward"
 	"ssh-bridge-v5/peripheral/tftp"
-	"ssh-bridge-v5/service/device"
 )
 
+// ButtonBrief 是外围发现/扫描需要的最小按钮摘要（由装配层从 service/device 提取后注入）。
+type ButtonBrief struct {
+	ID     string
+	Label  string
+	Enable bool
+}
+
 // Options 构造外围服务管理器。
+//
+// peripheral 不直接依赖 api/schema 或 service/device：配置快照、入站端口、
+// 平台标识、版本和按钮提取均由装配层以回调/字符串注入（§3.9）。
 type Options struct {
-	Store    *schema.Store
-	WorkDir  string
-	ExeDir   string
-	HostIP   func() string
-	HTTPPort func() int
+	Snapshot       func() map[string]any
+	InboundSSH     func() (bool, int)
+	ExtractButtons func(entry map[string]any) []ButtonBrief
+	OSName         string
+	Version        string
+	WorkDir        string
+	ExeDir         string
+	HostIP         func() string
+	HTTPPort       func() int
 }
 
 // Manager 持有全部外围服务实例。
@@ -47,10 +58,6 @@ type Manager struct {
 func New(opts Options) *Manager {
 	if opts.WorkDir == "" {
 		opts.WorkDir = "."
-	}
-	if opts.HTTPPort == nil && opts.Store != nil {
-		s := opts.Store
-		opts.HTTPPort = func() int { return s.HTTPPort() }
 	}
 	return &Manager{
 		opts: opts,
@@ -111,10 +118,10 @@ func boardNames(snap map[string]any) []string {
 
 // Apply 从 Store 快照重新应用全部外围服务配置。
 func (m *Manager) Apply() {
-	if m.opts.Store == nil {
+	if m.opts.Snapshot == nil {
 		return
 	}
-	snap := m.opts.Store.Snapshot()
+	snap := m.opts.Snapshot()
 	def := mapOf(snap, "default")
 	tftpSec := mapOf(snap, "tftp")
 	shareSec := mapOf(snap, "share")
@@ -235,10 +242,10 @@ func (m *Manager) HostIP() string {
 
 // discoveryPayload 组装发现应答（只包含 discoverable=true 的通道摘要）。
 func (m *Manager) discoveryPayload(proto string) map[string]any {
-	if m.opts.Store == nil {
+	if m.opts.Snapshot == nil {
 		return nil
 	}
-	snap := m.opts.Store.Snapshot()
+	snap := m.opts.Snapshot()
 	def := mapOf(snap, "default")
 	alias := strOf(def, "alias", "")
 	if alias == "" {
@@ -256,7 +263,10 @@ func (m *Manager) discoveryPayload(proto string) map[string]any {
 				continue
 			}
 			bs := []map[string]any{}
-			btns, _, _ := device.ExtractButtons(ent)
+			var btns []ButtonBrief
+			if m.opts.ExtractButtons != nil {
+				btns = m.opts.ExtractButtons(ent)
+			}
 			for _, b := range btns {
 				if len(bs) >= 64 {
 					break
@@ -266,12 +276,15 @@ func (m *Manager) discoveryPayload(proto string) map[string]any {
 			boards = append(boards, map[string]any{"name": name, "type": sec, "buttons": bs})
 		}
 	}
-	_, inboundPort := m.opts.Store.InboundSSH()
+	inboundPort := 0
+	if m.opts.InboundSSH != nil {
+		_, inboundPort = m.opts.InboundSSH()
+	}
 	return map[string]any{
 		"alias":              alias,
 		"http_port":          m.httpPort(),
-		"version":            version.Version,
-		"platform":           m.opts.Store.Env().OS,
+		"version":            m.opts.Version,
+		"platform":           m.opts.OSName,
 		"boards":             boards,
 		"inbound_ssh_port":   inboundPort,
 		"inbound_ssh_shared": true,
@@ -334,8 +347,8 @@ func (m *Manager) LocalIPs() []map[string]any {
 // Scan 组装 /agent/scan 响应：本机 IP、候选板卡、登录候选、通道按钮摘要与能力摘要。
 func (m *Manager) Scan() map[string]any {
 	snap := map[string]any{}
-	if m.opts.Store != nil {
-		snap = m.opts.Store.Snapshot()
+	if m.opts.Snapshot != nil {
+		snap = m.opts.Snapshot()
 	}
 	def := mapOf(snap, "default")
 	loginCands := []map[string]any{}
@@ -355,7 +368,10 @@ func (m *Manager) Scan() map[string]any {
 		for name, raw := range mapOf(snap, sec) {
 			ent, _ := raw.(map[string]any)
 			bs := []map[string]any{}
-			extBtns, _, _ := device.ExtractButtons(ent)
+			var extBtns []ButtonBrief
+			if m.opts.ExtractButtons != nil {
+				extBtns = m.opts.ExtractButtons(ent)
+			}
 			for _, b := range extBtns {
 				if len(bs) >= 64 {
 					break

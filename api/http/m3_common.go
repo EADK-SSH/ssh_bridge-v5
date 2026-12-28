@@ -9,11 +9,9 @@ import (
 	"net/url"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"ssh-bridge-v5/core/bridge"
 	"ssh-bridge-v5/core/lock"
-	"ssh-bridge-v5/core/probe"
 	"ssh-bridge-v5/service/events"
 )
 
@@ -367,34 +365,14 @@ func (s *Server) recordHTTPEvent(r *http.Request, body map[string]any, cw *captu
 // ---- 文本解码与 output 裁剪 ----
 
 func decodeChannelText(data []byte, encoding string) string {
-	switch strings.ToLower(encoding) {
-	case "latin1":
-		var b strings.Builder
-		for _, c := range data {
-			b.WriteRune(rune(c))
-		}
-		return b.String()
-	case "utf-8", "utf8", "":
-		return strings.ToValidUTF8(string(data), "\uFFFD")
-	default:
-		// gbk 需要码表；当前按 UTF-8 容错解码（不引入外部依赖）。
-		return strings.ToValidUTF8(string(data), "\uFFFD")
-	}
+	return bridge.DecodeText(data, encoding)
 }
 
-const maxWaitOutputBytes = 262144
+const maxWaitOutputBytes = bridge.MaxWaitOutputBytes
 
 // trimOutputTail 把已解码文本按 UTF-8 字节数裁剪到 ≤max，保留尾部并保持整字符。
 func trimOutputTail(s string, max int) (string, bool) {
-	if len(s) <= max {
-		return s, false
-	}
-	b := []byte(s)
-	start := len(b) - max
-	for start < len(b) && !utf8.RuneStart(b[start]) {
-		start++
-	}
-	return string(b[start:]), true
+	return bridge.TrimOutputTail(s, max)
 }
 
 // parseNonNegInt 严格解析 JSON 非负整数。
@@ -429,7 +407,7 @@ func queryFirst(q url.Values, keys ...string) (string, string, bool) {
 
 func channelProbeState(ch *bridge.SerialChannel) string {
 	if ch == nil {
-		return probe.StateDisconnected
+		return bridge.StateDisconnected
 	}
 	return ch.ProbeState()
 }
