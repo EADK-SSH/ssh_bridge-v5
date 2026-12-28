@@ -84,7 +84,7 @@
     var firstLine = trimmed.split(/\r?\n/)[0].trim();
     var declaredLua = /^(--lua|#!lua)(\s|$)/.test(firstLine);
     if (!declaredLua && /(^|\n)\s*(local\s+[A-Za-z_]|function\s+[A-Za-z_(]|channel\.[A-Za-z_]|if\s+.+\s+then\b|for\s+.+\s+do\b|print\s*\()/m.test(s)) {
-      return "Lua 脚本首行必须为 --lua 或 #!lua";
+      return t("lua_header_required");
     }
     return "";
   }
@@ -516,8 +516,8 @@
     ]);
     editCard.appendChild(form);
     editCard.appendChild(el("div", { class: "row" }, [
-      el("button", { class: "btn primary", text: t("save"), onclick: function () { saveScript(false); } }),
-      el("button", { class: "btn", text: t("script_save_test"), onclick: function () { saveScript(true); } }),
+      el("button", { class: "btn primary", text: t("save"), onclick: function () { return SB.exclusive(this, function () { return saveScript(false); }); } }),
+      el("button", { class: "btn", text: t("script_save_test"), onclick: function () { return SB.exclusive(this, function () { return saveScript(true); }); } }),
       el("button", { class: "btn", text: t("script_new"), onclick: function () { selectScript(null); } })
     ]));
 

@@ -204,7 +204,7 @@
       if (S.ws !== ws) return;
       S.ws = null;
       if (ev.code === 4001) {
-        SB.toast("日志游标已重置，正在重载当前视图…");
+        SB.toast(t("log_epoch_reset"));
         loadHistory(false).then(function () { if (S.current) openWS(); });
         return;
       }
@@ -263,13 +263,13 @@
       S.term && S.term.scrollBottom();
       for (var i = 0; i < out.length; i += 65536) sendText(out.slice(i, i + 65536));
     };
-    if (/[\r\n]/.test(txt)) SB.modalConfirm(t("confirm_title"), "检测到多行粘贴，确认发送？(" + txt.length + " chars)", go);
+    if (/[\r\n]/.test(txt)) SB.modalConfirm(t("confirm_title"), t("paste_multi_confirm", { n: txt.length }), go);
     else go();
   }
   function pasteFromClipboard() {
     if (navigator.clipboard && navigator.clipboard.readText) {
-      navigator.clipboard.readText().then(handlePasteText, function () { SB.toast("无法读取剪贴板，请使用 Ctrl+Shift+V / 右键粘贴"); });
-    } else SB.toast("浏览器不支持读取剪贴板，请使用粘贴快捷键");
+      navigator.clipboard.readText().then(handlePasteText, function () { SB.toast(t("clipboard_denied")); });
+    } else SB.toast(t("clipboard_unsupported"));
   }
   function handleTermInput(data) {
     if (!S.current) return;
@@ -373,7 +373,7 @@
   function openOrCloseSerial() {
     if (!S.current) return;
     var ch = chOf(); if (!ch) return;
-    if (isLink(ch)) { SB.toast("SSH Link 使用重连接口"); return; }
+    if (isLink(ch)) { SB.toast(t("link_use_reconnect")); return; }
     var closing = !!ch.want_open;
     var path = closing ? "/serial/close" : "/serial/open";
     SB.api(path, { method: "POST", body: withSid({ board: S.current }), headers: lockedHeaders() }).then(function (r) {
@@ -436,11 +436,11 @@
     if (!S.current) return;
     var ch = chOf(); if (!ch) return;
     var host = SB.input(ch.target_host || ""), port = SB.input(ch.target_port || 22, { type: "number" });
-    var user = SB.input(ch.target_username || ""), pass = SB.input("", { type: "password", placeholder: "留空保持不变" });
+    var user = SB.input(ch.target_username || ""), pass = SB.input("", { type: "password", placeholder: t("keep_password_placeholder") });
     var disc = SB.checkbox(!!ch.discoverable, "discoverable"), ts = SB.checkbox(!!ch.timestamp, t("timestamp"));
     var form = el("div", { class: "form-grid" }, [
       SB.field(t("target_host"), host, { name: "target_host" }), SB.field(t("target_port"), port, { name: "target_port" }),
-      SB.field(t("username"), user, { name: "target_username" }), SB.field(t("password"), pass, { name: "target_password", help: "留空不改动已保存密码" }),
+      SB.field(t("username"), user, { name: "target_username" }), SB.field(t("password"), pass, { name: "target_password", help: t("keep_password_help") }),
       SB.field("discoverable", disc, { name: "discoverable" }), SB.field(t("timestamp"), ts, { name: "timestamp" }), SB.formMsg()
     ]);
     SB.openModal({
@@ -469,11 +469,11 @@
       var typ = typSel.value;
       var fields = {};
       if (typ === "board") {
-        fields.device = SB.input(preset.device || "", { placeholder: "/dev/ttyUSB0 或 COM3" });
+        fields.device = SB.input(preset.device || "", { placeholder: t("serial_device_placeholder") });
         fields.baudrate = SB.input(preset.baudrate || 115200, { type: "number" });
         fields.auto_open = SB.checkbox(preset.auto_open !== false, t("auto_open"));
         formBox.appendChild(el("div", { class: "form-grid" }, [
-          SB.field(t("device"), fields.device, { name: "serial_device", help: "串口设备路径" }),
+          SB.field(t("device"), fields.device, { name: "serial_device", help: t("serial_device_help") }),
           SB.field(t("baudrate"), fields.baudrate, { name: "baudrate" }),
           SB.field(t("auto_open"), fields.auto_open, { name: "auto_open" }), msg
         ]));
@@ -610,7 +610,7 @@
     var keys = SB.input("", { placeholder: t("keys_placeholder") }), once = SB.checkbox(true, t("once"));
     var dur = SB.input("7.0", { type: "number" }), iv = SB.input("0.1", { type: "number" });
     var form = el("div", { class: "form-grid" }, [
-      SB.field(t("send_keys"), keys, { name: "keys", help: "支持 <enter> <ctrl-c> <up> <tab> <esc> 等 token" }),
+      SB.field(t("send_keys"), keys, { name: "keys", help: t("keys_help") }),
       SB.field(t("once"), once, { name: "once" }), SB.field(t("duration"), dur, { name: "duration" }), SB.field(t("interval"), iv, { name: "interval" }), SB.formMsg()
     ]);
     SB.openModal({
@@ -675,7 +675,7 @@
     var cm = $("ctx-menu"); if (!cm) return;
     SB.clear(cm);
     var items = [
-      [t("copy_local"), copyLocal], ["粘贴", pasteFromClipboard], [t("find"), openFind],
+      [t("copy_local"), copyLocal], [t("paste"), pasteFromClipboard], [t("find"), openFind],
       [t("clear_view"), function () { if (S.term) { S.term.reset(); measureSizes(); } }],
       [t("send_file"), startSendFile], [t("send_keys"), openSendKeys], [t("fullscreen_term"), termFullscreen]
     ];
@@ -701,7 +701,7 @@
       var probe = S.current ? SB.App.probeOf(S.current) : null;
       var isShell = probe && (probe.state === "shell");
       ui.sttyBtn.disabled = !isShell;
-      ui.sttyBtn.title = isShell ? t("stty_confirm") : "仅 shell 状态可用（当前探测状态: " + ((probe && probe.state) || "unknown") + "）";
+      ui.sttyBtn.title = isShell ? t("stty_confirm") : t("stty_shell_only_title", { state: (probe && probe.state) || "unknown" });
     }
     if (ui.sendBtn) ui.sendBtn.disabled = !S.current || sendBusy;
     if (ui.protoSel) {
@@ -726,7 +726,7 @@
     var parts = [
       ch.name || "-", isLink(ch) ? "SSH Link" : "Serial", ch.connected ? t("online") : t("offline"),
       "RX " + SB.fmtBytes(ch.rx_bytes || 0), "TX " + SB.fmtBytes(ch.tx_bytes || 0),
-      t("ws_ready").replace("WS 已连接", "WS").replace(" connected", "") + ": " + (S.wsState || S.wsStateKey),
+      "WS: " + (S.wsState || S.wsStateKey),
       t("encoding") + ":" + (ch.encoding || "utf-8"), "pos:", lock
     ];
     parts.forEach(function (p, i) {
@@ -782,8 +782,8 @@
     var btnDlRaw = el("button", { class: "btn", text: t("download_raw"), onclick: function () { if (!S.current) return; SB.downloadAuth("/log/download?" + addrQuery(S.current, "raw=1"), S.current + "-raw.log"); } });
 
     var toolbar1 = el("div", { class: "toolbar dash-toolbar" }, [
-      el("div", { class: "tool-group" }, [el("span", { class: "tool-label", text: "通道" }), btnOpen, btnReconnect, btnCfg, btnDelete]),
-      el("div", { class: "tool-group" }, [el("span", { class: "tool-label", text: "日志" }), btnReload, btnFull, btnClearLocal, btnClearServer, btnDl, btnDlRaw])
+      el("div", { class: "tool-group" }, [el("span", { class: "tool-label", text: t("tool_channel") }), btnOpen, btnReconnect, btnCfg, btnDelete]),
+      el("div", { class: "tool-group" }, [el("span", { class: "tool-label", text: t("tool_log") }), btnReload, btnFull, btnClearLocal, btnClearServer, btnDl, btnDlRaw])
     ]);
 
     ui.protoSel = el("select", { class: "input small-input", title: t("protocol"), "aria-label": t("protocol") });
@@ -803,10 +803,10 @@
     var btnFs = el("button", { class: "btn", text: t("fullscreen_term"), onclick: termFullscreen });
     var toolbar2 = el("div", { class: "toolbar dash-toolbar" }, [
       el("div", { class: "tool-group" }, [el("span", { class: "tool-label", text: t("send_file") }), ui.protoSel, ui.sendBtn, btnKeys, btnUpload]),
-      el("div", { class: "tool-group" }, [el("span", { class: "tool-label", text: "视图" }), btnFind, btnCopy, btnFontDec, btnFontInc, modeSel, btnFs])
+      el("div", { class: "tool-group" }, [el("span", { class: "tool-label", text: t("tool_view") }), btnFind, btnCopy, btnFontDec, btnFontInc, modeSel, btnFs])
     ]);
 
-    ui.wrap = el("div", { id: "term-wrap", class: "term-wrap", tabindex: "0", title: "终端：键盘输入直达通道" }, [el("pre", { class: "term serial" })]);
+    ui.wrap = el("div", { id: "term-wrap", class: "term-wrap", tabindex: "0", title: t("term_wrap_title") }, [el("pre", { class: "term serial" })]);
     ui.btnBottom = el("button", { class: "btn small bottom-btn hidden", text: "↓ " + t("bottom"), onclick: function () { if (S.term) { S.term.autoScroll = true; S.term.scrollBottom(); updateAutoScroll(true); ui.wrap.scrollTop = ui.wrap.scrollHeight; } } });
     ui.wrap.appendChild(ui.btnBottom);
 
@@ -814,7 +814,7 @@
     ui.sttyBtn = el("button", { class: "btn", text: t("stty"), disabled: true, onclick: function () {
       if (!S.current) return;
       var probe = SB.App.probeOf(S.current);
-      if (!probe || probe.state !== "shell") { SB.toast("仅 shell 状态可发送 stty sane"); return; }
+      if (!probe || probe.state !== "shell") { SB.toast(t("stty_shell_only")); return; }
       SB.modalConfirm("stty sane", t("stty_confirm"), function () { runCommand("stty sane"); });
     } });
     var cmdbar = el("div", { class: "cmdbar" }, [ui.cmd, el("button", { class: "btn primary", text: t("send_cmd"), onclick: function () { runCommand(ui.cmd.value); ui.cmd.value = ""; } }), ui.sttyBtn]);
@@ -860,10 +860,10 @@
   function measureSizes() { setTermSizes(); updateStatusBar(); }
   function runCommand(cmd) {
     if (!S.current) { SB.toast(t("select_channel_first")); return; }
-    if (!cmd) { SB.toast("命令不能为空"); return; }
+    if (!cmd) { SB.toast(t("cmd_empty")); return; }
     SB.api("/command", { method: "POST", body: withSid(addrBody(S.current, { command: cmd })), headers: lockedHeaders() }).then(function (r) {
       if (r.status === 202) SB.toast(t("success"));
-      else if (r.status === 423 && r.data) SB.toast("通道被 Agent 锁占用：" + (r.data.session_id || "") + "，剩余 " + SB.fmtMs(r.data.expires_in_ms || 0));
+      else if (r.status === 423 && r.data) SB.toast(t("cmd_locked", { sid: r.data.session_id || "", ms: SB.fmtMs(r.data.expires_in_ms || 0) }));
       else SB.toast(t("send_failed") + ": " + SB.jerr(r));
     });
   }

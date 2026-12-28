@@ -90,7 +90,20 @@
       batch_note: "批量启停逐个调用对应 config 接口；Tunnel 仍需手动启动/停止，enable 仅代表配置意愿。",
       confirm_start_update: "确认开始检查并执行系统升级？升级期间请勿关闭服务。", confirm_force_update: "确认强制重新下载并安装升级包？",
       upload_hint_choose: "请选择文件", modal_loading: "处理中…", legacy: "旧兼容",
-      legacy_notice: "检测到旧 actions/relay_actions（兼容只读，执行时优先于 buttons）；新按钮请使用上方统一 buttons 列表。"
+      legacy_notice: "检测到旧 actions/relay_actions（兼容只读，执行时优先于 buttons）；新按钮请使用上方统一 buttons 列表。",
+      token_prompt: "需要访问令牌 (web.token)", expire_banner: "当前版本（{version}）已超过 {days} 天有效期，业务 API 已停用。请前往配置中心的“系统升级”自助升级，或访问 {releases} 手动下载完整安装包。",
+      log_epoch_reset: "日志游标已重置，正在重载当前视图…", paste_multi_confirm: "检测到多行粘贴，确认发送？({n} chars)",
+      clipboard_denied: "无法读取剪贴板，请使用 Ctrl+Shift+V / 右键粘贴", clipboard_unsupported: "浏览器不支持读取剪贴板，请使用粘贴快捷键",
+      link_use_reconnect: "SSH Link 使用重连接口", keep_password_placeholder: "留空保持不变", keep_password_help: "留空不改动已保存密码",
+      serial_device_placeholder: "/dev/ttyUSB0 或 COM3", serial_device_help: "串口设备路径", keys_help: "支持 <enter> <ctrl-c> <up> <tab> <esc> 等 token",
+      paste: "粘贴", stty_shell_only_title: "仅 shell 状态可用（当前探测状态: {state}）", stty_shell_only: "仅 shell 状态可发送 stty sane",
+      tool_channel: "通道", tool_log: "日志", tool_view: "视图", term_wrap_title: "终端：键盘输入直达通道",
+      cmd_empty: "命令不能为空", cmd_locked: "通道被 Agent 锁占用：{sid}，剩余 {ms}",
+      search_fields: "搜索字段…", json_syntax_error: "JSON 语法错误: {err}", macros_help: "JSON 数组", macros_invalid_json: "macros 不是合法 JSON",
+      feedback_kind_msg: "消息", feedback_kind_advice: "建议", feedback_kind_bug: "问题", feedback_kind_feature: "功能",
+      update_phase: "阶段", update_current_version: "当前版本", update_latest_version: "线上版本", update_notes: "更新说明",
+      lua_header_required: "Lua 脚本首行必须为 --lua 或 #!lua", menu: "菜单", main_nav: "主导航", conn_status: "连接状态",
+      sidebar: "侧栏", close_modal: "关闭", quick_controls: "快捷开关", processing: "处理中…", upload_files_count: "共 {n} 个文件"
     },
     "en": {
       loading: "Loading…", refresh: "Refresh", save: "Save", cancel: "Cancel", confirm: "Confirm", ok: "OK", close: "Close",
@@ -179,7 +192,20 @@
       batch_note: "Batch toggle calls each config API in turn; Tunnel still starts/stops manually, enable only records intent.",
       confirm_start_update: "Check and start system update now? Keep the service running during update.", confirm_force_update: "Force re-download and install the update package?",
       upload_hint_choose: "Choose a file", modal_loading: "Working…", legacy: "Legacy",
-      legacy_notice: "Legacy actions/relay_actions detected (read-only compatibility; lookup takes priority over buttons). Use the unified buttons list for new buttons."
+      legacy_notice: "Legacy actions/relay_actions detected (read-only compatibility; lookup takes priority over buttons). Use the unified buttons list for new buttons.",
+      token_prompt: "Access token required (web.token)", expire_banner: "This build ({version}) is beyond the {days}-day validity window; business APIs are disabled. Use System update in Config, or download the full package from {releases}.",
+      log_epoch_reset: "Log cursor reset; reloading the current view…", paste_multi_confirm: "Multi-line paste detected. Send {n} chars?",
+      clipboard_denied: "Clipboard read denied; use Ctrl+Shift+V or right-click paste", clipboard_unsupported: "Browser does not support clipboard read; use paste shortcut",
+      link_use_reconnect: "Use Reconnect for SSH Link", keep_password_placeholder: "Leave blank to keep", keep_password_help: "Leave blank to keep the saved password",
+      serial_device_placeholder: "/dev/ttyUSB0 or COM3", serial_device_help: "Serial device path", keys_help: "Tokens like <enter> <ctrl-c> <up> <tab> <esc>",
+      paste: "Paste", stty_shell_only_title: "Shell state only (current probe state: {state})", stty_shell_only: "stty sane is allowed only in shell state",
+      tool_channel: "Channel", tool_log: "Log", tool_view: "View", term_wrap_title: "Terminal: keyboard input goes straight to the channel",
+      cmd_empty: "Command cannot be empty", cmd_locked: "Channel locked by Agent: {sid}, remaining {ms}",
+      search_fields: "Search fields…", json_syntax_error: "JSON syntax error: {err}", macros_help: "JSON array", macros_invalid_json: "macros is not valid JSON",
+      feedback_kind_msg: "Message", feedback_kind_advice: "Suggestion", feedback_kind_bug: "Bug", feedback_kind_feature: "Feature",
+      update_phase: "Phase", update_current_version: "Current version", update_latest_version: "Latest version", update_notes: "Release notes",
+      lua_header_required: "Lua scripts must start with --lua or #!lua", menu: "Menu", main_nav: "Main navigation", conn_status: "Connection status",
+      sidebar: "Sidebar", close_modal: "Close", quick_controls: "Quick controls", processing: "Working…", upload_files_count: "{n} file(s)"
     }
   };
 
@@ -247,7 +273,7 @@
     state.modalOnOk = onOk;
     var closeFn = function () { m.classList.add("hidden"); state.modalOnOk = null; state.modalBusy = false; };
     var cancelFn = function () { if (opts.onCancel) { try { opts.onCancel(); } catch (e) {} } closeFn(); };
-    if (!opts.hideCancel) actions.appendChild(el("button", { class: "btn", text: opts.cancelText || t("cancel"), onclick: cancelFn }));
+    if (!opts.hideCancel) actions.appendChild(el("button", { class: "btn", id: "modal-cancel", text: opts.cancelText || t("cancel"), onclick: cancelFn }));
     if (!opts.hideOk) {
       var okBtn = el("button", { class: "btn " + (opts.danger ? "danger" : "primary"), text: opts.okText || t("ok"), id: "modal-ok" });
       okBtn.onclick = function () {
@@ -294,7 +320,7 @@
     return fetch(path, { method: opts.method || (body != null ? "POST" : "GET"), headers: headers, body: body, cache: "no-store", signal: opts.signal })
       .then(function (resp) {
         if (resp.status === 401 && !opts._retried) {
-          var tok = window.prompt("需要访问令牌 (web.token)", state.token || "");
+          var tok = window.prompt(t("token_prompt"), state.token || "");
           if (tok) {
             state.token = tok.trim(); localStorage.setItem("sb_token", state.token);
             opts._retried = true; return api(path, opts);
@@ -544,6 +570,42 @@
       s("--ok", "#1a7f37"); s("--warn", "#9a6700"); s("--err", "#cf222e");
     }
   }
+  function setBusy(btn, busy) {
+    if (!btn) return;
+    if (busy) {
+      if (btn.dataset.busy === "1") return;
+      btn.dataset.busy = "1";
+      btn.dataset.oldText = btn.textContent;
+      btn.disabled = true;
+      btn.classList.add("is-busy");
+      btn.textContent = t("processing");
+    } else {
+      btn.dataset.busy = "0";
+      btn.disabled = false;
+      btn.classList.remove("is-busy");
+      if (btn.dataset.oldText != null) {
+        btn.textContent = btn.dataset.oldText;
+        delete btn.dataset.oldText;
+      }
+    }
+  }
+  function exclusive(btn, fn) {
+    if (btn && btn.dataset.busy === "1") return Promise.resolve();
+    setBusy(btn, true);
+    var done = function () { setBusy(btn, false); };
+    try {
+      var r = fn();
+      if (r && typeof r.then === "function") {
+        return r.then(function (v) { done(); return v; }, function (e) { done(); toast(String((e && e.message) || e)); });
+      }
+      done();
+      return Promise.resolve(r);
+    } catch (e) {
+      done();
+      toast(String((e && e.message) || e));
+      return Promise.resolve();
+    }
+  }
   function applyUI() {
     document.documentElement.lang = state.ui.lang === "en" ? "en" : "zh-CN";
     document.documentElement.dataset.density = state.ui.density || "comfortable";
@@ -562,6 +624,7 @@
     document.querySelectorAll(".sidenav a").forEach(function (a) { a.classList.toggle("active", a.dataset.page === cur); });
     document.querySelectorAll(".topnav a").forEach(function (a) { a.classList.toggle("active", a.dataset.nav === cur); });
     document.querySelectorAll("[data-title-i18n]").forEach(function (n) { n.title = t(n.getAttribute("data-title-i18n")); n.setAttribute("aria-label", n.title); });
+    document.querySelectorAll("[data-aria-i18n]").forEach(function (n) { n.setAttribute("aria-label", t(n.getAttribute("data-aria-i18n"))); });
     var cq = $("channel-quick"); if (cq) {
       var curName = state.current;
       clear(cq); cq.appendChild(el("option", { value: "", text: t("current_channel") }));
@@ -599,7 +662,7 @@
   function showExpireBanner(h) {
     var box = $("expire-banner"); if (!box) return;
     clear(box);
-    box.appendChild(el("div", { class: "notice error", text: "当前版本（" + (h.version || "") + "）已超过 " + (h.expire_days || 180) + " 天有效期，业务 API 已停用。请前往配置中心的“系统升级”自助升级，或访问 " + (h.releases || "") + " 手动下载完整安装包。" }));
+    box.appendChild(el("div", { class: "notice error", text: t("expire_banner", { version: h.version || "", days: h.expire_days || 180, releases: h.releases || "" }) }));
   }
 
   window.SB = {
@@ -609,6 +672,6 @@
     field: field, input: input, textarea: textarea, checkbox: checkbox, select: select, formMsg: formMsg, badge: badge, card: card,
     fmtBytes: fmtBytes, fmtMs: fmtMs, debounce: debounce, copyText: copyText, downloadBlob: downloadBlob, downloadAuth: downloadAuth,
     getPath: getPath, setPath: setPath, md5Hex: md5Hex, authHeaders: authHeaders,
-    applyTheme: applyTheme, applyUI: applyUI, saveUI: saveUI, setConn: setConn, loadBoot: loadBoot, showExpireBanner: showExpireBanner
+    applyTheme: applyTheme, applyUI: applyUI, saveUI: saveUI, setConn: setConn, loadBoot: loadBoot, showExpireBanner: showExpireBanner, setBusy: setBusy, exclusive: exclusive
   };
 })();

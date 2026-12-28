@@ -730,8 +730,11 @@ func (s *Server) serveHelp(w http.ResponseWriter, r *http.Request, channel strin
 func (s *Server) handleAgentHelp(w http.ResponseWriter, r *http.Request) {
 	// 浏览器地址栏/链接直接打开裸 /agent-help（或 /help、/docs 别名）时进入 Web UI
 	// 手册页；脚本/Agent 客户端默认仍得到 Markdown，显式 format=html 得到独立 HTML。
-	if r.URL.RawQuery == "" && strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Mode")), "navigate") &&
-		s.webEnabled() && s.opts.ShellHTML != nil {
+	// 真实浏览器导航带 Sec-Fetch-Mode=lax/navigate 或 Upgrade-Insecure-Requests:1；
+	// 无头浏览器经 CDP Page.navigate 时只带后者。
+	browserNav := strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Mode")), "navigate") ||
+		strings.TrimSpace(r.Header.Get("Upgrade-Insecure-Requests")) == "1"
+	if r.URL.RawQuery == "" && browserNav && s.webEnabled() && s.opts.ShellHTML != nil {
 		s.writeWebShell(w, r, "agent-help", "Agent 手册 · SSH Bridge")
 		return
 	}

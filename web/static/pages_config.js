@@ -109,7 +109,7 @@
       SB.modalClose(); if (onDone) onDone(res);
     }).catch(function (e) {
       var msg = String(e && e.message || e);
-      SB.toast(msg.indexOf("canceled") >= 0 || msg.indexOf("取消") >= 0 ? t("upload_canceled") : t("upload_failed") + ": " + msg);
+      SB.toast(msg.indexOf("canceled") >= 0 || msg.indexOf("cancel") >= 0 ? t("upload_canceled") : t("upload_failed") + ": " + msg);
       SB.modalClose(); if (onDone) onDone(null);
     });
   }
@@ -144,13 +144,13 @@
         pr.txt.textContent = SB.fmtBytes(sent) + " / " + SB.fmtBytes(total) + " (" + pct + "%)";
       }
     };
-    var body = el("div", {}, [el("div", { class: "muted", text: (dir || "/") + " · " + files.length + " file(s)" }), pr.wrap]);
+    var body = el("div", {}, [el("div", { class: "muted", text: (dir || "/") + " · " + t("upload_files_count", { n: files.length }) }), pr.wrap]);
     SB.openModal({ title: t("upload_title"), body: body, hideOk: true, cancelText: t("cancel_upload"), onCancel: function () { if (opts._cancel) opts._cancel(); } });
     uploadMultipart(files, dir, opts).then(function (res) {
       SB.toast(t("upload_done")); SB.modalClose(); if (onDone) onDone(res);
     }).catch(function (e) {
       var msg = String(e && e.message || e);
-      SB.toast(msg.indexOf("取消") >= 0 || msg.indexOf("canceled") >= 0 ? t("upload_canceled") : t("upload_failed") + ": " + msg);
+      SB.toast(msg.indexOf("cancel") >= 0 || msg.indexOf("canceled") >= 0 ? t("upload_canceled") : t("upload_failed") + ": " + msg);
       SB.modalClose(); if (onDone) onDone(null);
     });
   }
@@ -204,24 +204,26 @@
         SB.formMsg(),
         el("div", { class: "row" }, [
           el("button", { class: "btn primary", text: t("save_basic"), onclick: function () {
-            SB.clearFormErrors(form);
-            var body = {};
-            if (alias.value !== (b.alias || "")) body.alias = alias.value;
-            if (String(httpPort.value) !== String(b.http_port != null ? b.http_port : "")) body.http_port = parseInt(httpPort.value, 10);
-            var inbObj = { enable: inbEnable.querySelector("input").checked, port: parseInt(inbPort.value, 10) };
-            if (inbObj.enable !== !!inb.enable || inbObj.port !== parseInt(inb.port != null ? inb.port : 2222, 10)) body.inbound_ssh = inbObj;
-            if (navSel.value !== (b.nav_open || "same")) body.nav_open = navSel.value;
-            if (autoDisc.querySelector("input").checked !== !!b.auto_discover_serial) body.auto_discover_serial = autoDisc.querySelector("input").checked;
-            if (autoFollow.querySelector("input").checked !== !!b.auto_follow_active) body.auto_follow_active = autoFollow.querySelector("input").checked;
-            if (bnCidr.value !== (bn.cidr || "") || bnHost.value !== (bn.host_ip || "")) body.board_net = { cidr: bnCidr.value, host_ip: bnHost.value };
-            if (anCidr.value !== (an.cidr || "") || anHost.value !== (an.host_ip || "")) body.agent_net = { cidr: anCidr.value, host_ip: anHost.value };
-            if (!Object.keys(body).length) { SB.toast(t("none")); return; }
-            SB.api("/config/basic", { method: "POST", body: body }).then(function (rr) {
-              if (rr.status === 200) {
-                SB.toast(t("config_saved") + (rr.data && rr.data.reload_hint ? " · " + rr.data.reload_hint : ""));
-                if (body.nav_open) { S.ui.nav_open = body.nav_open; SB.applyUI(); }
-                renderConfig(root);
-              } else SB.setFormError(form, rr);
+            return SB.exclusive(this, function () {
+              SB.clearFormErrors(form);
+              var body = {};
+              if (alias.value !== (b.alias || "")) body.alias = alias.value;
+              if (String(httpPort.value) !== String(b.http_port != null ? b.http_port : "")) body.http_port = parseInt(httpPort.value, 10);
+              var inbObj = { enable: inbEnable.querySelector("input").checked, port: parseInt(inbPort.value, 10) };
+              if (inbObj.enable !== !!inb.enable || inbObj.port !== parseInt(inb.port != null ? inb.port : 2222, 10)) body.inbound_ssh = inbObj;
+              if (navSel.value !== (b.nav_open || "same")) body.nav_open = navSel.value;
+              if (autoDisc.querySelector("input").checked !== !!b.auto_discover_serial) body.auto_discover_serial = autoDisc.querySelector("input").checked;
+              if (autoFollow.querySelector("input").checked !== !!b.auto_follow_active) body.auto_follow_active = autoFollow.querySelector("input").checked;
+              if (bnCidr.value !== (bn.cidr || "") || bnHost.value !== (bn.host_ip || "")) body.board_net = { cidr: bnCidr.value, host_ip: bnHost.value };
+              if (anCidr.value !== (an.cidr || "") || anHost.value !== (an.host_ip || "")) body.agent_net = { cidr: anCidr.value, host_ip: anHost.value };
+              if (!Object.keys(body).length) { SB.toast(t("none")); return; }
+              return SB.api("/config/basic", { method: "POST", body: body }).then(function (rr) {
+                if (rr.status === 200) {
+                  SB.toast(t("config_saved") + (rr.data && rr.data.reload_hint ? " · " + rr.data.reload_hint : ""));
+                  if (body.nav_open) { S.ui.nav_open = body.nav_open; SB.applyUI(); }
+                  renderConfig(root);
+                } else SB.setFormError(form, rr);
+              });
             });
           } }),
           el("button", { class: "btn", text: t("reload_config"), onclick: function () {
@@ -247,7 +249,7 @@
       var fullSnap = clone(rf.data);
       var inputs = {};
       var formMsg = SB.formMsg();
-      var filter = SB.input("", { placeholder: "搜索字段…" });
+      var filter = SB.input("", { placeholder: t("search_fields") });
       filter.addEventListener("input", function () {
         var q = filter.value.trim().toLowerCase();
         schemaCard.querySelectorAll(".schema-group").forEach(function (d) {
@@ -302,21 +304,23 @@
       schemaCard.appendChild(formMsg);
       schemaCard.appendChild(el("div", { class: "row" }, [
         el("button", { class: "btn primary", text: t("save_schema"), onclick: function () {
-          SB.clearFormErrors(schemaCard);
-          var out = clone(fullSnap), changed = 0;
-          Object.keys(inputs).forEach(function (path) {
-            var it = inputs[path], val;
-            if (it.kind === "bool") val = it.inp.checked;
-            else if (it.kind === "num") { if (it.inp.value === "") return; val = Number(it.inp.value); if (isNaN(val)) val = it.inp.value; }
-            else val = it.inp.value;
-            if (it.sensitive && it.orig !== undefined && val === String(it.orig)) return;
-            var origCmp = it.orig === undefined ? it.def : it.orig;
-            if (JSON.stringify(val) !== JSON.stringify(origCmp)) { SB.setPath(out, path, val); changed++; }
-          });
-          if (!changed) { SB.toast(t("none")); return; }
-          SB.api("/config/full", { method: "POST", body: out }).then(function (rr) {
-            if (rr.status === 200) { SB.toast(t("config_saved")); renderConfig(root); }
-            else SB.setFormError(schemaCard, rr);
+          return SB.exclusive(this, function () {
+            SB.clearFormErrors(schemaCard);
+            var out = clone(fullSnap), changed = 0;
+            Object.keys(inputs).forEach(function (path) {
+              var it = inputs[path], val;
+              if (it.kind === "bool") val = it.inp.checked;
+              else if (it.kind === "num") { if (it.inp.value === "") return; val = Number(it.inp.value); if (isNaN(val)) val = it.inp.value; }
+              else val = it.inp.value;
+              if (it.sensitive && it.orig !== undefined && val === String(it.orig)) return;
+              var origCmp = it.orig === undefined ? it.def : it.orig;
+              if (JSON.stringify(val) !== JSON.stringify(origCmp)) { SB.setPath(out, path, val); changed++; }
+            });
+            if (!changed) { SB.toast(t("none")); return; }
+            return SB.api("/config/full", { method: "POST", body: out }).then(function (rr) {
+              if (rr.status === 200) { SB.toast(t("config_saved")); renderConfig(root); }
+              else SB.setFormError(schemaCard, rr);
+            });
           });
         } }),
         el("button", { class: "btn", text: t("refresh"), onclick: function () { renderConfig(root); } })
@@ -333,10 +337,12 @@
     rawCard.appendChild(rawTa); rawCard.appendChild(rawMsg);
     rawCard.appendChild(el("div", { class: "row" }, [
       el("button", { class: "btn primary", text: t("save_full"), onclick: function () {
-        var obj; try { obj = JSON.parse(rawTa.value); } catch (e) { rawMsg.textContent = "JSON 语法错误: " + e.message; rawMsg.style.display = "block"; return; }
-        rawMsg.style.display = "none";
-        SB.api("/config/full", { method: "POST", body: obj }).then(function (rr) {
-          if (rr.status === 200) { SB.toast(t("config_saved")); } else { rawMsg.textContent = SB.jerr(rr); rawMsg.style.display = "block"; }
+        return SB.exclusive(this, function () {
+          var obj; try { obj = JSON.parse(rawTa.value); } catch (e) { rawMsg.textContent = t("json_syntax_error", { err: e.message }); rawMsg.style.display = "block"; return; }
+          rawMsg.style.display = "none";
+          return SB.api("/config/full", { method: "POST", body: obj }).then(function (rr) {
+            if (rr.status === 200) { SB.toast(t("config_saved")); } else { rawMsg.textContent = SB.jerr(rr); rawMsg.style.display = "block"; }
+          });
         });
       } }),
       el("button", { class: "btn", text: t("load_full"), onclick: function () {
@@ -432,23 +438,28 @@
     var form = el("div", { class: "form-grid" }, [
       SB.field(t("theme"), themeSel, { name: "theme" }), SB.field(t("language"), langSel, { name: "lang" }),
       SB.field(t("nav_open"), navSel, { name: "nav_open" }), SB.field(t("density"), denSel, { name: "density" }),
-      SB.field(t("macros"), macroTa, { name: "macros", help: "JSON 数组" }), SB.formMsg()
+      SB.field(t("macros"), macroTa, { name: "macros", help: t("macros_help") }), SB.formMsg()
     ]);
     card.appendChild(form);
     card.appendChild(el("div", { class: "row" }, [el("button", { class: "btn primary", text: t("save_ui"), onclick: function () {
-      SB.clearFormErrors(card);
-      var macros; try { macros = JSON.parse(macroTa.value || "[]"); } catch (e) { SB.toast("macros 不是合法 JSON"); return; }
-      SB.api("/ui_settings", { method: "POST", body: { theme: themeSel.value, lang: langSel.value, nav_open: navSel.value, density: denSel.value, macros: macros } }).then(function (r) {
-        if (r.status !== 200) { SB.setFormError(card, r); return; }
-        S.ui = Object.assign(S.ui, r.data || {});
-        SB.applyUI();
-        SB.toast(t("saved"));
-        if (document.body.dataset.page === "config") SB.App.renderPage();
+      return SB.exclusive(this, function () {
+        SB.clearFormErrors(card);
+        var macros; try { macros = JSON.parse(macroTa.value || "[]"); } catch (e) { SB.toast(t("macros_invalid_json")); return; }
+        return SB.api("/ui_settings", { method: "POST", body: { theme: themeSel.value, lang: langSel.value, nav_open: navSel.value, density: denSel.value, macros: macros } }).then(function (r) {
+          if (r.status !== 200) { SB.setFormError(card, r); return; }
+          S.ui = Object.assign(S.ui, r.data || {});
+          SB.applyUI();
+          SB.toast(t("saved"));
+          if (document.body.dataset.page === "config") SB.App.renderPage();
+        });
       });
     } })]));
   }
   function renderFeedbackCard(card) {
-    var kind = SB.select("问题", ["消息", "建议", "问题", "功能"]);
+    var kind = SB.select("消息", [
+      { value: "消息", label: t("feedback_kind_msg") }, { value: "建议", label: t("feedback_kind_advice") },
+      { value: "问题", label: t("feedback_kind_bug") }, { value: "功能", label: t("feedback_kind_feature") }
+    ]);
     var contact = SB.input("", { placeholder: t("feedback_contact") });
     var ta = SB.textarea("", { rows: 4 });
     var msg = SB.formMsg();
@@ -456,9 +467,11 @@
     card.appendChild(SB.field(t("feedback_text"), ta, { name: "text" }));
     card.appendChild(msg);
     card.appendChild(el("div", { class: "row" }, [el("button", { class: "btn primary", text: t("submit_feedback"), onclick: function () {
-      SB.clearFormErrors(card);
-      SB.api("/feedback", { method: "POST", body: { text: ta.value, kind: kind.value, contact: contact.value } }).then(function (r) {
-        if (r.status === 200) { SB.toast(t("success")); ta.value = ""; } else SB.setFormError(card, r);
+      return SB.exclusive(this, function () {
+        SB.clearFormErrors(card);
+        return SB.api("/feedback", { method: "POST", body: { text: ta.value, kind: kind.value, contact: contact.value } }).then(function (r) {
+          if (r.status === 200) { SB.toast(t("success")); ta.value = ""; } else SB.setFormError(card, r);
+        });
       });
     } })]));
   }
@@ -469,7 +482,14 @@
     var timer = null, busy = false;
     var render = function (d) {
       if (!d) return;
-      msg.textContent = "阶段: " + d.phase + " · " + (d.percent || 0) + "%\n当前版本: " + (d.version || "") + " · 线上版本: " + (d.latest || "") + (d.notes ? "\n更新说明: " + d.notes : "") + (d.message ? "\n" + d.message : "") + (d.error ? "\n错误: " + d.error : "");
+      var lines = [
+        t("update_phase") + ": " + d.phase + " · " + (d.percent || 0) + "%",
+        t("update_current_version") + ": " + (d.version || "") + " · " + t("update_latest_version") + ": " + (d.latest || "")
+      ];
+      if (d.notes) lines.push(t("update_notes") + ": " + d.notes);
+      if (d.message) lines.push(d.message);
+      if (d.error) lines.push(t("error") + ": " + d.error);
+      msg.textContent = lines.join("\n");
       if (d.log) { logPre.style.display = "block"; logPre.textContent = d.log; } else logPre.style.display = "none";
       if (["done", "error", "latest", "idle"].indexOf(d.phase) >= 0) { if (timer) { clearInterval(timer); timer = null; } busy = false; }
     };
@@ -662,17 +682,20 @@
       ]);
       cfgCard.appendChild(form);
       cfgCard.appendChild(el("div", { class: "row" }, [el("button", { class: "btn primary", text: t("save"), onclick: function () {
+        var btn = this;
         SB.clearFormErrors(form);
         var wantEnable = en.querySelector("input").checked;
         var doSave = function () {
-          SB.api("/tftp/config", { method: "POST", body: {
-            enable: wantEnable, port: parseInt(port.value, 10), root: rt.value.trim(), bind_ip: bind.value.trim(),
-            allow_write: aw.querySelector("input").checked, create_board_dirs: cbd.querySelector("input").checked
-          } }).then(function (rr) {
-            if (rr.status === 200) { SB.toast(t("config_saved")); reload(); } else SB.setFormError(form, rr);
+          return SB.exclusive(btn, function () {
+            return SB.api("/tftp/config", { method: "POST", body: {
+              enable: wantEnable, port: parseInt(port.value, 10), root: rt.value.trim(), bind_ip: bind.value.trim(),
+              allow_write: aw.querySelector("input").checked, create_board_dirs: cbd.querySelector("input").checked
+            } }).then(function (rr) {
+              if (rr.status === 200) { SB.toast(t("config_saved")); reload(); } else SB.setFormError(form, rr);
+            });
           });
         };
-        if (c.enable !== false && !wantEnable) SB.modalConfirm(t("confirm_title"), t("confirm_stop_service", { name: "TFTP" }), doSave, { danger: true }); else doSave();
+        if (c.enable !== false && !wantEnable) return SB.modalConfirm(t("confirm_title"), t("confirm_stop_service", { name: "TFTP" }), doSave, { danger: true }); else return doSave();
       } })]));
     });
   }
@@ -731,14 +754,17 @@
       ]), SB.formMsg()]);
       cfgCard.appendChild(form);
       cfgCard.appendChild(el("div", { class: "row" }, [el("button", { class: "btn primary", text: t("save"), onclick: function () {
+        var btn = this;
         SB.clearFormErrors(form);
         var willEnable = en.querySelector("input").checked;
         var doSave = function () {
-          SB.api("/nfs/config", { method: "POST", body: { enable: willEnable, root: rt.value.trim(), export_alias: alias.value.trim(), uid: parseInt(uid.value, 10) || 0, gid: parseInt(gid.value, 10) || 0 } }).then(function (rr) {
-            if (rr.status === 200) { SB.toast(t("config_saved")); renderNFS(root); } else SB.setFormError(form, rr);
+          return SB.exclusive(btn, function () {
+            return SB.api("/nfs/config", { method: "POST", body: { enable: willEnable, root: rt.value.trim(), export_alias: alias.value.trim(), uid: parseInt(uid.value, 10) || 0, gid: parseInt(gid.value, 10) || 0 } }).then(function (rr) {
+              if (rr.status === 200) { SB.toast(t("config_saved")); renderNFS(root); } else SB.setFormError(form, rr);
+            });
           });
         };
-        if (!!c.enable && !willEnable) SB.modalConfirm(t("confirm_title"), t("confirm_stop"), doSave, { danger: true }); else doSave();
+        if (!!c.enable && !willEnable) return SB.modalConfirm(t("confirm_title"), t("confirm_stop"), doSave, { danger: true }); else return doSave();
       } })]));
     });
   }
@@ -834,19 +860,22 @@
       ]);
       cfgCard.appendChild(form);
       cfgCard.appendChild(el("div", { class: "row" }, [el("button", { class: "btn primary", text: t("apply_rules"), onclick: function () {
+        var btn = this;
         SB.clearFormErrors(form);
         var newRules = [];
         rulesBox.querySelectorAll(".rule-row").forEach(function (rw) { newRules.push(rw._get()); });
         var willEnable = en.querySelector("input").checked;
         var doSave = function () {
-          SB.api("/tcp_forward/config", { method: "POST", body: {
-            board_net: { cidr: bnCidr.value.trim(), host_ip: bnHost.value.trim() },
-            tcp_forward: { enable: willEnable, listen_ip: lip.value.trim(), port_base: parseInt(pb.value, 10), target_port: parseInt(tp.value, 10), board_cidr: bc.value.trim(), rules: newRules }
-          } }).then(function (rr) {
-            if (rr.status === 200) { SB.toast(t("config_saved")); renderTCP(root); } else SB.setFormError(form, rr);
+          return SB.exclusive(btn, function () {
+            return SB.api("/tcp_forward/config", { method: "POST", body: {
+              board_net: { cidr: bnCidr.value.trim(), host_ip: bnHost.value.trim() },
+              tcp_forward: { enable: willEnable, listen_ip: lip.value.trim(), port_base: parseInt(pb.value, 10), target_port: parseInt(tp.value, 10), board_cidr: bc.value.trim(), rules: newRules }
+            } }).then(function (rr) {
+              if (rr.status === 200) { SB.toast(t("config_saved")); renderTCP(root); } else SB.setFormError(form, rr);
+            });
           });
         };
-        if (!!tf.enable && !willEnable) SB.modalConfirm(t("confirm_title"), t("confirm_stop"), doSave, { danger: true }); else doSave();
+        if (!!tf.enable && !willEnable) return SB.modalConfirm(t("confirm_title"), t("confirm_stop"), doSave, { danger: true }); else return doSave();
       } })]));
     });
   }
@@ -870,18 +899,24 @@
       });
     };
     var btnStart = el("button", { class: "btn primary", text: t("start_tunnel"), onclick: function () {
+      var btn = this;
       SB.modalConfirm(t("confirm_title"), t("confirm_start_tunnel"), function () {
-        return SB.api("/tunnel/start", { method: "POST", body: {} }).then(function (r) {
-          if (r.status === 200) SB.toast(t("tunnel_started")); else SB.toast(SB.jerr(r));
-          loadStatus();
+        return SB.exclusive(btn, function () {
+          return SB.api("/tunnel/start", { method: "POST", body: {} }).then(function (r) {
+            if (r.status === 200) SB.toast(t("tunnel_started")); else SB.toast(SB.jerr(r));
+            loadStatus();
+          });
         });
       }, { danger: true });
     } });
     var btnStop = el("button", { class: "btn danger", text: t("stop_tunnel"), onclick: function () {
+      var btn = this;
       SB.modalConfirm(t("confirm_title"), t("confirm_stop_tunnel"), function () {
-        return SB.api("/tunnel/stop", { method: "POST", body: {} }).then(function (r) {
-          if (r.status === 200) SB.toast(t("tunnel_stopped")); else SB.toast(SB.jerr(r));
-          loadStatus();
+        return SB.exclusive(btn, function () {
+          return SB.api("/tunnel/stop", { method: "POST", body: {} }).then(function (r) {
+            if (r.status === 200) SB.toast(t("tunnel_stopped")); else SB.toast(SB.jerr(r));
+            loadStatus();
+          });
         });
       }, { danger: true });
     } });
@@ -919,18 +954,20 @@
       var form = el("div", {}, [grid, SB.formMsg()]);
       cfgCard.appendChild(form);
       cfgCard.appendChild(el("div", { class: "row" }, [el("button", { class: "btn primary", text: t("save"), onclick: function () {
-        SB.clearFormErrors(form);
-        var body = {};
-        fields.forEach(function (f) {
-          var k = f[0], inp = inputs[k], v = inp.value;
-          if (f[2] === "number") { if (v === "") return; v = parseInt(v, 10); }
-          if (v !== "" || f[2] === "password") {
-            if (String(c[k] != null ? c[k] : "") !== String(v)) body[k] = v;
-          }
-        });
-        ["enable", "map_http", "map_inbound_ssh"].forEach(function (k) { if (inputs[k].querySelector("input").checked !== !!c[k]) body[k] = inputs[k].querySelector("input").checked; });
-        SB.api("/tunnel/config", { method: "POST", body: body }).then(function (rr) {
-          if (rr.status === 200) { SB.toast(t("tunnel_config_saved")); renderTunnel(root); } else SB.setFormError(form, rr);
+        return SB.exclusive(this, function () {
+          SB.clearFormErrors(form);
+          var body = {};
+          fields.forEach(function (f) {
+            var k = f[0], inp = inputs[k], v = inp.value;
+            if (f[2] === "number") { if (v === "") return; v = parseInt(v, 10); }
+            if (v !== "" || f[2] === "password") {
+              if (String(c[k] != null ? c[k] : "") !== String(v)) body[k] = v;
+            }
+          });
+          ["enable", "map_http", "map_inbound_ssh"].forEach(function (k) { if (inputs[k].querySelector("input").checked !== !!c[k]) body[k] = inputs[k].querySelector("input").checked; });
+          return SB.api("/tunnel/config", { method: "POST", body: body }).then(function (rr) {
+            if (rr.status === 200) { SB.toast(t("tunnel_config_saved")); renderTunnel(root); } else SB.setFormError(form, rr);
+          });
         });
       } })]));
     });
