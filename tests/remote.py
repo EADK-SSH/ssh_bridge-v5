@@ -18,15 +18,20 @@ import sys
 from harness import WORK_ROOT
 
 
+DEFAULT_ROOT = "/root/ssh-bridge-v5_work"
+
+
 def load_remote_config() -> dict:
-    cfg = {"host": "172.16.22.151", "port": 22, "user": "root", "password": "Ncti2023"}
+    cfg = {"host": "172.16.22.151", "port": 22, "user": "root", "password": "Ncti2023",
+           "root": DEFAULT_ROOT}
     try:
         with open(os.path.join(WORK_ROOT, "remote.json"), "r", encoding="utf-8") as f:
             cfg.update(json.load(f))
     except OSError:
         pass
     for key, env in (("host", "SBV5_REMOTE_HOST"), ("port", "SBV5_REMOTE_PORT"),
-                     ("user", "SBV5_REMOTE_USER"), ("password", "SBV5_REMOTE_PASS")):
+                     ("user", "SBV5_REMOTE_USER"), ("password", "SBV5_REMOTE_PASS"),
+                     ("root", "SBV5_REMOTE_ROOT"), ("key_filename", "SBV5_REMOTE_KEY")):
         if os.environ.get(env):
             cfg[key] = int(os.environ[env]) if key == "port" else os.environ[env]
     return cfg
@@ -39,14 +44,28 @@ class Remote:
         import paramiko  # 延迟导入：本机跑 mock/单测时不强依赖 paramiko
 
         self.cfg = cfg or load_remote_config()
+        self.remote_root = self.cfg.get("root") or DEFAULT_ROOT
         self._ssh = paramiko.SSHClient()
         self._ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+        key_filename = self.cfg.get("key_filename") or None
+        password = self.cfg.get("password") or None
         self._ssh.connect(self.cfg["host"], port=int(self.cfg["port"]), username=self.cfg["user"],
-                          password=self.cfg["password"], timeout=15, banner_timeout=15, auth_timeout=15)
+                          password=password, key_filename=key_filename,
+                          look_for_keys=not key_filename, allow_agent=not key_filename,
+                          timeout=15, banner_timeout=15, auth_timeout=15)
         self._sftp = None
+
+    def rewrite(self, path: str) -> str:
+        """把脚本里固定的 /root/ssh-bridge-v5_work 根目录映射到 remote.json 指定目录。"""
+        if path.startswith(DEFAULT_ROOT):
+            return self.remote_root.rstrip("/") + path[len(DEFAULT_ROOT):]
+        return path
 
     def run(self, cmd: str, timeout: float = 60.0, check: bool = False, get_pty: bool = False) -> tuple[int, str, str]:
         """执行远端命令，返回 (exit_code, stdout, stderr)。"""
+        cmd = cmd.replace(DEFAULT_ROOT, self.remote_root.rstrip("/"))
+        # Linux 测试版本端口隔离：发现服务两族 UDP 端口也避开旧正式版的 18071/38472。
+        cmd = "export EADK_DISCOVERY_PORT=39071 EADK_DISCOVERY_SSHBM_PORT=39472; " + cmd
         transport = self._ssh.get_transport()
         chan = transport.open_session(timeout=15)
         chan.settimeout(timeout)
@@ -86,6 +105,7 @@ class Remote:
         return self._sftp
 
     def put(self, local: str, remote: str, mode: int | None = None) -> None:
+        remote = self.rewrite(remote)
         sftp = self.sftp()
         self.run(f"mkdir -p '{os.path.dirname(remote)}'", check=True)
         sftp.put(local, remote)
@@ -93,6 +113,7 @@ class Remote:
             sftp.chmod(remote, mode)
 
     def get(self, remote: str, local: str) -> None:
+        remote = self.rewrite(remote)
         os.makedirs(os.path.dirname(os.path.abspath(local)), exist_ok=True)
         self.sftp().get(remote, local)
 

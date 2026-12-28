@@ -384,7 +384,7 @@ def main() -> int:
             s, h, b, _ = inst.req("POST", "/log/disk", {"board": "LOG_B"}, tc="TC-LOG-015")
             assert s == 200 and b["log_disk_active"] is True and b["log_disk_dropped"] == 0, b
             path = b["log_disk_path"]
-            assert re.match(rf"^{re.escape(REMOTE_RUN)}/logsB/LOG_B-\d{{8}}\.log$", path), path
+            assert re.match(rf"^{re.escape(r.rewrite(REMOTE_RUN))}/logsB/LOG_B-\d{{8}}\.log$", path), path
             peer2.write(b"LIVE\n")
             wait_until(lambda: remote_cat(r, path) == "# ring-backfill\nPRE\nLIVE\n", 4, "回填+LIVE 落盘")
             # 关闭：先抽干再停
@@ -460,7 +460,7 @@ def main() -> int:
             st = status("LOG_A")
             assert st["log_enabled"] is True and st["log_disk_active"] is True, st
             path = st["log_disk_path"]
-            assert re.match(rf"^{re.escape(REMOTE_RUN)}/logsA/LOG_A-\d{{8}}\.log$", path), path
+            assert re.match(rf"^{re.escape(r.rewrite(REMOTE_RUN))}/logsA/LOG_A-\d{{8}}\.log$", path), path
             wait_until(lambda: remote_cat(r, path).endswith("RED\x1b[0m\x01ok\r\n中文\n"), 4, "磁盘含清洗前原始样本")
             time.sleep(0.4)
             before = remote_cat(r, path)

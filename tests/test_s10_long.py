@@ -26,7 +26,7 @@ import threading
 import time
 import urllib.parse
 
-ROOT = "/root/ssh-bridge-v5_work"
+ROOT = os.environ.get("SBV5_REMOTE_ROOT", "/root/ssh-bridge-v5_work")
 RUN = ROOT + "/run-s10-long"
 BIN = ROOT + "/output/linux/ssh_bridge_manager"
 PTY_PY = RUN + "/pty_peer.py"
@@ -334,8 +334,8 @@ def main():
         log(msg)
 
     # 清理旧残留
-    subprocess.run("for p in $(pgrep -f '[s]sh_bridge_manager --work-dir /root/ssh-bridge-v5_work/run-s10-long' || true); do kill -KILL $p; done; "
-                   "for p in $(pgrep -f '[p]ty_peer.py %d' || true); do kill -KILL $p; done" % PEER_PORT,
+    subprocess.run("for p in $(pgrep -f '[s]sh_bridge_manager --work-dir %s' || true); do kill -KILL $p; done; "
+                   "for p in $(pgrep -f '[p]ty_peer.py %d' || true); do kill -KILL $p; done" % (RUN, PEER_PORT),
                    shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(0.3)
     if not os.path.isfile(PTY_PY):

@@ -31,13 +31,17 @@ def main() -> int:
     cfg = load_remote_config()
     host = cfg["host"]
     base = f"http://{host}:39089"
-    want_version = exe_version(os.path.join(OUTPUT_DIR, "ssh_bridge_manager.exe" if os.name == "nt" else "ssh_bridge_manager"))
+    want_version = ""  # 远端 Linux 二进制自身版本（在 put 后由远端 --version 解析）
     runner = CaseRunner("S-0 linux 实机")
 
     r = Remote(cfg)
     pid = None
     try:
         r.put(local_linux, REMOTE_BIN, mode=0o755)
+        rc, vout, verr = r.run(f"'{REMOTE_BIN}' --version")
+        parts = vout.strip().split()
+        assert rc == 0 and len(parts) >= 2, f"远端 Linux 二进制 --version 失败: rc={rc} out={vout!r} err={verr!r}"
+        want_version = parts[1]
 
         def l01_default_port_health():
             """Linux 测试专用端口 39089 启动；/health 与 /version 同构、字段/类型正确、版本与构建一致。"""

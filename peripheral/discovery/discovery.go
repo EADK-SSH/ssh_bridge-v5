@@ -4,6 +4,9 @@ package discovery
 import (
 	"encoding/json"
 	"net"
+	"os"
+	"strconv"
+	"strings"
 	"sync"
 )
 
@@ -13,29 +16,54 @@ const (
 	FixedSSHBMPort = 38472
 )
 
+// envPortOverride 读取测试专用端口覆盖（仅用于测试版本与旧正式发行版同机共存）。
+// 非法或空值忽略并回退默认端口。
+func envPortOverride(name string) int {
+	v := strings.TrimSpace(os.Getenv(name))
+	if v == "" {
+		return 0
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n <= 0 || n > 65535 {
+		return 0
+	}
+	return n
+}
+
 // Server 监听 UDP 发现请求并返回当前实例摘要。
 type Server struct {
-	mu      sync.Mutex
-	enabled bool
-	port    int
-	payload func(proto string) map[string]any
-	conns   []*net.UDPConn
-	gen     uint64
-	err     string
+	mu        sync.Mutex
+	enabled   bool
+	port      int
+	sshbmPort int
+	payload   func(proto string) map[string]any
+	conns     []*net.UDPConn
+	gen       uint64
+	err       string
 }
 
 // New 创建发现服务。
-func New() *Server { return &Server{} }
+func New() *Server { return &Server{sshbmPort: FixedSSHBMPort} }
 
 // Apply 应用配置：启用则监听 discovery.port 与 38472。
+// 测试端口隔离：EADK_DISCOVERY_PORT / EADK_DISCOVERY_SSHBM_PORT 可覆盖两族监听端口（仅测试用）。
 func (s *Server) Apply(enabled bool, port int, payload func(proto string) map[string]any) {
+	effectivePort := port
+	if p := envPortOverride("EADK_DISCOVERY_PORT"); p > 0 {
+		effectivePort = p
+	}
+	sshbmPort := FixedSSHBMPort
+	if p := envPortOverride("EADK_DISCOVERY_SSHBM_PORT"); p > 0 {
+		sshbmPort = p
+	}
 	s.mu.Lock()
 	s.gen++
 	gen := s.gen
 	old := s.conns
 	s.conns = nil
 	s.enabled = enabled
-	s.port = port
+	s.port = effectivePort
+	s.sshbmPort = sshbmPort
 	s.payload = payload
 	s.err = ""
 	s.mu.Unlock()
@@ -52,7 +80,7 @@ func (s *Server) Apply(enabled bool, port int, payload func(proto string) map[st
 	targets := []struct {
 		port  int
 		proto string
-	}{{port, ProtoEADK}, {FixedSSHBMPort, ProtoSSHBM}}
+	}{{effectivePort, ProtoEADK}, {sshbmPort, ProtoSSHBM}}
 	var conns []*net.UDPConn
 	var errs []string
 	for _, t := range targets {
@@ -116,7 +144,7 @@ func (s *Server) Status() map[string]any {
 		"enable":       s.enabled,
 		"running":      len(s.conns) > 0,
 		"port":         s.port,
-		"sshbm_port":   FixedSSHBMPort,
+		"sshbm_port":   s.sshbmPort,
 		"listen_count": len(s.conns),
 		"error":        s.err,
 	}

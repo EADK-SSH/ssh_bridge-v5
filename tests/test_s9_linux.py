@@ -1035,7 +1035,7 @@ def main() -> int:
         # S9-L12 Tunnel 启动/失败/自动分配/停止/安全管理不泄漏
         # =====================================================================
         def l12_tunnel_lifecycle():
-            mock = f"{REMOTE_RUN}/mock_tunnel.py"
+            mock = r.rewrite(f"{REMOTE_RUN}/mock_tunnel.py")
             script = r'''#!/usr/bin/env python3
 import http.server, json, sys
 p = sys.argv[sys.argv.index("-c") + 1]

@@ -115,7 +115,8 @@ def main() -> int:
         ):
             r.put(local, remote, mode=mode)
         # 真实 lrzsz rz（已在远端从 lrzsz 源码编译）与 frps 测试服务端
-        r.run(f"cp '{REMOTE_ROOT}/rz-src/rz' '{REMOTE_RUN}/rz' && chmod 755 '{REMOTE_RUN}/rz'", check=True)
+        r.run(f"if [ -x '{REMOTE_ROOT}/rz-src/rz' ]; then cp '{REMOTE_ROOT}/rz-src/rz' '{REMOTE_RUN}/rz'; "
+              f"else cp \"$(command -v rz)\" '{REMOTE_RUN}/rz'; fi && chmod 755 '{REMOTE_RUN}/rz'", check=True)
         frps_local = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "..", "ssh-bridge-v5_work", "tmp-frps")
         frps_local = os.path.abspath(frps_local)
         if os.path.isfile(frps_local):
@@ -143,7 +144,7 @@ def main() -> int:
         time.sleep(0.4)
 
         def rz_start(cwd, args=None):
-            resp = tcp_json(r.cfg["host"], RZ_CTRL_PORT, {"op": "start", "cwd": cwd, "args": args or ["-y"]})
+            resp = tcp_json(r.cfg["host"], RZ_CTRL_PORT, {"op": "start", "cwd": r.rewrite(cwd), "args": args or ["-y"]})
             assert resp.get("ok"), resp
             time.sleep(0.25)
             return resp
@@ -281,7 +282,7 @@ allowPorts = [{{ start = 28000, end = 28999 }}, {{ single = {FRP_HTTP_REMOTE} }}
             cfg = {
                 "server_addr": "127.0.0.1", "server_port": FRPS_PORT, "token": TOKEN,
                 "dashboard_user": "admin", "dashboard_password": DASH_SECRET,
-                "dashboard_port": TUN_DASH_PORT, "exe_path": f"{REMOTE_RUN}/eadk-tunnel",
+                "dashboard_port": TUN_DASH_PORT, "exe_path": r.rewrite(f"{REMOTE_RUN}/eadk-tunnel"),
                 "local_host": "127.0.0.1", "local_port": HTTP_PORT, "http_port": TUN_HEALTH_PORT,
                 "remote_port": FRP_HTTP_REMOTE, "proxy_name": "sbv5-fz-linux",
                 "map_http": True, "map_inbound_ssh": True, "inbound_ssh_remote_port": INBOUND_REMOTE,

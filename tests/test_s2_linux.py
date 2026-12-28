@@ -924,10 +924,15 @@ def main() -> int:
             return b
 
         def t20_uart_setup():
+            # 有些主机 /dev/ttyS1 只是 ACPI 占位设备（termios 配置返回 EIO），
+            # 这里动态挑一个真正可配置的 ttyS 作为“初始关闭、随后显式打开”的通道。
+            rc_off, out_off, _ = r.run("for d in /dev/ttyS1 /dev/ttyS2 /dev/ttyS3 /dev/ttyS0; do "
+                                       "[ -e \"$d\" ] && stty -F \"$d\" 115200 raw >/dev/null 2>&1 && { echo \"$d\"; break; }; done")
+            off_dev = out_off.strip().splitlines()[-1] if out_off.strip() else "/dev/ttyS0"
             s, _, b, _ = u_req("POST", "/config/full", {"boards": {
                 "SER_TTY": {"serial_device": "/dev/ttyS0", "auto_open": True},
                 "SER_DEAD": {"serial_device": "/dev/ttyS9", "auto_open": True},
-                "SER_OFF": {"serial_device": "/dev/ttyS1", "auto_open": False},
+                "SER_OFF": {"serial_device": off_dev, "auto_open": False},
             }}, tc="S2-U01")
             assert s == 200 and b.get("ok") is True, f"{s} {b}"
             wait_until(lambda: u_status("SER_TTY", "S2-U01")["connected"] is True, 5, "ttyS0 连接")

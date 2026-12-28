@@ -28,6 +28,8 @@ BIN_LOCAL = os.path.join(OUTPUT_DIR, "linux", "ssh_bridge_manager")
 NFSD_LOCAL = os.path.join(OUTPUT_DIR, "linux", "eadk-nfsd")
 HTTP_PORT = 39088
 TFTP_PORT = 39669
+DISCOVERY_PORT = 39071
+DISCOVERY_SSHBM_PORT = 39472
 CANARY = "S8-CANARY-DO-NOT-LEAK-9f3a"
 
 
@@ -356,7 +358,7 @@ def remote_http_json(inst, method, path, body=None, raw=None, headers=None):
 
 def tftp_get(host, port, filename, blksize=None, extra_opts=None, timeout=5.0):
     inst = TFTP_INST
-    tmp = f"{REMOTE_RUN}/.tftp-get-{next(_TFTP_SEQ)}.bin"
+    tmp = inst.r.rewrite(f"{REMOTE_RUN}/.tftp-get-{next(_TFTP_SEQ)}.bin")
     spec = {"op": "get", "port": port, "filename": filename, "out": tmp, "timeout": timeout}
     if blksize is not None:
         spec["blksize"] = blksize
@@ -376,7 +378,7 @@ def tftp_get(host, port, filename, blksize=None, extra_opts=None, timeout=5.0):
 
 def tftp_put(host, port, filename, data: bytes, blksize=None, extra_opts=None, timeout=5.0):
     inst = TFTP_INST
-    tmp = f"{REMOTE_RUN}/.tftp-put-{next(_TFTP_SEQ)}.bin"
+    tmp = inst.r.rewrite(f"{REMOTE_RUN}/.tftp-put-{next(_TFTP_SEQ)}.bin")
     spec = {"op": "put", "port": port, "filename": filename, "in": tmp, "timeout": timeout}
     if blksize is not None:
         spec["blksize"] = blksize
@@ -427,11 +429,11 @@ def main() -> int:
         r.put(NFSD_LOCAL, REMOTE_NFSD, mode=0o755)
         r.run(f"rm -rf '{REMOTE_RUN}' && mkdir -p '{REMOTE_RUN}'", check=True)
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "nfs_rpc.py"), "rb") as f:
-            with r.sftp().open(f"{REMOTE_RUN}/nfs_rpc.py", "wb") as dst:
+            with r.sftp().open(r.rewrite(f"{REMOTE_RUN}/nfs_rpc.py"), "wb") as dst:
                 dst.write(f.read())
-        with r.sftp().open(f"{REMOTE_RUN}/tftp_cli.py", "w") as f:
+        with r.sftp().open(r.rewrite(f"{REMOTE_RUN}/tftp_cli.py"), "w") as f:
             f.write(TFTP_CLI_PY)
-        with r.sftp().open(f"{REMOTE_RUN}/http_cli.py", "w") as f:
+        with r.sftp().open(r.rewrite(f"{REMOTE_RUN}/http_cli.py"), "w") as f:
             f.write(HTTP_CLI_PY)
         global TFTP_INST
         TFTP_INST = inst
@@ -595,7 +597,7 @@ def main() -> int:
             assert s == 200 and any(x["name"] == "sub" and x["is_dir"] for x in b["entries"]), b
             assert not any(x["name"] in ("SER_A", "SSH_A") for x in b["entries"]), "create_board_dirs=false 不应自动建通道目录"
             s, _, b, _ = inst.req("GET", "/tftp/abspath?path=" + q("sub/a.bin"))
-            assert s == 200 and b["abspath"] == f"{inst.share_abs}/sub/a.bin" and b["abspath"].startswith("/"), b
+            assert s == 200 and b["abspath"] == f"{inst.r.rewrite(inst.share_abs)}/sub/a.bin" and b["abspath"].startswith("/"), b
             s, _, b, _ = inst.req("GET", "/tftp/md5?path=" + q("sub/a.bin"))
             assert s == 200 and b["md5"] == hashlib.md5(payload).hexdigest() and b["size"] == len(payload), b
             s, _, _, raw = inst.req("GET", "/tftp/download?path=" + q("sub/a.bin"))
@@ -1253,7 +1255,7 @@ print("LINUX_NFS_RPC_OK")
                     return json.loads(data.decode("utf-8").strip())
                 finally:
                     u.close()
-            for port, proto in ((18071, "EADK1"), (38472, "SSHBM1")):
+            for port, proto in ((DISCOVERY_PORT, "EADK1"), (DISCOVERY_SSHBM_PORT, "SSHBM1")):
                 d = udp_discover(port, proto.encode())
                 assert d["proto"] == proto and d["http_port"] == HTTP_PORT, (port, d)
                 assert d["alias"] == sc["alias"] and d["host_ip"] == sc["host_ip"], d
@@ -1270,7 +1272,7 @@ print("LINUX_NFS_RPC_OK")
             sc2 = inst.req("GET", "/agent/scan")[2]
             assert sc2["discovery"]["listen_count"] == 0, sc2["discovery"]
             closed_ok = True
-            for port in (18071, 38472):
+            for port in (DISCOVERY_PORT, DISCOVERY_SSHBM_PORT):
                 try:
                     udp_discover(port, b"EADK1", timeout=0.6)
                     closed_ok = False
@@ -1288,10 +1290,10 @@ print("LINUX_NFS_RPC_OK")
             s, _, res, _ = inst.req("POST", "/config/full", full)
             assert s == 200, (s, res)
             wait_for(lambda: inst.req("GET", "/agent/scan")[2]["discovery"]["running"] is True, 3, "discovery 重新启用")
-            d = udp_discover(18071, b"EADK1")
+            d = udp_discover(DISCOVERY_PORT, b"EADK1")
             assert d["proto"] == "EADK1", d
 
-        runner.check("S8-L12", "TC-NET-009：/agent/scan 本机 IP/通道按钮/登录候选/能力摘要/discoverable 过滤；UDP 18071(EADK1) 与 38472(SSHBM1) 应答只含可发现通道；关闭停监听不拖累 TFTP；非法端口 400；重新启用恢复", l12_discovery_scan)
+        runner.check("S8-L12", "TC-NET-009：/agent/scan 本机 IP/通道按钮/登录候选/能力摘要/discoverable 过滤；UDP 39071(EADK1) 与 39472(SSHBM1) 应答只含可发现通道；关闭停监听不拖累 TFTP；非法端口 400；重新启用恢复", l12_discovery_scan)
 
         # ---------- L13 并发 multipart + 热改根不中断 ----------
         def l13_concurrency_hotroot():

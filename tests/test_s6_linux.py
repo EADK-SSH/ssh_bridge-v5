@@ -564,7 +564,7 @@ def main() -> int:
                             "EOF\n"
                             "chmod +x /tmp/s6_ask.sh\n"
                             "export SSH_ASKPASS=/tmp/s6_ask.sh SSH_ASKPASS_REQUIRE=force DISPLAY=:0\n"
-                            f"( sleep 0.8; python3 '{REMOTE_RUN}/s6_inject.py' {PEER1_PORT} {hex_out} >/dev/null 2>&1 ) &\n"
+                            f"( sleep 0.8; for i in 1 2 3 4 5 6 7 8; do python3 '{r.rewrite(REMOTE_RUN)}/s6_inject.py' {PEER1_PORT} {hex_out} >/dev/null 2>&1; sleep 0.25; done ) &\n"
                             "t0=$(date +%s%N)\n"
                             "ssh -tt -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "
                             "-o PreferredAuthentications=password -o PubkeyAuthentication=no "
