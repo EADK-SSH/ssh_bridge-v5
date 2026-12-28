@@ -8,6 +8,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -421,19 +422,41 @@ func (s *Server) handleTFTPDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Disposition", `attachment; filename="`+safeHeaderName(filepath.Base(full))+`"`)
+	w.Header().Set("Content-Disposition", contentDisposition(filepath.Base(full)))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	http.ServeContent(w, r, filepath.Base(full), st.ModTime(), fd)
 }
 
 func safeHeaderName(s string) string {
 	s = strings.ReplaceAll(s, `"`, "")
+	s = strings.ReplaceAll(s, `\`, "_")
 	s = strings.ReplaceAll(s, "\r", "")
 	s = strings.ReplaceAll(s, "\n", "")
 	if s == "" {
 		return "download.bin"
 	}
 	return s
+}
+
+// contentDisposition 生成兼容 ASCII 与 RFC 5987 非 ASCII 文件名的下载头；
+// ASCII 文件名保持原有 filename="..." 形式，非 ASCII 追加 filename*=UTF-8”...。
+func contentDisposition(name string) string {
+	safe := safeHeaderName(name)
+	ascii := true
+	for _, r := range safe {
+		if r > 127 || r < 32 {
+			ascii = false
+			break
+		}
+	}
+	if ascii {
+		return `attachment; filename="` + safe + `"`
+	}
+	ext := filepath.Ext(safe)
+	if len(ext) > 16 || strings.ContainsAny(ext, `"\\`) {
+		ext = ""
+	}
+	return `attachment; filename="download` + ext + `"; filename*=UTF-8''` + url.PathEscape(safe)
 }
 
 func (s *Server) handleTFTPMD5(w http.ResponseWriter, r *http.Request) {
@@ -680,7 +703,7 @@ func (s *Server) handleShareFile(w http.ResponseWriter, r *http.Request) {
 		ct = "application/octet-stream"
 	}
 	w.Header().Set("Content-Type", ct)
-	w.Header().Set("Content-Disposition", `attachment; filename="`+safeHeaderName(filepath.Base(full))+`"`)
+	w.Header().Set("Content-Disposition", contentDisposition(filepath.Base(full)))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
 	http.ServeContent(w, r, filepath.Base(full), st.ModTime(), fd)

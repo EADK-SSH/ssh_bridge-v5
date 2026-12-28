@@ -20,6 +20,17 @@
   }
   function normalizeChannelList(bridges) { return bridges || []; }
 
+  function lockTtlText(ms) { return t("locks_remaining") + " " + SB.fmtMs(ms || 0); }
+  function updateLockTTLs() {
+    document.querySelectorAll("[data-lock-ttl]").forEach(function (n) {
+      var name = n.getAttribute("data-board"), sid = n.getAttribute("data-sid");
+      var ch = channelOf(name), lk = ch && ch.agent_lock;
+      if (lk && lk.session_id === sid) {
+        if (n.classList.contains("lock-ttl")) n.textContent = lockTtlText(lk.expires_in_ms);
+        else n.textContent = t("lock") + " " + Math.max(0, Math.round((lk.expires_in_ms || 0) / 1000)) + "s";
+      }
+    });
+  }
   function renderChannelItem(ch) {
     var locked = ch.agent_lock;
     var online = !!ch.connected;
@@ -38,7 +49,7 @@
           SB.badge(isLink ? "SSH" : "SER", isLink ? "warn" : "info"),
           S.current === ch.name ? SB.badge(t("bound_current"), "ok") : null,
           online ? null : SB.badge(t("offline"), "err"),
-          locked ? el("span", { class: "badge warn", title: (locked.agent_host || "") + " " + (locked.session_id || "") }, [
+          locked ? el("span", { class: "badge warn", "data-lock-ttl": "1", "data-board": ch.name, "data-sid": locked.session_id || "", title: (locked.agent_host || "") + " " + (locked.session_id || "") }, [
             t("lock") + " " + Math.max(0, Math.round((locked.expires_in_ms || 0) / 1000)) + "s"
           ]) : null
         ])
@@ -58,11 +69,18 @@
   }
   function renderChannelList() {
     var list = $("channel-list"); if (!list) return;
-    SB.clear(list);
     var q = ($("ch-search") && $("ch-search").value || "").trim().toLowerCase();
     var bs = normalizeChannelList((S.status && S.status.bridges) || []).filter(function (b) {
       return !q || b.name.toLowerCase().indexOf(q) >= 0 || String(b.device || "").toLowerCase().indexOf(q) >= 0 || String(b.target_host || "").toLowerCase().indexOf(q) >= 0;
     });
+    var sig = JSON.stringify([S.ui ? S.ui.lang : "", S.current || "", q, bs.map(function (b) {
+      var lk = b.agent_lock || {};
+      return [b.name, b.channel_type || b.type || "", b.connected ? 1 : 0, b.device || "", b.target_username || "", b.target_host || "", b.target_port || "",
+        lk.session_id || "", lk.agent_host || ""];
+    })]);
+    if (list.dataset.sig === sig) { updateLockTTLs(); return; }
+    list.dataset.sig = sig;
+    SB.clear(list);
     var serials = bs.filter(function (b) { return !(b.channel_type === "link" || b.type === "ssh"); });
     var links = bs.filter(function (b) { return b.channel_type === "link" || b.type === "ssh"; });
     if (!bs.length) {
@@ -79,8 +97,13 @@
   }
   function renderLockPanel() {
     var lp = $("lock-panel"); if (!lp) return;
-    SB.clear(lp);
     var locked = ((S.status && S.status.bridges) || []).filter(function (b) { return b.agent_lock; });
+    var sig = JSON.stringify([S.ui ? S.ui.lang : "", locked.map(function (b) {
+      var lk = b.agent_lock || {}; return [b.name, lk.agent_host || "", lk.session_id || ""];
+    })]);
+    if (lp.dataset.sig === sig && lp.children.length) { updateLockTTLs(); return; }
+    lp.dataset.sig = sig;
+    SB.clear(lp);
     if (!locked.length) { lp.appendChild(el("div", { class: "muted pad", text: t("no_lock") })); return; }
     locked.forEach(function (b) {
       var lk = b.agent_lock;
@@ -88,7 +111,7 @@
         el("div", { class: "lock-info" }, [
           el("div", { class: "lock-name", text: b.name }),
           el("div", { class: "muted", text: (lk.agent_host || "unknown") + " · " + (lk.session_id || "") }),
-          el("div", { class: "lock-ttl", text: t("locks_remaining") + " " + SB.fmtMs(lk.expires_in_ms || 0) })
+          el("div", { class: "lock-ttl", "data-lock-ttl": "1", "data-board": b.name, "data-sid": lk.session_id || "", text: lockTtlText(lk.expires_in_ms || 0) })
         ]),
         el("button", {
           class: "btn small", text: t("unlock"), onclick: function () {
@@ -108,10 +131,14 @@
   }
   function renderChannelQuick() {
     var cq = $("channel-quick"); if (!cq) return;
+    var bs = (S.status && S.status.bridges) || [];
+    var sig = JSON.stringify([S.ui ? S.ui.lang : "", S.current || "", bs.map(function (b) { return b.name; })]);
+    if (cq.dataset.sig === sig && cq.children.length) { cq.value = S.current || ""; return; }
+    cq.dataset.sig = sig;
     var cur = S.current;
     SB.clear(cq);
     cq.appendChild(el("option", { value: "", text: t("current_channel") }));
-    ((S.status && S.status.bridges) || []).forEach(function (b) { cq.appendChild(el("option", { value: b.name, text: b.name })); });
+    bs.forEach(function (b) { cq.appendChild(el("option", { value: b.name, text: b.name })); });
     cq.value = cur || "";
   }
   function refreshStatus() {
@@ -119,7 +146,7 @@
       if (r.status !== 200 || !r.data) { SB.setConn(false); return null; }
       SB.setConn(true);
       S.status = r.data;
-      renderChannelList(); renderLockPanel(); renderChannelQuick();
+      renderChannelList(); renderLockPanel(); renderChannelQuick(); updateLockTTLs();
       if (S.current && !channelOf(S.current)) { S.current = null; }
       if (document.body.dataset.page === "dashboard" && SB.Dash && SB.Dash.onStatus) SB.Dash.onStatus();
       return r.data;

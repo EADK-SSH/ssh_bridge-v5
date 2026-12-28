@@ -18,8 +18,8 @@ func TestOperationsReturnsDefensiveCopy(t *testing.T) {
 
 func TestIndexAutoExampleAndCustomExample(t *testing.T) {
 	ops := []Operation{
-		{Name: "status", Method: "GET", Path: "/status"},
-		{Name: "write", Method: "GET/POST", Path: "/write"},
+		{Name: "auto_get", Method: "GET", Path: "/a"},
+		{Name: "auto_post", Method: "POST", Path: "/b"},
 		{Name: "custom", Method: "POST", Path: "/x", Example: "curl -s -X POST http://x/y"},
 	}
 	out := Index(ops, "", 18081)
@@ -30,14 +30,35 @@ func TestIndexAutoExampleAndCustomExample(t *testing.T) {
 	if len(ex) != 3 {
 		t.Fatalf("examples=%d want 3", len(ex))
 	}
-	if ex[0].Curl != "curl -s http://127.0.0.1:18081/status" || ex[0].Method != "GET" {
+	if ex[0].Curl != "curl -s http://127.0.0.1:18081/a" || ex[0].Method != "GET" {
 		t.Fatalf("GET example=%+v", ex[0])
 	}
-	if ex[1].Method != "GET" || ex[1].Curl != "curl -s http://127.0.0.1:18081/write" {
-		t.Fatalf("GET/POST example=%+v", ex[1])
+	if ex[1].Method != "POST" || ex[1].Curl != "curl -s -X POST http://127.0.0.1:18081/b" {
+		t.Fatalf("POST example=%+v", ex[1])
 	}
 	if ex[2].Curl != "curl -s -X POST http://x/y" || ex[2].Method != "POST" {
 		t.Fatalf("custom example=%+v", ex[2])
+	}
+}
+
+func TestIndexCuratedAndBearerExamples(t *testing.T) {
+	ops := []Operation{
+		{Name: "status", Method: "GET", Path: "/status", Auth: "bearer"},
+		{Name: "agent_exec", Method: "POST", Path: "/agent/exec", Auth: "bearer"},
+	}
+	out := Index(ops, "", 18081)
+	if _, ok := out["auth_hint"].(string); !ok {
+		t.Fatalf("missing auth_hint: %+v", out)
+	}
+	ex := out["examples"].([]Example)
+	if len(ex) != 2 {
+		t.Fatalf("examples=%d want 2", len(ex))
+	}
+	if !strings.Contains(ex[0].Curl, `Authorization: Bearer $SSH_BRIDGE_TOKEN`) || !strings.Contains(ex[0].Curl, `/status?board=main`) {
+		t.Fatalf("curated status example=%s", ex[0].Curl)
+	}
+	if !strings.Contains(ex[1].Curl, `Authorization: Bearer $SSH_BRIDGE_TOKEN`) || !strings.Contains(ex[1].Curl, `-d '{"board":"main"`) {
+		t.Fatalf("curated agent_exec example=%s", ex[1].Curl)
 	}
 }
 

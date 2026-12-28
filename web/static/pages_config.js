@@ -82,7 +82,7 @@
   // ---------- Uploaders ----------
   function uploadChunked(file, target, opts) {
     opts = opts || {};
-    var CHUNK = 1024 * 1024, offset = 0, retries = 0;
+    var CHUNK = 1024 * 1024, offset = 0, retries = 0, zeroSent = false;
     var ctrl = null;
     opts._cancel = function () { opts._cancelled = true; if (ctrl) { try { ctrl.abort(); } catch (e) {} } };
     function aborted() { return !!opts._cancelled; }
@@ -96,6 +96,7 @@
         return SB.api(path, { method: "POST", body: buf, headers: { "Content-Type": "application/octet-stream" }, signal: ctrl.signal }).then(function (r) {
           if (r.status === 200 && r.data && r.data.ok) return r;
           var retryable = !r.status || r.status >= 500 || r.status === 429 || r.networkError;
+          if (aborted()) throw new Error(t("upload_canceled"));
           if (retryable && retries < 3) {
             retries++;
             if (opts.onRetry) opts.onRetry(retries);
@@ -113,6 +114,14 @@
     return new Promise(function (resolve, reject) {
       function next() {
         if (aborted()) { reject(new Error(t("upload_canceled"))); return; }
+        if (file.size === 0 && !zeroSent) {
+          zeroSent = true;
+          sendChunk(new ArrayBuffer(0), 0).then(function () {
+            if (opts.onProgress) opts.onProgress(0, 0, 100);
+            next();
+          }).catch(function (e) { reject(e); });
+          return;
+        }
         if (offset >= file.size) {
           if (opts.onProgress) opts.onProgress(file.size, file.size, 100);
           // server md5 + optional local verify
@@ -522,7 +531,7 @@
         var text = ta.value.trim();
         var showErr = function (m) { msg.textContent = m; msg.style.display = "block"; try { ta.focus(); } catch (e) {} };
         if (!text) { showErr(t("feedback_required")); return Promise.resolve(); }
-        if (text.length > 1800) { showErr(t("feedback_too_long")); return Promise.resolve(); }
+        if (new TextEncoder().encode(text).length > 1800) { showErr(t("feedback_too_long")); return Promise.resolve(); }
         return SB.api("/feedback", { method: "POST", body: { text: text, kind: kind.value, contact: contact.value } }).then(function (r) {
           if (r.status === 200) { SB.toast(t("success")); ta.value = ""; } else SB.setFormError(card, r);
         });
@@ -878,6 +887,11 @@
       var tp = SB.input(tf.target_port != null ? tf.target_port : 22, { type: "number" }), bc = SB.input(tf.board_cidr || "");
       var rules = clone(tf.rules || []);
       var rulesBox = el("div", { class: "rules-box" });
+      function readRules() {
+        var out = [];
+        rulesBox.querySelectorAll(".rule-row").forEach(function (rw) { out.push(rw._get()); });
+        return out;
+      }
       function renderRules() {
         SB.clear(rulesBox);
         if (!rules.length) rulesBox.appendChild(el("div", { class: "muted", text: t("none") }));
@@ -892,7 +906,7 @@
             SB.field(t("target_port"), rtp, { name: "target_port" }), SB.field(t("listen_ip"), rip, { name: "listen_ip" }),
             SB.field(t("enable"), ren, { name: "enable" }),
             el("button", { class: "btn small danger", text: t("delete"), onclick: function () {
-              rules.splice(idx, 1); renderRules();
+              rules = readRules(); rules.splice(idx, 1); renderRules();
             } })
           ]);
           row._get = function () { return { cidr: rc.value.trim(), port_base: parseInt(rpb.value, 10), target_port: parseInt(rtp.value, 10), listen_ip: rip.value.trim(), enable: ren.querySelector("input").checked }; };
@@ -907,6 +921,7 @@
           SB.field(t("port_base"), pb, { name: "port_base" }), SB.field(t("target_port"), tp, { name: "target_port" }), SB.field(t("board_cidr"), bc, { name: "board_cidr" })
         ]),
         el("div", { class: "row" }, [el("div", { class: "card-sub grow", text: t("rules") }), el("button", { class: "btn small", text: t("add_rule"), onclick: function () {
+          rules = readRules();
           rules.push({ cidr: bc.value || bnCidr.value || "", port_base: parseInt(pb.value, 10) || 22000, target_port: parseInt(tp.value, 10) || 22, listen_ip: lip.value || "0.0.0.0", enable: true });
           renderRules();
         } })]),

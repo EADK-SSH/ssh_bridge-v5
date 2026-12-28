@@ -16,6 +16,7 @@ import (
 	"ssh-bridge-v5/core/bridge"
 	"ssh-bridge-v5/core/keys"
 	"ssh-bridge-v5/core/lock"
+	"ssh-bridge-v5/service/device"
 	"ssh-bridge-v5/service/events"
 )
 
@@ -126,21 +127,24 @@ func (s *Server) handleAgentProbe(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) boardButtonIDs(name string) []string {
 	out := []string{}
-	if s.opts.Store == nil {
+	entry, ok := s.lookupChannelEntry(name)
+	if !ok || entry == nil {
 		return out
 	}
-	snap := s.opts.Store.Snapshot()
-	boards, _ := snap["boards"].(map[string]any)
-	entry, _ := boards[name].(map[string]any)
-	if entry == nil {
-		return out
-	}
-	raw, _ := entry["buttons"].([]any)
-	for _, it := range raw {
-		if bm, ok := it.(map[string]any); ok {
-			if id, ok := bm["id"].(string); ok && id != "" {
-				out = append(out, id)
+	if arr, isArr := entry["buttons"].([]any); isArr {
+		for _, it := range arr {
+			if bm, isMap := it.(map[string]any); isMap {
+				if id, isStr := bm["id"].(string); isStr && id != "" {
+					out = append(out, id)
+				}
 			}
+		}
+		return out
+	}
+	btns, _, _ := device.ExtractButtons(entry)
+	for _, b := range btns {
+		if b.ID != "" {
+			out = append(out, b.ID)
 		}
 	}
 	return out
@@ -382,6 +386,10 @@ func (s *Server) handleAgentExec(w http.ResponseWriter, r *http.Request) {
 		timeoutSec = 600
 	}
 	note, _ := m["note"].(string)
+	channelType := "board"
+	if ch.IsLink() {
+		channelType = "link"
+	}
 	ch.BeginTask()
 	defer ch.EndTask()
 	start := time.Now()
@@ -405,13 +413,14 @@ func (s *Server) handleAgentExec(w http.ResponseWriter, r *http.Request) {
 	}
 	if !acquired {
 		WriteJSON(w, http.StatusOK, map[string]any{
-			"board":     name,
-			"command":   cmd,
-			"marker":    "",
-			"timeout":   timeoutSec,
-			"timed_out": true,
-			"state":     ch.ProbeState(),
-			"output":    "",
+			"board":        name,
+			"channel_type": channelType,
+			"command":      cmd,
+			"marker":       "",
+			"timeout":      timeoutSec,
+			"timed_out":    true,
+			"state":        ch.ProbeState(),
+			"output":       "",
 		})
 		return
 	}
@@ -436,7 +445,7 @@ func (s *Server) handleAgentExec(w http.ResponseWriter, r *http.Request) {
 	for {
 		cur := ch.Ring().Total()
 		data, _, _, _, _ := ch.LogRange(startTotal, cur)
-		out, found := extractExecOutput(string(data), marker, cmd)
+		out, found := extractExecOutput(bridge.DecodeText(data, ch.Spec().Encoding), marker, cmd)
 		output = out
 		if found {
 			timedOut = false
@@ -457,13 +466,14 @@ func (s *Server) handleAgentExec(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{
-		"board":     name,
-		"command":   cmd,
-		"marker":    marker,
-		"timeout":   timeoutSec,
-		"timed_out": timedOut,
-		"state":     ch.ProbeState(),
-		"output":    output,
+		"board":        name,
+		"channel_type": channelType,
+		"command":      cmd,
+		"marker":       marker,
+		"timeout":      timeoutSec,
+		"timed_out":    timedOut,
+		"state":        ch.ProbeState(),
+		"output":       output,
 	})
 }
 
@@ -471,7 +481,7 @@ func execCommandField(w http.ResponseWriter, m map[string]any) (string, bool) {
 	for _, key := range []string{"command", "cmd"} {
 		if v, exists := m[key]; exists && v != nil {
 			s, ok := v.(string)
-			if !ok || s == "" {
+			if !ok || strings.TrimSpace(s) == "" {
 				WriteError(w, http.StatusBadRequest, "command is required")
 				return "", false
 			}

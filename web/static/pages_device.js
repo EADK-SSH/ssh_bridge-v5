@@ -203,7 +203,7 @@
     var ed = makeScriptEditor(base.script || "", { rows: 12 });
     var presetSel = SB.select("login", presetOptions()), insertBtn = el("button", { class: "btn small", type: "button", text: t("insert_preset"), onclick: function () { var p = PRESETS[presetSel.value]; if (p) ed.set(p.script); } });
     var scriptPanel = el("div", {}, [
-      el("div", { class: "row" }, [presetSel, insertBtn]), ed.wrap, SB.formMsg()
+      el("div", { class: "row" }, [presetSel, insertBtn]), ed.wrap
     ]);
 
     function showPanel() {
@@ -397,7 +397,7 @@
     root.appendChild(P().pageHead(t("actions_title"), [P().refreshBtn(function () { renderActions(root); })]));
     var chSel = P().channelSelect(function () { load(); });
     if (!chSel.value && (S.status && S.status.bridges && S.status.bridges.length)) chSel.value = S.status.bridges[0].name;
-    var addBtn = el("button", { class: "btn primary", text: t("add_button"), onclick: function () { var ch = chSel.value; if (!ch) return; SB.api("/boards?name=" + encodeURIComponent(ch)).then(function (r) { openButtonEditor(ch, (r.data && r.data.buttons) || [], -1, null, load); }); } });
+    var addBtn = el("button", { class: "btn primary", text: t("add_button"), onclick: function () { var ch = chSel.value; if (!ch) return; SB.api("/boards?name=" + encodeURIComponent(ch)).then(function (r) { if (r.status !== 200 || !r.data) { SB.toast(SB.jerr(r)); return; } openButtonEditor(ch, (r.data && r.data.buttons) || [], -1, null, load); }); } });
     var presetSel = SB.select("login", presetOptions()); presetSel.setAttribute("aria-label", t("preset"));
     var fillBtn = el("button", { class: "btn", text: t("preset") + " → " + t("edit_button"), onclick: function () {
       var ch = chSel.value; if (!ch) { SB.toast(t("select_channel")); return; }
@@ -493,7 +493,7 @@
     var listCard = SB.card(t("script_id"), []), editCard = SB.card(t("script_editor"), []);
     root.appendChild(listCard); root.appendChild(editCard);
 
-    var state = { channel: chSel.value, raw: [], parsed: [], selected: null };
+    var state = { channel: chSel.value, raw: [], parsed: [], legacyScripts: [], selected: null };
     var idInp = SB.input(""), labelInp = SB.input("");
     var enableCb = SB.checkbox(false, t("enable"));
     var ed = makeScriptEditor("", { rows: 18 });
@@ -535,8 +535,19 @@
     function renderList() {
       SB.clear(listCard); listCard.appendChild(el("div", { class: "card-head" }, [el("h2", { text: t("script_id") + (state.channel ? " · " + state.channel : "") })]));
       var scripts = state.parsed.filter(function (b) { return (b.backend || "commands") === "script"; });
-      if (!scripts.length) { listCard.appendChild(el("div", { class: "muted pad", text: t("no_buttons") })); return; }
+      var legacy = state.legacyScripts || [];
+      if (!scripts.length && !legacy.length) { listCard.appendChild(el("div", { class: "muted pad", text: t("no_buttons") })); return; }
       var tbody = el("tbody");
+      legacy.forEach(function (b) {
+        tbody.appendChild(el("tr", {}, [
+          el("td", { class: "mono", text: b.id }), el("td", { text: b.label || b.id }),
+          el("td", {}, [SB.badge(t("legacy"), "warn")]),
+          el("td", { text: String((b.script || "").length) + " chars · " + scriptModeLabel(b.script || "") }),
+          el("td", {}, [el("div", { class: "row-actions" }, [
+            el("button", { class: "btn small primary", text: t("test"), onclick: function () { testAction(state.channel, b.id); } })
+          ])])
+        ]));
+      });
       scripts.forEach(function (b) {
         tbody.appendChild(el("tr", {}, [
           el("td", { class: "mono", text: b.id }), el("td", { text: b.label || b.id }),
@@ -582,6 +593,7 @@
         var rb = ars[0], ra = ars[1];
         if (rb.status !== 200 || !rb.data) { SB.toast(SB.jerr(rb)); state.raw = []; } else state.raw = Array.isArray(rb.data.buttons) ? P().clone(rb.data.buttons) : [];
         state.parsed = (ra.status === 200 && ra.data && ra.data.buttons) ? ra.data.buttons : [];
+        state.legacyScripts = legacyButtons(ra.status === 200 && ra.data ? ra.data : {}).filter(function (b) { return b.backend === "script"; });
         if (!state.raw.length && state.parsed.length) state.raw = P().clone(state.parsed);
         var cur = state.selected ? state.parsed.filter(function (b) { return b.id === state.selected; })[0] : null;
         if (cur) selectScript(cur); else { selectScript(null); loadFirstScript(); }

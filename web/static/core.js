@@ -38,7 +38,7 @@
       upload_title: "上传文件", upload_done: "上传完成", upload_failed: "上传失败", upload_canceled: "已取消上传", md5_ok: "MD5 校验通过", md5_mismatch: "MD5 不一致",
       basic_config: "基础配置", ui_prefs: "界面偏好", schema_config: "完整 Schema 配置", raw_config: "原始 JSON 配置", feedback: "问题反馈",
       system_update: "系统升级", reload_config: "重新加载配置", macros: "宏（JSON 数组）", density: "密度", nav_open: "导航打开方式",
-      compact: "紧凑", comfortable: "舒适", feedback_kind: "类型", feedback_contact: "联系方式（可选）", feedback_text: "反馈内容", submit_feedback: "提交反馈", feedback_required: "请填写反馈内容", feedback_too_long: "反馈内容不能超过 1800 个字符", schema_fields_count: "{n} 个字段",
+      compact: "紧凑", comfortable: "舒适", feedback_kind: "类型", feedback_contact: "联系方式（可选）", feedback_text: "反馈内容", submit_feedback: "提交反馈", feedback_required: "请填写反馈内容", feedback_too_long: "反馈内容不能超过 1800 字节（UTF-8，中文约 600 字）", schema_fields_count: "{n} 个字段",
       check_update: "检查更新", force_update: "强制升级", update_channel: "更新通道（可选）", update_force: "强制重新下载安装", update_status: "升级状态",
       config_path: "配置文件路径", work_dir: "工作目录", log_dir: "日志目录", http_port: "HTTP 端口", alias: "别名",
       inbound_ssh: "共享入站 SSH", board_net: "板卡网段", agent_net: "Agent 网段", cidr: "CIDR", host_ip: "本机 IP",
@@ -142,7 +142,7 @@
       upload_title: "Upload file", upload_done: "Upload complete", upload_failed: "Upload failed", upload_canceled: "Upload canceled", md5_ok: "MD5 verified", md5_mismatch: "MD5 mismatch",
       basic_config: "Basic config", ui_prefs: "UI preferences", schema_config: "Full schema config", raw_config: "Raw JSON config", feedback: "Feedback",
       system_update: "System update", reload_config: "Reload config", macros: "Macros (JSON array)", density: "Density", nav_open: "Navigation open mode",
-      compact: "Compact", comfortable: "Comfortable", feedback_kind: "Kind", feedback_contact: "Contact (optional)", feedback_text: "Feedback", submit_feedback: "Submit feedback", feedback_required: "Please enter feedback", feedback_too_long: "Feedback must be 1800 characters or fewer", schema_fields_count: "{n} fields",
+      compact: "Compact", comfortable: "Comfortable", feedback_kind: "Kind", feedback_contact: "Contact (optional)", feedback_text: "Feedback", submit_feedback: "Submit feedback", feedback_required: "Please enter feedback", feedback_too_long: "Feedback must be 1800 bytes or fewer (UTF-8)", schema_fields_count: "{n} fields",
       check_update: "Check update", force_update: "Force update", update_channel: "Update channel (optional)", update_force: "Force re-download/install", update_status: "Update status",
       config_path: "Config file", work_dir: "Work dir", log_dir: "Log dir", http_port: "HTTP port", alias: "Alias",
       inbound_ssh: "Inbound SSH", board_net: "Board network", agent_net: "Agent network", cidr: "CIDR", host_ip: "Host IP",
@@ -281,10 +281,12 @@
       try { if (prevFocus && prevFocus.isConnected && prevFocus.focus && prevFocus.offsetWidth) prevFocus.focus(); } catch (e) {}
     };
     var cancelFn = function () { if (opts.onCancel) { try { opts.onCancel(); } catch (e) {} } closeFn(); };
-    if (!opts.hideCancel) actions.appendChild(el("button", { class: "btn", id: "modal-cancel", text: opts.cancelText || t("cancel"), onclick: cancelFn }));
-    if (!opts.hideOk) {
+    var singleClose = !!(opts.hideOk && opts.okText);
+    if (!opts.hideCancel && !singleClose) actions.appendChild(el("button", { class: "btn", id: "modal-cancel", text: opts.cancelText || t("cancel"), onclick: cancelFn }));
+    if (!opts.hideOk || singleClose) {
       var okBtn = el("button", { class: "btn " + (opts.danger ? "danger" : "primary"), text: opts.okText || t("ok"), id: "modal-ok" });
       okBtn.onclick = function () {
+        if (singleClose) { closeFn(); return; }
         if (state.modalBusy) return;
         if (!onOk) { closeFn(); return; }
         var res;
@@ -297,12 +299,18 @@
       };
       actions.appendChild(okBtn);
     }
-    $("modal-x").onclick = closeFn;
+    $("modal-x").onclick = function () {
+      if (opts.hideOk && !opts.okText && opts.onCancel) cancelFn();
+      else closeFn();
+    };
     var box = m.querySelector(".modal-box");
     if (box) box.classList.toggle("wide", !!opts.wide);
     m.classList.remove("hidden");
     modalCloseFn = closeFn;
-    setTimeout(function () { var first = body.querySelector("input,select,textarea,button"); if (first) first.focus(); }, 30);
+    setTimeout(function () {
+      var first = body.querySelector("input,select,textarea,button") || actions.querySelector("button");
+      if (first && first.focus) { try { first.focus(); } catch (e) {} }
+    }, 30);
   }
   var modalCloseFn = null;
   function modalClose() { if (modalCloseFn) modalCloseFn(); else { var m = $("modal"); if (m) m.classList.add("hidden"); } }
@@ -333,6 +341,11 @@
             state.token = tok.trim(); localStorage.setItem("sb_token", state.token);
             opts._retried = true; return api(path, opts);
           }
+        }
+        if (opts.binary && resp.ok) {
+          return resp.arrayBuffer().then(function (buf) {
+            return { status: resp.status, ok: resp.ok, headers: resp.headers, text: "", bytes: new Uint8Array(buf), data: null };
+          });
         }
         return resp.text().then(function (txt) {
           var data = null;
@@ -489,13 +502,25 @@
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
     setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
   }
+  function parseContentDisposition(cd) {
+    cd = cd || "";
+    var m = /filename\*\s*=\s*(?:UTF-8'')?([^;]+)/i.exec(cd);
+    if (m) {
+      var star = m[1].trim().replace(/^"|"$/g, "");
+      try { return decodeURIComponent(star); } catch (e) { return star; }
+    }
+    m = /filename\s*=\s*"?([^";]+)"?/i.exec(cd);
+    if (!m) return "";
+    var raw = m[1].trim();
+    try { return decodeURIComponent(raw); } catch (e2) { return raw; }
+  }
   function downloadAuth(path, filename) {
     var headers = authHeaders();
     return fetch(path, { headers: headers, cache: "no-store" }).then(function (r) {
       if (!r.ok) return r.text().then(function (tx) { throw new Error("HTTP " + r.status + " " + tx); });
       var cd = r.headers.get("Content-Disposition") || "";
-      var m = /filename="?([^";]+)"?/i.exec(cd);
-      return r.blob().then(function (b) { downloadBlob(b, filename || (m ? decodeURIComponent(m[1]) : "download")); });
+      var name = parseContentDisposition(cd);
+      return r.blob().then(function (b) { downloadBlob(b, filename || name || "download"); });
     }).catch(function (e) { toast(e.message || String(e)); });
   }
   function isPlainObject(v) { return v && typeof v === "object" && !Array.isArray(v); }
@@ -555,6 +580,49 @@
     var hex = "0123456789abcdef", res = "";
     for (i = 0; i < 4; i++) for (var j = 0; j < 4; j++) res += hex[(out[i] >> (j * 8 + 4)) & 15] + hex[(out[i] >> (j * 8)) & 15];
     return res;
+  }
+
+  // ---------- 终端文本解码（utf-8 / gbk / latin1，支持流式与分块） ----------
+  function normalizeEncoding(enc) {
+    var e = String(enc || "utf-8").trim().toLowerCase();
+    if (!e || e === "utf8" || e === "utf-8") return "utf-8";
+    if (e === "gbk" || e === "gb2312" || e === "gb18030" || e === "cp936") return "gbk";
+    if (e === "latin1" || e === "latin-1" || e === "iso-8859-1" || e === "binary") return "latin1";
+    return e;
+  }
+  function toU8(v) {
+    if (!v) return new Uint8Array(0);
+    if (v instanceof Uint8Array) return v;
+    if (v instanceof ArrayBuffer) return new Uint8Array(v);
+    if (v.buffer instanceof ArrayBuffer) return new Uint8Array(v.buffer, v.byteOffset || 0, v.byteLength);
+    return new Uint8Array(v);
+  }
+  function makeDecoder(enc) {
+    var e = normalizeEncoding(enc);
+    if (e === "latin1") {
+      return {
+        decode: function (v) {
+          var u = toU8(v), out = "";
+          for (var i = 0; i < u.length; i++) out += String.fromCharCode(u[i]);
+          return out;
+        },
+        reset: function () { return ""; }
+      };
+    }
+    var td = null;
+    var labels = e === "gbk" ? ["gbk", "gb18030"] : [e];
+    for (var i = 0; i < labels.length && !td; i++) {
+      try { td = new TextDecoder(labels[i], { stream: true }); } catch (err) { td = null; }
+    }
+    if (!td) td = new TextDecoder("utf-8", { stream: true });
+    return {
+      decode: function (v) { return td.decode(toU8(v), { stream: true }); },
+      reset: function () { return td.decode(); }
+    };
+  }
+  function decodeAll(bytes, enc) {
+    var d = makeDecoder(enc);
+    return d.decode(bytes) + d.reset();
   }
 
   function applyTheme(id) {
@@ -620,6 +688,7 @@
     document.documentElement.lang = state.ui.lang === "en" ? "en" : "zh-CN";
     document.documentElement.dataset.density = state.ui.density || "comfortable";
     applyTheme(state.ui.theme || "aurora");
+    if (window.SB && SB.Dash && SB.Dash.applyTermTheme) SB.Dash.applyTermTheme();
     var ts = $("theme-select");
     if (ts && ts.options.length !== state.themes.length) {
       clear(ts); state.themes.forEach(function (id) { ts.appendChild(el("option", { value: id, text: id })); });
@@ -685,6 +754,8 @@
     field: field, input: input, textarea: textarea, checkbox: checkbox, select: select, formMsg: formMsg, badge: badge, card: card,
     fmtBytes: fmtBytes, fmtMs: fmtMs, debounce: debounce, copyText: copyText, downloadBlob: downloadBlob, downloadAuth: downloadAuth,
     getPath: getPath, setPath: setPath, md5Hex: md5Hex, authHeaders: authHeaders,
+    parseContentDisposition: parseContentDisposition,
+    TextUtil: { normalizeEncoding: normalizeEncoding, toU8: toU8, makeDecoder: makeDecoder, decodeAll: decodeAll },
     applyTheme: applyTheme, applyUI: applyUI, saveUI: saveUI, setConn: setConn, loadBoot: loadBoot, showExpireBanner: showExpireBanner, setBusy: setBusy, exclusive: exclusive
   };
 })();

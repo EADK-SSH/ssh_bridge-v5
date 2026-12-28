@@ -349,7 +349,7 @@ func (s *Server) registerRoutes() {
 		"bearer", "", s.handleExpect)
 	s.op("events", "GET", "/events", "查询内存操作时间线（2048 条环，分页/过滤/truncated）",
 		"bearer", "", s.handleEvents)
-	s.op("boards", "GET/POST", "/boards", "列出或单查通道配置；POST op=add/delete/enable/set_buttons 增删改并热应用",
+	s.op("boards", "GET/POST", "/boards", "列出或单查通道配置；POST op=add/delete/enable/set_buttons（兼容 set_actions/set_relay_actions）增删改并热应用",
 		"bearer", "", s.handleBoards)
 
 	// S-7 M6 设备控制面：按钮、继电器与脚本

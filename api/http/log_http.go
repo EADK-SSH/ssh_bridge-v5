@@ -126,7 +126,7 @@ func (s *Server) handleLog(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusBadRequest, "since and epoch required together")
 		return
 	}
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Content-Type", "text/plain")
 
 	if hasSince {
 		if full || linesSet || charsSet {
@@ -346,7 +346,7 @@ func (s *Server) handleAgentLog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res := ch.LogFromMark()
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Content-Type", "text/plain")
 	setLogHeaders(w, res.Epoch, res.Total, res.Mark, res.HasMark, res.Truncated, res.Dropped, len(res.Data))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(res.Data)

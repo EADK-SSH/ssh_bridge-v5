@@ -66,6 +66,12 @@ func isWebPagePath(p string) bool {
 	return false
 }
 
+// isBrowserNav 判断请求是否来自浏览器地址栏导航（与 handleAgentHelp 的页面壳判定一致）。
+func isBrowserNav(r *http.Request) bool {
+	return strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Mode")), "navigate") ||
+		strings.TrimSpace(r.Header.Get("Upgrade-Insecure-Requests")) == "1"
+}
+
 func (s *Server) registerWebRoutes() {
 	for _, pg := range webPages {
 		pg := pg
@@ -193,7 +199,9 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 			token = strings.TrimSpace(token)
 			if req {
 				p := r.URL.Path
-				exempt := p == "/health" || p == "/version" || strings.HasPrefix(p, "/webui/") || isWebPagePath(p)
+				navShell := r.URL.RawQuery == "" && isBrowserNav(r) &&
+					(p == "/agent-help" || p == "/help" || p == "/docs")
+				exempt := p == "/health" || p == "/version" || strings.HasPrefix(p, "/webui/") || isWebPagePath(p) || navShell
 				if !exempt {
 					got := ""
 					if a := r.Header.Get("Authorization"); len(a) > 7 && strings.EqualFold(a[:7], "Bearer ") {
@@ -735,8 +743,7 @@ func (s *Server) handleAgentHelp(w http.ResponseWriter, r *http.Request) {
 	// 手册页；脚本/Agent 客户端默认仍得到 Markdown，显式 format=html 得到独立 HTML。
 	// 真实浏览器导航带 Sec-Fetch-Mode=lax/navigate 或 Upgrade-Insecure-Requests:1；
 	// 无头浏览器经 CDP Page.navigate 时只带后者。
-	browserNav := strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Mode")), "navigate") ||
-		strings.TrimSpace(r.Header.Get("Upgrade-Insecure-Requests")) == "1"
+	browserNav := isBrowserNav(r)
 	if r.URL.RawQuery == "" && browserNav && s.webEnabled() && s.opts.ShellHTML != nil {
 		s.writeWebShell(w, r, "agent-help", "Agent 手册 · SSH Bridge")
 		return
@@ -759,7 +766,7 @@ func (s *Server) handleAgentHelp(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if cnt > 1 {
-		WriteError(w, http.StatusBadRequest, "board or link required")
+		WriteError(w, http.StatusBadRequest, "only one of board, link, or name may be specified")
 		return
 	}
 	if name != "" {

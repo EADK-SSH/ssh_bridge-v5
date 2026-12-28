@@ -4,7 +4,7 @@
   var SB = window.SB, S = SB.state, t = SB.t, el = SB.el, $ = SB.$;
   var uid = 0, loadSeq = 0, wsStale = 0, resizeTimer = null, resizeObs = null, chunkTimer = null;
   var ui = { root: null, wrap: null, cmd: null, sendStatus: null, statusBar: null, sttyBtn: null, sendBtn: null, protoSel: null, btnBottom: null };
-  var sendBusy = false;
+  var sendBusy = false, termDecoder = null, protoByChannel = {};
 
   function chOf(name) { return SB.App.channelOf(name || S.current); }
   function isLink(ch) { return !!(ch && (ch.channel_type === "link" || ch.type === "ssh")); }
@@ -26,9 +26,13 @@
 
   function buildQuickControls() {
     var box = $("quick-controls"); if (!box) return;
-    SB.clear(box);
-    if (document.body.dataset.page !== "dashboard") return;
+    if (document.body.dataset.page !== "dashboard") { SB.clear(box); box.dataset.sig = ""; return; }
     var ch = chOf();
+    var sig = [S.ui ? S.ui.lang : "", S.current || "", ch && ch.timestamp ? 1 : 0, ch && ch.log_disk_active ? 1 : 0,
+      (ch && ch.encoding) || "utf-8", ch && ch.channel_type || (ch && ch.type) || ""].join("|");
+    if (box.dataset.sig === sig && box.children.length) return;
+    box.dataset.sig = sig;
+    SB.clear(box);
     var tsBtn = el("button", { class: "quick-toggle" + (ch && ch.timestamp ? " on" : ""), title: t("timestamp"), text: t("timestamp"), onclick: function () { toggleCfg("timestamp"); } });
     var diskBtn = el("button", { class: "quick-toggle" + (ch && ch.log_disk_active ? " on" : ""), title: t("disk_log"), text: t("disk_log"), onclick: function () { toggleDisk(); } });
     var encSel = el("select", { class: "top-select", title: t("encoding"), "aria-label": t("encoding"), onchange: function (e) { setEncoding(e.target.value); } }, [
@@ -53,9 +57,16 @@
   }
   function setEncoding(enc) {
     if (!S.current) return;
+    var ch = chOf();
     var body = withSid(addrBody(S.current, { encoding: enc, persist: true }));
     SB.api("/channel/configure", { method: "POST", body: body, headers: lockedHeaders() }).then(function (r) {
-      if (r.status === 200) { SB.toast(t("saved")); SB.App.refreshStatus(); } else SB.toast(SB.jerr(r));
+      if (r.status === 200) {
+        SB.toast(t("saved"));
+        if (ch) ch.encoding = enc;
+        closeStream();
+        loadHistory(false).then(function () { if (S.current) openWS(); });
+        SB.App.refreshStatus();
+      } else SB.toast(SB.jerr(r));
     });
   }
   function toggleDisk() {
@@ -98,16 +109,38 @@
   function updateAutoScroll(near) {
     if (ui.btnBottom) ui.btnBottom.classList.toggle("hidden", !!near);
   }
-  function feedChunked(text, seq) {
+  function currentEncoding() {
+    var ch = chOf();
+    return (ch && ch.encoding) || "utf-8";
+  }
+  function resetTermDecoder() {
+    termDecoder = SB.TextUtil.makeDecoder(currentEncoding());
+  }
+  function decodeTermBytes(bytes) {
+    if (!termDecoder) resetTermDecoder();
+    return termDecoder.decode(bytes);
+  }
+  function feedChunked(data, seq, flush) {
     if (!S.term) return Promise.resolve();
+    var isBytes = data && (data instanceof Uint8Array || data instanceof ArrayBuffer);
+    var u8 = isBytes ? SB.TextUtil.toU8(data) : null;
+    var text = u8 ? "" : String(data || "");
+    var total = u8 ? u8.length : text.length;
     var size = 32768, i = 0;
     return new Promise(function (resolve) {
       function step() {
         if (seq !== loadSeq || !S.term) { resolve(); return; }
-        var end = Math.min(text.length, i + size);
-        S.term.feed(text.slice(i, end));
+        var end = Math.min(total, i + size);
+        var chunk = u8 ? decodeTermBytes(u8.subarray(i, end)) : text.slice(i, end);
+        if (chunk) S.term.feed(chunk);
         i = end;
-        if (i < text.length) { setTimeout(step, 0); } else { resolve(); }
+        if (i < total) { setTimeout(step, 0); } else {
+          if (flush && u8 && termDecoder) {
+            var tail = termDecoder.reset();
+            if (tail && S.term) S.term.feed(tail);
+          }
+          resolve();
+        }
       }
       step();
     });
@@ -116,21 +149,19 @@
     if (!S.current || !S.term) return Promise.resolve();
     var seq = ++loadSeq;
     var path = "/log?" + addrQuery(S.current, full ? "full=1" : "chars=262144");
-    return SB.api(path).then(function (r) {
+    return SB.api(path, { binary: true }).then(function (r) {
       if (seq !== loadSeq) return;
       if (r.status !== 200) { SB.toast(SB.jerr(r)); return; }
       var ep = parseInt(r.headers.get("X-Log-Epoch") || "0", 10);
       var tot = parseInt(r.headers.get("X-Log-Total") || "0", 10);
       if (!isNaN(ep)) S.epoch = ep;
       if (!isNaN(tot)) S.total = tot;
+      resetTermDecoder();
       S.term.reset();
-      return feedChunked(r.text || "", seq).then(function () {
+      return feedChunked(r.bytes || new Uint8Array(0), seq, true).then(function () {
         if (seq === loadSeq) { updateStatusBar(); updateCursor(); S.term.scrollBottom(); S.term.autoScroll = true; updateAutoScroll(true); }
       });
     });
-  }
-  function decodeBytes(buf) {
-    try { return new TextDecoder("utf-8", { fatal: false }).decode(buf); } catch (e) { return ""; }
   }
   function closeWS() {
     wsStale++;
@@ -154,13 +185,22 @@
   function pollOnce() {
     if (!S.current || !S.term) return;
     var seq = loadSeq;
-    SB.api("/log?" + addrQuery(S.current, "since=" + S.total + "&epoch=" + S.epoch)).then(function (r) {
+    SB.api("/log?" + addrQuery(S.current, "since=" + S.total + "&epoch=" + S.epoch), { binary: true }).then(function (r) {
       if (seq !== loadSeq || !S.term) return;
+      if (r.status === 404) {
+        stopPoll();
+        SB.toast(SB.jerr(r));
+        if (SB.App && SB.App.refreshStatus) SB.App.refreshStatus();
+        return;
+      }
       if (r.status !== 200) return;
       var te = r.headers.get("X-Log-Truncated");
       var ep = parseInt(r.headers.get("X-Log-Epoch") || String(S.epoch), 10);
       if (te === "1" || (!isNaN(ep) && ep !== S.epoch)) { loadHistory(false); return; }
-      if (r.text) S.term.feed(r.text);
+      if (r.bytes && r.bytes.length) {
+        var txt = decodeTermBytes(r.bytes);
+        if (txt) S.term.feed(txt);
+      }
       var tot = parseInt(r.headers.get("X-Log-Total") || "", 10);
       if (!isNaN(tot)) S.total = tot;
       updateStatusBar();
@@ -186,21 +226,31 @@
     var ws;
     try { ws = new WebSocket(url); } catch (e) { startPoll(); scheduleReconnect(); return; }
     ws.binaryType = "arraybuffer"; S.ws = ws; setWSState("connecting");
+    var connectTimer = setTimeout(function () {
+      if (S.ws !== ws || ws.readyState !== 0) return;
+      try { ws.onopen = null; ws.onmessage = null; ws.onclose = null; ws.close(); } catch (e) {}
+      S.ws = null;
+      setWSState("polling");
+      startPoll(); scheduleReconnect();
+    }, 4000);
     ws.onopen = function () {
       if (S.ws !== ws) return;
+      clearTimeout(connectTimer);
       S.reconnectAttempt = 0; stopPoll(); setWSState("ready");
     };
     ws.onmessage = function (ev) {
       if (S.ws !== ws || !S.term) return;
       if (typeof ev.data === "string") { S.term.feed(ev.data); }
       else if (ev.data instanceof ArrayBuffer) {
-        S.term.feed(decodeBytes(ev.data));
+        var txt = decodeTermBytes(new Uint8Array(ev.data));
+        if (txt) S.term.feed(txt);
         S.total += ev.data.byteLength || 0;
         updateStatusBar();
       }
       updateCursor();
     };
     ws.onclose = function (ev) {
+      clearTimeout(connectTimer);
       if (S.ws !== ws) return;
       S.ws = null;
       if (ev.code === 4001) {
@@ -271,8 +321,13 @@
       navigator.clipboard.readText().then(handlePasteText, function () { SB.toast(t("clipboard_denied")); });
     } else SB.toast(t("clipboard_unsupported"));
   }
+  function isDeviceAutoResponse(data) {
+    if (!data || isLink(chOf())) return false;
+    return /^\x1b\[(?:[?>]?[0-9;]*c|[0-9]+;[0-9]+R)$/.test(data) || data === "\x1b[6n";
+  }
   function handleTermInput(data) {
     if (!S.current) return;
+    if (isDeviceAutoResponse(data)) return;
     if (S.term) { S.term.autoScroll = true; }
     sendText(data);
     updateCursor();
@@ -308,6 +363,7 @@
   function pasteHandler(ev) {
     if (!S.current || !S.term) return;
     ev.preventDefault();
+    if (ev.stopPropagation) ev.stopPropagation();
     var txt = (ev.clipboardData || window.clipboardData).getData("text");
     handlePasteText(txt);
   }
@@ -775,8 +831,15 @@
     if (ui.sendBtn) ui.sendBtn.disabled = !S.current || sendBusy;
     if (ui.protoSel) {
       var link = isLink(ch);
-      SB.clear(ui.protoSel);
-      (link ? ["raw"] : ["xmodem", "ymodem", "kermit", "srec", "zmodem", "raw"]).forEach(function (p) { ui.protoSel.appendChild(el("option", { value: p, text: p })); });
+      var want = link ? ["raw"] : ["xmodem", "ymodem", "kermit", "srec", "zmodem", "raw"];
+      var sig = want.join(",");
+      var keep = ui.protoSel.value || protoByChannel[S.current] || "raw";
+      if (ui.protoSel.dataset.sig !== sig) {
+        ui.protoSel.dataset.sig = sig;
+        SB.clear(ui.protoSel);
+        want.forEach(function (p) { ui.protoSel.appendChild(el("option", { value: p, text: p })); });
+      }
+      ui.protoSel.value = want.indexOf(keep) >= 0 ? keep : "raw";
       if (link) ui.protoSel.title = t("protocol_only_raw"); else ui.protoSel.title = t("protocol");
     }
     document.querySelectorAll(".dash-toolbar button, .dash-toolbar select").forEach(function (n) {
@@ -857,7 +920,8 @@
       el("div", { class: "tool-group" }, [el("span", { class: "tool-label", text: t("tool_log") }), btnReload, btnFull, btnClearLocal, btnClearServer, btnDl, btnDlRaw])
     ]);
 
-    ui.protoSel = el("select", { class: "input small-input", title: t("protocol"), "aria-label": t("protocol") });
+    ui.protoSel = el("select", { class: "input small-input", title: t("protocol"), "aria-label": t("protocol"),
+      onchange: function () { if (S.current) protoByChannel[S.current] = ui.protoSel.value; } });
     ui.sendBtn = el("button", { class: "btn", text: t("send_file"), onclick: startSendFile });
     ui.sendStatus = el("div", { id: "send-file-status", class: "send-status muted" });
     var btnKeys = el("button", { class: "btn", text: t("send_keys"), onclick: openSendKeys });
@@ -899,7 +963,7 @@
     // Terminal events
     attachTerminal(ui.wrap, true);
     ui.wrap.addEventListener("keydown", keydownHandler, true);
-    ui.wrap.addEventListener("paste", pasteHandler);
+    ui.wrap.addEventListener("paste", pasteHandler, true);
     ui.wrap.addEventListener("mousedown", function () { if (S.term) S.term.focus(); });
     ui.wrap.addEventListener("contextmenu", showContextMenu);
     ui.wrap.addEventListener("scroll", function () {
