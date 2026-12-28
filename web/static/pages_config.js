@@ -159,7 +159,7 @@
   function renderConfig(root) {
     SB.clear(root);
     root.appendChild(pageHead(t("nav_config"), [refreshBtn(function () { renderConfig(root); })]));
-    var serviceCard = SB.card(t("service_overview"), [el("div", { class: "muted", text: t("loading") })]);
+    var serviceCard = SB.card(t("service_overview"), []);
     var basicCard = SB.card(t("basic_config"), [el("div", { class: "muted", text: t("loading") })]);
     var uiCard = SB.card(t("ui_prefs"), []);
     var schemaCard = SB.card(t("schema_config"), [el("div", { class: "muted", text: t("loading") })]);
@@ -368,9 +368,9 @@
           box.appendChild(el("div", { class: "muted", style: "margin-bottom:6px", text: t("product") + ": " + (h.product || "ssh-bridge") + " · " + t("version") + ": " + (h.version || "-") + " · " + t("expired") + ": " + (h.expired ? t("yes") : t("no")) }));
         }
         var defs = [
-          { key: "tftp", name: "TFTP", path: "/tftp", r: ars[1], detail: function (d) { return (d.running ? t("tftp_running") : t("tftp_stopped")) + " · port " + (d.port || 69) + " · root " + (d.root || "-"); } },
+          { key: "tftp", name: "TFTP", path: "/tftp", r: ars[1], detail: function (d) { return (d.running ? t("tftp_running") : t("tftp_stopped")) + " · " + t("port") + " " + (d.port || 69) + " · " + t("root") + " " + (d.root || "-"); } },
           { key: "nfs", name: "NFS", path: "/nfs", r: ars[2], detail: function (d) { return (d.running ? t("enabled") : t("disabled")) + " · " + (d.export || "-"); } },
-          { key: "tcp", name: "TCP", path: "/tcp-forward", r: ars[3], detail: function (d) { return (d.running ? t("enabled") : t("disabled")) + " · " + (d.enabled_rule_count || 0) + "/" + (d.rule_count || 0) + " rules · " + (d.listen_count || 0) + " listen"; } },
+          { key: "tcp", name: "TCP", path: "/tcp-forward", r: ars[3], detail: function (d) { return (d.running ? t("enabled") : t("disabled")) + " · " + (d.enabled_rule_count || 0) + "/" + (d.rule_count || 0) + " " + t("rules") + " · " + (d.listen_count || 0) + " " + t("listen_count"); } },
           { key: "tunnel", name: "Tunnel", path: "/tunnel", r: ars[4], detail: function (d) { return (d.running ? t("running") : t("disabled")) + " · frp " + (d.frp_ok ? "OK" : "-") + " · " + (d.url || "-"); } }
         ];
         var tb = el("tbody");
@@ -653,11 +653,11 @@
       if (r.status !== 200 || !r.data) { statusCard.appendChild(notice(SB.jerr(r), "error")); return; }
       var d = r.data;
       statusCard.appendChild(el("div", { class: "kv-grid" }, [
-        el("span", { class: "muted", text: "state" }), SB.badge(d.running ? t("tftp_running") : t("tftp_stopped"), d.running ? "ok" : "err"),
+        el("span", { class: "muted", text: t("status") }), SB.badge(d.running ? t("tftp_running") : t("tftp_stopped"), d.running ? "ok" : "err"),
         el("span", { class: "muted", text: t("port") }), el("code", { text: String(d.port || 69) }),
         el("span", { class: "muted", text: t("root") }), el("code", { text: d.root || "-" }),
         el("span", { class: "muted", text: t("bind_ip") }), el("code", { text: d.bind_ip || "0.0.0.0" }),
-        el("span", { class: "muted", text: "blksize" }), el("code", { text: (d.blksize_default || 512) + " / max " + (d.blksize_max || "") }),
+        el("span", { class: "muted", text: t("blksize") }), el("code", { text: (d.blksize_default || 512) + " / max " + (d.blksize_max || "") }),
         el("span", { class: "muted", text: t("last_xfer") }), el("code", { text: (d.last_xfer_at || "-") + " " + (d.last_xfer_op || "") + " " + (d.last_xfer_path || "") + " " + (d.last_xfer_ok ? "OK" : (d.last_xfer_error || "")) }),
         d.error ? el("span", { class: "muted", text: t("error") }) : null, d.error ? el("code", { class: "err-text", text: d.error }) : null
       ]));
@@ -727,7 +727,7 @@
       if (r.status !== 200 || !r.data) { stCard.appendChild(notice(SB.jerr(r), "error")); return; }
       var d = r.data;
       var kv = el("div", { class: "kv-grid" }, [
-        el("span", { class: "muted", text: "state" }), SB.badge(d.running ? t("enabled") : t("disabled"), d.running ? "ok" : "err"),
+        el("span", { class: "muted", text: t("status") }), SB.badge(d.running ? t("enabled") : t("disabled"), d.running ? "ok" : "err"),
         el("span", { class: "muted", text: t("exports") }), el("code", { text: d.export || "-" }),
         el("span", { class: "muted", text: t("root") }), el("code", { text: d.root || "-" }),
         el("span", { class: "muted", text: t("clients") }), el("code", { text: Array.isArray(d.clients) ? d.clients.join(", ") : String(d.clients || "-") }),
@@ -790,11 +790,11 @@
       if (r.status !== 200 || !r.data) { stCard.appendChild(notice(SB.jerr(r), "error")); return; }
       var d = r.data;
       stCard.appendChild(el("div", { class: "kv-grid" }, [
-        el("span", { class: "muted", text: "state" }), SB.badge(d.running ? t("enabled") : t("disabled"), d.running ? "ok" : "err"),
+        el("span", { class: "muted", text: t("status") }), SB.badge(d.running ? t("enabled") : t("disabled"), d.running ? "ok" : "err"),
         el("span", { class: "muted", text: t("listen_count") }), el("code", { text: String(d.listen_count || 0) }),
         el("span", { class: "muted", text: t("active_conns") }), el("code", { text: String(d.active_conns || 0) }),
         el("span", { class: "muted", text: t("rule_count") }), el("code", { text: (d.enabled_rule_count || 0) + " / " + (d.rule_count || 0) }),
-        el("span", { class: "muted", text: t("board_net") + " host" }), el("code", { text: d.board_host_ip || "-" }),
+        el("span", { class: "muted", text: t("board_net") + " · " + t("host_ip") }), el("code", { text: d.board_host_ip || "-" }),
         el("span", { class: "muted", text: t("listen_ip") }), el("code", { text: d.listen_ip || "-" }),
         d.error ? el("span", { class: "muted", text: t("error") }) : null, d.error ? el("code", { class: "err-text", text: d.error }) : null
       ]));
@@ -805,12 +805,12 @@
           tb.appendChild(el("tr", {}, [
             el("td", { text: rr.cidr || "" }), el("td", { text: String(rr.port_base || "") + "–" + String(rr.port_end || "") }),
             el("td", { text: String(rr.target_port || "") }), el("td", { text: rr.listen_ip || "" }),
-            el("td", {}, [SB.badge(rr.enable ? (rr.listening ? "listening" : t("enabled")) : t("disabled"), rr.enable ? (rr.listening ? "ok" : "warn") : "")]),
-            el("td", { text: (rr.listen_count || 0) + " ports" })
+            el("td", {}, [SB.badge(rr.enable ? (rr.listening ? t("listening") : t("enabled")) : t("disabled"), rr.enable ? (rr.listening ? "ok" : "warn") : "")]),
+            el("td", { text: (rr.listen_count || 0) + " " + t("ports") })
           ]));
         });
         stCard.appendChild(el("div", { class: "table-wrap" }, [el("table", { class: "table" }, [
-          el("thead", {}, [el("tr", {}, [el("th", { text: t("rule_cidr") }), el("th", { text: "ports" }), el("th", { text: t("target_port") }), el("th", { text: t("listen_ip") }), el("th", { text: t("enable") }), el("th", { text: t("listen_count") })])]), tb
+          el("thead", {}, [el("tr", {}, [el("th", { text: t("rule_cidr") }), el("th", { text: t("ports") }), el("th", { text: t("target_port") }), el("th", { text: t("listen_ip") }), el("th", { text: t("enable") }), el("th", { text: t("listen_count") })])]), tb
         ])]));
       }
     });
@@ -887,15 +887,24 @@
     root.appendChild(notice(t("tunnel_manual_note")));
     var stCard = SB.card(t("tunnel_status"), []), cfgCard = SB.card(t("tunnel_config"), [el("div", { class: "muted", text: t("loading") })]);
     root.appendChild(stCard); root.appendChild(cfgCard);
-    var pre = el("pre", { class: "raw", style: "max-height:180px;overflow:auto", text: t("loading") });
+    var statusBox = el("div", {}, [el("div", { class: "muted", text: t("loading") })]);
     var running = false;
     var loadStatus = function () {
       return SB.api("/tunnel/status").then(function (r) {
-        if (r.status !== 200 || !r.data) { pre.textContent = SB.jerr(r); return; }
+        SB.clear(statusBox);
+        if (r.status !== 200 || !r.data) { statusBox.appendChild(notice(SB.jerr(r), "error")); return; }
         var d = r.data; running = !!d.running;
-        pre.textContent = "running: " + d.running + "  frp_ok: " + d.frp_ok + "\nurl: " + (d.url || "-") + "\ninbound_ssh_url: " + (d.inbound_ssh_url || "-") +
-          "\nremote_port: " + (d.remote_port || 0) + "  inbound_ssh_remote_port: " + (d.inbound_ssh_remote_port || 0) +
-          "\nerror: " + (d.error || "") + "\n--- log ---\n" + (d.log || "");
+        var kv = el("div", { class: "kv-grid" }, [
+          el("span", { class: "muted", text: t("status") }), SB.badge(d.running ? t("running") : t("stopped"), d.running ? "ok" : ""),
+          el("span", { class: "muted", text: t("tunnel_frp") }), SB.badge(d.frp_ok ? t("running") : t("stopped"), d.frp_ok ? "ok" : ""),
+          el("span", { class: "muted", text: t("tunnel_url") }), el("code", { text: d.url || "-" }),
+          el("span", { class: "muted", text: t("tunnel_inbound_url") }), el("code", { text: d.inbound_ssh_url || "-" }),
+          el("span", { class: "muted", text: t("tunnel_remote_ports") }), el("code", { text: (d.remote_port || 0) + " / " + (d.inbound_ssh_remote_port || 0) })
+        ]);
+        statusBox.appendChild(kv);
+        if (d.error) statusBox.appendChild(el("div", { class: "notice error", style: "margin-top:6px", text: d.error }));
+        statusBox.appendChild(el("div", { class: "card-sub", text: t("tunnel_log") }));
+        statusBox.appendChild(el("pre", { class: "raw", style: "max-height:180px;overflow:auto", text: d.log || "-" }));
       });
     };
     var btnStart = el("button", { class: "btn primary", text: t("start_tunnel"), onclick: function () {
@@ -921,7 +930,7 @@
       }, { danger: true });
     } });
     stCard.appendChild(el("div", { class: "row" }, [btnStart, btnStop]));
-    stCard.appendChild(pre);
+    stCard.appendChild(statusBox);
     loadStatus();
     addTimer(setInterval(function () { if (!document.hidden) loadStatus(); }, 2000));
 

@@ -219,11 +219,11 @@
         // default select first channel if none selected on dashboard
         var qBoard = new URLSearchParams(location.search).get("board");
         var saved = qBoard || localStorage.getItem("sb_board") || "";
-        if (document.body.dataset.page === "dashboard" && !S.current) {
-          var bs = (S.status && S.status.bridges) || [];
+        var bs = (S.status && S.status.bridges) || [];
+        if (!S.current) {
           if (saved && channelOf(saved)) S.current = saved;
           else if (bs.length) S.current = bs[0].name;
-        } else if (saved && channelOf(saved)) S.current = saved;
+        }
         SB.applyUI();
         renderChannelList();
         renderChannelQuick();

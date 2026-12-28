@@ -92,6 +92,7 @@ body.side-collapsed .sidebar{width:0;flex-basis:0;padding:0;overflow:hidden;bord
 .tool-group{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
 .tool-label{font-size:11px;color:var(--fg-dim);text-transform:uppercase;letter-spacing:.05em;margin-right:2px;white-space:nowrap}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row > select{width:auto;min-width:150px;max-width:100%;flex:0 1 240px}
 .row.wrap{flex-wrap:wrap}
 .row > .grow{flex:1;min-width:120px}
 .spacer{flex:1}

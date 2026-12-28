@@ -230,7 +230,7 @@
         SB.clearFormErrors(form);
         var id = idInp.value.trim();
         if (!id) { SB.toast(t("button_id") + " required"); return true; }
-        for (var i = 0; i < arr.length; i++) if (i !== index && arr[i].id === id) { SB.toast("duplicate id: " + id); return true; }
+        for (var i = 0; i < arr.length; i++) if (i !== index && arr[i].id === id) { SB.toast(t("duplicate_id", { id: id })); return true; }
         var b = backendSel.value;
         if (b === "script") {
           var errS = validateScript(ed.get());
@@ -314,7 +314,7 @@
           ]));
         });
         listCard.appendChild(el("div", { class: "table-wrap" }, [el("table", { class: "table" }, [
-          el("thead", {}, [el("tr", {}, [el("th", { text: t("relay_name") }), el("th", { text: t("enable") }), el("th", { text: t("effective_port") }), el("th", { text: t("actual_baud") }), el("th", { text: t("relay_channels") }), el("th", { text: "io_inverted / delay" }), el("th", { text: t("actions") })])]),
+          el("thead", {}, [el("tr", {}, [el("th", { text: t("relay_name") }), el("th", { text: t("enable") }), el("th", { text: t("effective_port") }), el("th", { text: t("actual_baud") }), el("th", { text: t("relay_channels") }), el("th", { text: t("invert_delay") }), el("th", { text: t("actions") })])]),
           tbody
         ])]));
       });
@@ -342,7 +342,7 @@
         onOk: function () {
           SB.clearFormErrors(form);
           var name = nameInp.value.trim();
-          if (!/^[A-Za-z0-9_-]+$/.test(name)) { SB.toast("invalid name"); return true; }
+          if (!/^[A-Za-z0-9_-]+$/.test(name)) { SB.toast(t("invalid_name")); return true; }
           var cfg = {
             enable: en.querySelector("input").checked, port: port.value.trim(), linux_port: lp.value.trim(), windows_port: wp.value.trim(),
             relay_channels: parseInt(chn.value, 10) || 1, baudrate: parseInt(baud.value, 10) || 9600,

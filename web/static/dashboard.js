@@ -755,9 +755,9 @@
 
     var head = el("div", { class: "page-head dash-head" }, [
       el("div", { class: "head-title" }, [
-        el("h1", { text: "Dashboard" }),
+        el("h1", { text: t("nav_dashboard") }),
         el("span", { id: "term-ch", class: "channel-pill", text: S.current || t("no_channel") }),
-        el("span", { class: "muted", text: ch ? (isLink(ch) ? "SSH Link" : "Serial") : "" })
+        el("span", { class: "muted", text: ch ? (isLink(ch) ? "SSH Link" : t("serial")) : "" })
       ]),
       el("span", { class: "spacer" })
     ]);
