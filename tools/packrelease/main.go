@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	httpapi "ssh-bridge-v5/api/http"
 )
@@ -24,7 +25,7 @@ func fail(format string, a ...any) {
 }
 
 func addFile(zw *zip.Writer, name string, r io.Reader, mode os.FileMode) error {
-	h := &zip.FileHeader{Name: filepath.ToSlash(name), Method: zip.Deflate}
+	h := &zip.FileHeader{Name: filepath.ToSlash(name), Method: zip.Deflate, Modified: time.Now().UTC()}
 	h.SetMode(mode)
 	w, err := zw.CreateHeader(h)
 	if err != nil {
