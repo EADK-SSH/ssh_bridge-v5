@@ -95,6 +95,42 @@ func TestRelayOnOffIgnoresButtonPolarity(t *testing.T) {
 	}
 }
 
+func TestRelayMaskROMSequence(t *testing.T) {
+	// 继电器只是外部触点：MASKROM 按键闭合保持 → RESET 脉冲一次 → 释放 MASKROM 按键。
+	mk := func(port string) RelayConfig {
+		return ParseRelay("r", map[string]any{"linux_port": port, "relay_channels": 2,
+			"baudrate": 9600, "io_inverted": false, "post_write_delay_ms": 0}, "linux")
+	}
+	all := map[string]RelayConfig{
+		"maskrom": mk("/dev/ttyUSB3"),
+		"reset":   mk("/dev/ttyUSB2"),
+	}
+	p := &capSerialProvider{}
+	rc := NewRelayController(p, "linux")
+	if err := rc.RelayOp(all, "maskrom", 1, "on", 0, false, false); err != nil {
+		t.Fatalf("maskrom on: %v", err)
+	}
+	if err := rc.RelayOp(all, "reset", 2, "pulse", 0.01, true, true); err != nil {
+		t.Fatalf("reset pulse: %v", err)
+	}
+	if err := rc.RelayOp(all, "maskrom", 1, "off", 0, false, false); err != nil {
+		t.Fatalf("maskrom off: %v", err)
+	}
+	want := "a00101a2a00201a3a00200a2a00100a1"
+	if got := strings.ToLower(hexBytes(p.frames)); got != want {
+		t.Fatalf("maskrom sequence frames=%s want=%s", got, want)
+	}
+	wantPaths := []string{"/dev/ttyUSB3", "/dev/ttyUSB2", "/dev/ttyUSB2", "/dev/ttyUSB3"}
+	if len(p.paths) != len(wantPaths) {
+		t.Fatalf("open paths=%v want=%v", p.paths, wantPaths)
+	}
+	for i := range wantPaths {
+		if p.paths[i] != wantPaths[i] {
+			t.Fatalf("open paths=%v want=%v", p.paths, wantPaths)
+		}
+	}
+}
+
 func TestRelayLegacyPortFallback(t *testing.T) {
 	raw := map[string]any{"windows_port": "COM7", "linux_port": "/dev/ttyUSB2", "port": "COM9"}
 	if got := ParseRelay("r", raw, "windows").EffectivePort; got != "COM7" {

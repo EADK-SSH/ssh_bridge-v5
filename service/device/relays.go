@@ -207,7 +207,8 @@ func (rc *RelayController) RelayOp(all map[string]RelayConfig, name string, chan
 		}
 		// 与 v4 relay_ctrl_pulse 一致：先发脉冲线电平（io_inverted XOR 按钮 polarity_inverted）
 		// 并保持 hold_seconds，再回到相反的稳态线电平。默认极性为先 0 后 1；
-		// 反相/按钮极性覆盖时为先 1 后 0（OK3568 reboot 即此形态：先断电再上电）。
+		// 反相/按钮极性覆盖时为先 1 后 0。具体触点是接电源、接 RESET 还是接其它按键，
+		// 由外部接线和用户配置决定，本工具只保证按配置输出触点闭合/释放序列。
 		pulsePol := false
 		if hasPolarity {
 			pulsePol = buttonPolarity
