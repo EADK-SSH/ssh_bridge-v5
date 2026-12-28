@@ -24,8 +24,8 @@ logging.getLogger("paramiko").setLevel(logging.CRITICAL)
 REMOTE_BIN = "/root/ssh-bridge-v5_work/output/linux/ssh_bridge_manager"
 REMOTE_RUN = "/root/ssh-bridge-v5_work/run-s6"
 BIN_LOCAL = os.path.join(OUTPUT_DIR, "linux", "ssh_bridge_manager")
-HTTP_PORT = 18086
-INBOUND_PORT = 2222
+HTTP_PORT = 39097
+INBOUND_PORT = 39622
 PEER1_PORT = 18501
 PEER2_PORT = 18502
 SLOW_NOTICE = b"[output skipped: slow reader]\r\n"
@@ -267,6 +267,9 @@ def main() -> int:
             assert s == 200 and b.get("ok") is True, f"config/full: {s} {b}"
 
         apply_full()
+        # inbound_ssh.port 按设计需重启生效：重启一次让 39622 测试端口真正监听（旧 2222 不再占用）
+        inst.stop()
+        inst.start()
         for nm in ("SER_A", "SER_B"):
             wait_until(lambda nm=nm: inst.req("GET", f"/status?board={nm}")[2].get("connected") is True,
                        6, f"{nm} 连接")
@@ -278,7 +281,7 @@ def main() -> int:
             assert isinstance(h["host_ip"], str) and h["host_ip"], h
             s, _, basic, _ = inst.req("GET", "/config/basic")
             assert s == 200 and basic["inbound_ssh"] == {"enable": True, "port": INBOUND_PORT}, basic
-            _, ss, _ = r.run("ss -ltnp 2>/dev/null | grep ':2222 ' || true")
+            _, ss, _ = r.run("ss -ltnp 2>/dev/null | grep ':39622 ' || true")
             assert "pid=%d" % inst.pid in ss and "ssh_bridge_mana" in ss and "sshd" not in ss, ss
             # 同一端口接受两个不同通道（SER_A / SER_B）的 SSH 会话
             t1 = ssh_connect(host, INBOUND_PORT, "SER_A", "pa")
@@ -292,7 +295,7 @@ def main() -> int:
             _, log, _ = r.run(f"head -5 '{inst.log}'")
             assert "入站 SSH 共享网关已启动" in log, log
 
-        runner.check("S6-L01", "启动：/health 与 /config/basic 暴露共享网关；:2222 监听归属 Manager 自身；单端口接受 SER_A/SER_B 两通道", l01_startup)
+        runner.check("S6-L01", "启动：/health 与 /config/basic 暴露共享网关；:39622 监听归属 Manager 自身；单端口接受 SER_A/SER_B 两通道", l01_startup)
 
         # ---------- L02 认证密码链/未知通道/失败次数 ----------
         def l02_auth_chain():
@@ -565,14 +568,14 @@ def main() -> int:
                             "t0=$(date +%s%N)\n"
                             "ssh -tt -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "
                             "-o PreferredAuthentications=password -o PubkeyAuthentication=no "
-                            "-p 2222 SER_A@127.0.0.1 'uname -a' < /dev/null 2>&1\n"
+                            "-p 39622 SER_A@127.0.0.1 'uname -a' < /dev/null 2>&1\n"
                             "rc=$?\n"
                             "t1=$(date +%s%N)\n"
                             "echo \"OPENSSH_RC=$rc ELAPSED_MS=$(( (t1-t0)/1000000 ))\"\n"
                             "echo '---UNKNOWN---'\n"
                             "setsid -w ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "
                             "-o PreferredAuthentications=password -o PubkeyAuthentication=no "
-                            "-p 2222 NOPE@127.0.0.1 true < /dev/null 2>&1\n"
+                            "-p 39622 NOPE@127.0.0.1 true < /dev/null 2>&1\n"
                             "echo \"UNKNOWN_RC=$?\"\n")
                 r.put(inject_py, f"{REMOTE_RUN}/s6_inject.py")
                 r.put(sh, f"{REMOTE_RUN}/s6_openssh.sh")
@@ -588,29 +591,29 @@ def main() -> int:
             finally:
                 shutil.rmtree(d, ignore_errors=True)
             # inbound 端口修改需重启：运行期旧端口继续服务
-            s, _, rb, _ = inst.req("POST", "/config/basic", {"inbound_ssh": {"enable": True, "port": 2223}}, tc="S6-L07")
+            s, _, rb, _ = inst.req("POST", "/config/basic", {"inbound_ssh": {"enable": True, "port": 39623}}, tc="S6-L07")
             assert s == 200 and "inbound_ssh.port" in rb.get("restart_required", []) and "重启" in rb.get("reload_hint", ""), rb
             assert tcp_connectable(host, INBOUND_PORT), "改端口后运行期旧端口应继续服务"
             inst.stop()
-            wait_until(lambda: not tcp_connectable(host, INBOUND_PORT, 0.3), 3, "停止后 2222 应释放")
+            wait_until(lambda: not tcp_connectable(host, INBOUND_PORT, 0.3), 3, "停止后 39622 应释放")
             inst.start()
-            assert tcp_connectable(host, 2223), "重启后应监听新端口 2223"
-            assert not tcp_connectable(host, INBOUND_PORT, 0.3), "重启后旧端口 2222 应关闭"
-            _, ss, _ = r.run("ss -ltnp 2>/dev/null | grep ':2223 ' || true")
+            assert tcp_connectable(host, 39623), "重启后应监听新端口 39623"
+            assert not tcp_connectable(host, INBOUND_PORT, 0.3), "重启后旧端口 39622 应关闭"
+            _, ss, _ = r.run("ss -ltnp 2>/dev/null | grep ':39623 ' || true")
             assert "pid=%d" % inst.pid in ss and "ssh_bridge_mana" in ss, ss
-            t = ssh_connect(host, 2223, "SER_A", "pa")
+            t = ssh_connect(host, 39623, "SER_A", "pa")
             close_quiet(t)
             # 禁用后重启：不监听
-            s, _, rb, _ = inst.req("POST", "/config/basic", {"inbound_ssh": {"enable": False, "port": 2224}}, tc="S6-L07")
+            s, _, rb, _ = inst.req("POST", "/config/basic", {"inbound_ssh": {"enable": False, "port": 39624}}, tc="S6-L07")
             assert s == 200 and "inbound_ssh.port" in rb.get("restart_required", []), rb
-            assert tcp_connectable(host, 2223), "禁用后运行期旧端口应继续服务直至重启"
+            assert tcp_connectable(host, 39623), "禁用后运行期旧端口应继续服务直至重启"
             inst.stop()
-            wait_until(lambda: not tcp_connectable(host, 2223, 0.3), 3, "停止后 2223 应释放")
+            wait_until(lambda: not tcp_connectable(host, 39623, 0.3), 3, "停止后 39623 应释放")
             inst.start()
-            assert not tcp_connectable(host, 2224, 0.3), "enable=false 重启后不应监听"
-            assert not tcp_connectable(host, 2223, 0.3), "旧端口不应恢复"
+            assert not tcp_connectable(host, 39624, 0.3), "enable=false 重启后不应监听"
+            assert not tcp_connectable(host, 39623, 0.3), "旧端口不应恢复"
             s, _, h, _ = inst.req("GET", "/health")
-            assert s == 200 and h["ok"] is True and h["inbound_ssh_port"] == 2224, h
+            assert s == 200 and h["ok"] is True and h["inbound_ssh_port"] == 39624, h
 
         runner.check("S6-L07", "独立实现：真实 OpenSSH exec 成功（约 2s）且未知通道提示 unknown channel；改端口/禁用重启生效、旧端口释放", l07_openssh_and_ports)
 
@@ -633,4 +636,5 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
 

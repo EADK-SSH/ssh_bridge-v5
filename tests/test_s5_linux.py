@@ -23,9 +23,9 @@ from ws_client import WSClient  # noqa: E402
 REMOTE_BIN = "/root/ssh-bridge-v5_work/output/linux/ssh_bridge_manager"
 REMOTE_RUN = "/root/ssh-bridge-v5_work/run-s5"
 BIN_LOCAL = os.path.join(OUTPUT_DIR, "linux", "ssh_bridge_manager")
-PORT = 18085
-PEER_PORT = 18393
-MOCK_PORT = 18086
+PORT = 39085
+PEER_PORT = 39393
+MOCK_PORT = 39096
 
 MOCK_PY = r'''
 import json, sys

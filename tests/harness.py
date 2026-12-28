@@ -37,8 +37,24 @@ EXE_NAME = "ssh_bridge_manager.exe" if IS_WIN else "ssh_bridge_manager"
 DEFAULT_EXE = os.path.join(OUTPUT_DIR, EXE_NAME)
 
 
+# 测试专用端口段（与正式发行版 18081/18087/7321/7322/2222 全隔离；固定服务用 39082-39099（39081 在本机被其他应用占用，避开），动态端子在 39100-39499/39700-39999）。
+_TEST_PORT_RANGES = (range(39100, 39500), range(39700, 39999))
+_TEST_PORT_CURSOR = [39100]
+
+
 def free_port() -> int:
-    """向系统要一个当前空闲的本地端口。"""
+    """在测试专用端口段内分配一个当前空闲的本地端口（避开正式发行版默认端口段）。"""
+    flat = list(_TEST_PORT_RANGES[0]) + list(_TEST_PORT_RANGES[1])
+    cur = _TEST_PORT_CURSOR[0]
+    try:
+        idx = flat.index(cur)
+    except ValueError:
+        idx = 0
+    for k in range(len(flat)):
+        p = flat[(idx + k) % len(flat)]
+        if port_free(p, "127.0.0.1"):
+            _TEST_PORT_CURSOR[0] = flat[(idx + k + 1) % len(flat)]
+            return p
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
@@ -137,7 +153,7 @@ def wait_http(url: str, deadline: float = 15.0) -> bool:
 class Manager:
     """管理一个被测 ssh_bridge_manager 子进程及其独立工作目录。"""
 
-    def __init__(self, exe: str | None = None, work_dir: str | None = None, port: int = 18081,
+    def __init__(self, exe: str | None = None, work_dir: str | None = None, port: int = 39082,
                  host: str = "127.0.0.1", extra_args: list[str] | None = None, keep_dir: bool = False):
         self.exe = exe or DEFAULT_EXE
         self.port = port
@@ -261,3 +277,5 @@ def ensure_exe(path: str | None = None) -> str:
 if __name__ == "__main__":
     print("harness 仅作库使用；请运行 tests/test_*.py")
     sys.exit(0)
+
+

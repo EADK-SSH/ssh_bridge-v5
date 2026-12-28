@@ -26,8 +26,8 @@ REMOTE_NFSD = "/root/ssh-bridge-v5_work/output/linux/eadk-nfsd"
 REMOTE_RUN = "/root/ssh-bridge-v5_work/run-s8"
 BIN_LOCAL = os.path.join(OUTPUT_DIR, "linux", "ssh_bridge_manager")
 NFSD_LOCAL = os.path.join(OUTPUT_DIR, "linux", "eadk-nfsd")
-HTTP_PORT = 18088
-TFTP_PORT = 6969
+HTTP_PORT = 39088
+TFTP_PORT = 39669
 CANARY = "S8-CANARY-DO-NOT-LEAK-9f3a"
 
 
@@ -50,7 +50,7 @@ class Inst:
 
     def start(self):
         self.r.run(f"mkdir -p '{self.wd}'", check=True)
-        cmd = (f"cd '{self.wd}'; nohup '{REMOTE_BIN}' --work-dir '{self.wd}' --host 0.0.0.0 "
+        cmd = (f"cd '{self.wd}'; EADK_NFSD_PORT=39649 nohup '{REMOTE_BIN}' --work-dir '{self.wd}' --host 0.0.0.0 "
                f"--port {self.port} > '{self.log}' 2>&1 < /dev/null & echo $!")
         _, out, _ = self.r.run(cmd, timeout=15)
         self.pid = int(out.strip().splitlines()[-1])
@@ -138,7 +138,7 @@ def _tftp_parse_opts(payload: bytes) -> dict:
 
 
 # TFTP 协议应答从服务端新建的临时端口 (TID) 返回；Windows 防火墙会丢弃这类
-# 非原端口回包（实测本机→远程 6969 能到，回包被本机丢弃），因此把 UDP 客户端
+# 非原端口回包（实测本机→远程 39669 能到，回包被本机丢弃），因此把 UDP 客户端
 # 放到远程 Linux 本机执行，仍走真实 UDP 链路验证服务端协议。
 TFTP_CLI_PY = r'''#!/usr/bin/env python3
 import json, socket, struct, sys, time
@@ -945,19 +945,19 @@ def main() -> int:
 
             # 启用主规则
             s, _, st, _ = inst.req("POST", "/tcp_forward/config", {"enable": True, "board_cidr": "192.168.10.0/24",
-                                                                  "port_base": 23000, "target_port": 22})
+                                                                  "port_base": 39400, "target_port": 22})
             assert s == 200 and st["ok"] and st["running"] and st["listen_count"] == 256, (s, st)
             assert st["rule_count"] == 1 and st["enabled_rule_count"] == 1 and st["listen_capacity"] == 256, st
             r0 = st["rules"][0]
-            assert r0["cidr"] == "192.168.10.0/24" and r0["port_base"] == 23000 and r0["port_end"] == 23255, r0
+            assert r0["cidr"] == "192.168.10.0/24" and r0["port_base"] == 39400 and r0["port_end"] == 39655, r0
             assert r0["target_port"] == 22 and r0["enable"] is True and r0["listening"] is True and len(r0["ports"]) == 256, r0
 
             # 只更新单个字段保留旧值；未知字段丢弃
             s, _, st, _ = inst.req("POST", "/tcp_forward/config", {"target_port": 2222, "bogus": 1, "tcp_forward": {"bogus2": 2}})
-            assert s == 200 and st["target_port"] == 2222 and st["port_base"] == 23000 and st["board_cidr"] == "192.168.10.0/24" and st["enable"] is True, st
+            assert s == 200 and st["target_port"] == 2222 and st["port_base"] == 39400 and st["board_cidr"] == "192.168.10.0/24" and st["enable"] is True, st
             s, _, c, _ = inst.req("GET", "/tcp_forward/config")
             assert "bogus" not in c["tcp_forward"] and "bogus2" not in c["tcp_forward"], c
-            assert c["tcp_forward"]["target_port"] == 2222 and c["tcp_forward"]["port_base"] == 23000, c
+            assert c["tcp_forward"]["target_port"] == 2222 and c["tcp_forward"]["port_base"] == 39400, c
 
             # 扁平 cidr 覆盖 board_net.cidr
             s, _, st, _ = inst.req("POST", "/tcp_forward/config", {"board_net": {"cidr": "10.9.0.0/24"}, "cidr": "10.10.0.0/24"})
@@ -967,16 +967,16 @@ def main() -> int:
 
             # 主规则 + 额外规则
             s, _, st, _ = inst.req("POST", "/tcp_forward/config", {
-                "enable": True, "board_cidr": "192.168.10.0/24", "port_base": 23000, "target_port": 22, "listen_ip": "0.0.0.0",
-                "rules": [{"cidr": "10.20.30.0/24", "port_base": 24000, "target_port": 2222, "unknown": "dropme"}]})
+                "enable": True, "board_cidr": "192.168.10.0/24", "port_base": 39400, "target_port": 22, "listen_ip": "0.0.0.0",
+                "rules": [{"cidr": "10.20.30.0/24", "port_base": 39660, "target_port": 2222, "unknown": "dropme"}]})
             assert s == 200 and st["rule_count"] == 2 and st["enabled_rule_count"] == 2 and st["listen_count"] == 512 and st["listen_capacity"] == 512, (s, st)
-            assert st["rules"][1]["cidr"] == "10.20.30.0/24" and st["rules"][1]["port_base"] == 24000 and st["rules"][1]["target_port"] == 2222, st["rules"]
+            assert st["rules"][1]["cidr"] == "10.20.30.0/24" and st["rules"][1]["port_base"] == 39660 and st["rules"][1]["target_port"] == 2222, st["rules"]
             c = inst.req("GET", "/tcp_forward/config")[2]
             assert "unknown" not in c["tcp_forward"]["rules"][0], c["tcp_forward"]["rules"]
 
             # map 查询
-            cases = [("192.168.10.5", 23005, "192.168.10.5:22"), ("192.168.10.1", 23001, "192.168.10.1:22"),
-                     ("192.168.10.254", 23254, "192.168.10.254:22"), ("10.20.30.77", 24077, "10.20.30.77:2222")]
+            cases = [("192.168.10.5", 39405, "192.168.10.5:22"), ("192.168.10.1", 39401, "192.168.10.1:22"),
+                     ("192.168.10.254", 39654, "192.168.10.254:22"), ("10.20.30.77", 39737, "10.20.30.77:2222")]
             for ip, port, target in cases:
                 for prefix in ("/tcp_forward/map", "/tcp-forward/map"):
                     s, _, b, _ = inst.req("GET", prefix + "?ip=" + ip)
@@ -1007,8 +1007,8 @@ def main() -> int:
             # 合法边界（enable=false 避免真的绑定边界端口）
             for ok_body in ({"enable": False, "board_cidr": "192.168.10.0/24", "port_base": 1},
                             {"enable": False, "board_cidr": "192.168.10.0/24", "port_base": 65280},
-                            {"enable": False, "board_cidr": "192.168.10.128/25", "port_base": 23000, "target_port": 1},
-                            {"enable": False, "board_cidr": "192.168.10.0/24", "port_base": 23000, "target_port": 65535}):
+                            {"enable": False, "board_cidr": "192.168.10.128/25", "port_base": 39400, "target_port": 1},
+                            {"enable": False, "board_cidr": "192.168.10.0/24", "port_base": 39400, "target_port": 65535}):
                 s, _, b, _ = inst.req("POST", "/tcp_forward/config", ok_body)
                 assert s == 200 and b["running"] is False and b["listen_count"] == 0, (ok_body, s, b)
             # 规则数：主规则 + 7 = 8 允许；+8 = 9 拒绝
@@ -1016,7 +1016,7 @@ def main() -> int:
             s, _, b, _ = inst.req("POST", "/tcp_forward/config", {"enable": False, "board_cidr": "192.168.10.0/24", "rules": seven})
             assert s == 200 and b["rule_count"] == 8, (s, b.get("error"))
             good = inst.req("GET", "/tcp_forward/config")[2]
-            must_400({"enable": False, "board_cidr": "192.168.10.0/24", "port_base": 23000, "target_port": 22, "rules": seven + [{"cidr": "10.0.9.0/24", "port_base": 30100, "target_port": 22}]})
+            must_400({"enable": False, "board_cidr": "192.168.10.0/24", "port_base": 39400, "target_port": 22, "rules": seven + [{"cidr": "10.0.9.0/24", "port_base": 30100, "target_port": 22}]})
             # 清理到禁用默认
             s, _, b, _ = inst.req("POST", "/tcp_forward/config", {"enable": False, "cidr": "", "board_cidr": "", "port_base": 22000, "target_port": 22, "rules": []})
             assert s == 200 and b["running"] is False and b["rule_count"] == 0 and b["listen_count"] == 0, (s, b)
@@ -1045,22 +1045,22 @@ def main() -> int:
             )
             inst.sh(f"cat > '{REMOTE_RUN}/echo_srv.py' <<'PYEOF'\n{echo_py}PYEOF")
             for addr, tag in (("127.0.0.5", "E5:"), ("127.0.0.6", "E6:")):
-                pid = inst.sh(f"cd '{REMOTE_RUN}'; nohup python3 echo_srv.py {addr} 26000 {tag} > echo_{addr}.log 2>&1 < /dev/null & echo $!").strip()
+                pid = inst.sh(f"cd '{REMOTE_RUN}'; nohup python3 echo_srv.py {addr} 39300 {tag} > echo_{addr}.log 2>&1 < /dev/null & echo $!").strip()
                 echo_pids.append(int(pid))
             time.sleep(0.5)
             s, _, st, _ = inst.req("POST", "/tcp_forward/config", {
-                "enable": True, "board_cidr": "127.0.0.0/24", "port_base": 25000, "target_port": 26000,
+                "enable": True, "board_cidr": "127.0.0.0/24", "port_base": 39700, "target_port": 39300,
                 "listen_ip": "0.0.0.0", "rules": []})
             assert s == 200 and st["running"] and st["listen_count"] == 256 and st["listen_capacity"] == 256, (s, st)
             assert st["rule_count"] == 1 and st["enabled_rule_count"] == 1 and st["active_conns"] == 0, st
-            assert st["rules"][0]["ports"][0] == 25000 and st["rules"][0]["ports"][255] == 25255 and len(st["rules"][0]["ports"]) == 256, st["rules"][0]
+            assert st["rules"][0]["ports"][0] == 39700 and st["rules"][0]["ports"][255] == 39955 and len(st["rules"][0]["ports"]) == 256, st["rules"][0]
             assert st["agent_policy"] and "ProxyJump" in st["agent_policy"], st
 
             # 基础转发
-            c5 = tcp_connect(inst.host, 25005)
+            c5 = tcp_connect(inst.host, 39705)
             assert tcp_exchange(c5, b"hello5") == b"E5:hello5"
             assert tcp_exchange(c5, b"again5") == b"E5:again5"
-            c6 = tcp_connect(inst.host, 25006)
+            c6 = tcp_connect(inst.host, 39706)
             assert tcp_exchange(c6, b"hello6") == b"E6:hello6"
             wait_for(lambda: inst.req("GET", "/tcp_forward/status")[2]["active_conns"] >= 2, 3, "active_conns>=2")
 
@@ -1076,14 +1076,14 @@ def main() -> int:
                     c.close()
                 except Exception as e:  # noqa: BLE001
                     errs.append((idx, repr(e)))
-            ths = [threading.Thread(target=worker, args=(i, 25005 if i % 2 == 0 else 25006, b"E5:" if i % 2 == 0 else b"E6:")) for i in range(6)]
+            ths = [threading.Thread(target=worker, args=(i, 39705 if i % 2 == 0 else 39706, b"E5:" if i % 2 == 0 else b"E6:")) for i in range(6)]
             for th in ths: th.start()
             for th in ths: th.join(15)
             assert not errs, errs
             wait_for(lambda: inst.req("GET", "/tcp_forward/status")[2]["active_conns"] <= 2, 4, "worker 连接回收")
 
             # N=0 / 255：监听存在但无板目标，快速关闭
-            for port in (25000, 25255):
+            for port in (39700, 39955):
                 t0 = time.time()
                 c = tcp_connect(inst.host, port)
                 c.settimeout(2.0)
@@ -1097,7 +1097,7 @@ def main() -> int:
 
             # 无目标 N=10：800ms 内失败关闭
             t0 = time.time()
-            c = tcp_connect(inst.host, 25010)
+            c = tcp_connect(inst.host, 39710)
             c.settimeout(2.5)
             try:
                 c.sendall(b"x")
@@ -1111,19 +1111,19 @@ def main() -> int:
             # 热应用：重建监听，既有长连接 A 保持
             c5.close(); c6.close()
             wait_for(lambda: inst.req("GET", "/tcp_forward/status")[2]["active_conns"] == 0, 4, "active_conns 归零")
-            a = tcp_connect(inst.host, 25005)
+            a = tcp_connect(inst.host, 39705)
             assert tcp_exchange(a, b"A0") == b"E5:A0"
-            s, _, st, _ = inst.req("POST", "/tcp_forward/config", {"port_base": 25100})
-            assert s == 200 and st["port_base"] == 25100 and st["listen_count"] == 256 and st["running"] is True, (s, st)
+            s, _, st, _ = inst.req("POST", "/tcp_forward/config", {"port_base": 39800})
+            assert s == 200 and st["port_base"] == 39800 and st["listen_count"] == 256 and st["running"] is True, (s, st)
             # 旧端口拒绝新连接
             old_rejected = False
             try:
-                c = tcp_connect(inst.host, 25005, timeout=1.5)
+                c = tcp_connect(inst.host, 39705, timeout=1.5)
                 c.close()
             except OSError:
                 old_rejected = True
-            assert old_rejected, "热应用后旧端口 25005 应拒绝新连接"
-            bconn = tcp_connect(inst.host, 25106)
+            assert old_rejected, "热应用后旧端口 39705 应拒绝新连接"
+            bconn = tcp_connect(inst.host, 39806)
             assert tcp_exchange(bconn, b"B0") == b"E6:B0"
             # 长连接 A 继续收发
             assert tcp_exchange(a, b"A1") == b"E5:A1"
@@ -1135,9 +1135,9 @@ def main() -> int:
             assert st["active_conns"] >= 1, st
             assert tcp_exchange(a, b"A2") == b"E5:A2"
             try:
-                c = tcp_connect(inst.host, 25106, timeout=1.5)
+                c = tcp_connect(inst.host, 39806, timeout=1.5)
                 c.close()
-                raise AssertionError("禁用后 25106 应拒绝新连接")
+                raise AssertionError("禁用后 39806 应拒绝新连接")
             except OSError:
                 pass
             a.close()
@@ -1175,14 +1175,14 @@ def main() -> int:
             inst.sh(f"mkdir -p '{inst.share_abs}' && printf 'nfs-hello-1' > '{inst.share_abs}/nfs-hello.txt'")
             s, _, st, _ = inst.req("POST", "/nfs/config", {"enable": True})
             assert s == 200 and st["enable"] is True and st["running"] is True and st["error"] == "", (s, st)
-            wait_for(lambda: "2049" in inst.sh("ss -lnt 2>/dev/null | grep ':2049' || true"), timeout=5, what="NFS 2049 listener")
+            wait_for(lambda: "39649" in inst.sh("ss -lnt 2>/dev/null | grep ':39649' || true"), timeout=5, what="NFS 39649 listener")
             rpc_script = r'''
 import sys
 sys.path.insert(0, "__RUN__")
 from nfs_rpc import NFSRPC
-c = NFSRPC("127.0.0.1", 2049)
-assert c.getport(100003, 3, 6) == 2049
-assert c.getport(100005, 3, 6) == 2049
+c = NFSRPC("127.0.0.1", 39649)
+assert c.getport(100003, 3, 6) == 39649
+assert c.getport(100005, 3, 6) == 39649
 bad = False
 try:
     c.mount("/wrong-alias")
@@ -1222,7 +1222,7 @@ print("LINUX_NFS_RPC_OK")
                 s, _, st, _ = inst.req("POST", "/nfs/config", {"enable": False, "root": "share", "export_alias": "/share", "uid": 0, "gid": 0})
                 assert s == 200 and st["enable"] is False and st["running"] is False and st["error"] == "", (s, st)
             time.sleep(0.3)
-            assert "2049" not in inst.sh("ss -lnt 2>/dev/null | grep ':2049' || true"), "NFS 停止后端口未释放"
+            assert "39649" not in inst.sh("ss -lnt 2>/dev/null | grep ':39649' || true"), "NFS 停止后端口未释放"
             # 其他服务正常
             assert inst.req("GET", "/health")[0] == 200 and inst.req("GET", "/tftp/status")[0] == 200
             assert inst.req("GET", "/agent/scan")[0] == 200
@@ -1411,3 +1411,4 @@ print("LINUX_NFS_RPC_OK")
 
 if __name__ == "__main__":
     sys.exit(main())
+

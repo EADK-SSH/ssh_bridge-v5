@@ -33,12 +33,12 @@ TUN_LOCAL = os.path.join(OUTPUT_DIR, "linux", "eadk-tunnel")
 FIX = os.path.join(OUTPUT_DIR, "s9-fixtures")
 NEXT_DIR = os.path.join(FIX, "linux-next")
 EXP_BIN = os.path.join(FIX, "linux-expired", "ssh_bridge_manager")
-HTTP_PORT = 18089
-UP_PORT = 18090
-UPD_SERVER_PORT = 18091
-EXP_PORT = 18092
-PEER_A_PORT = 18291
-PEER_SLOW_PORT = 18292
+HTTP_PORT = 39089
+UP_PORT = 39090
+UPD_SERVER_PORT = 39091
+EXP_PORT = 39092
+PEER_A_PORT = 39291
+PEER_SLOW_PORT = 39292
 REMOTE_PY = "python3"
 SECRET_TOKEN = "TUNNEL-SECRET-9f2"
 SECRET_DASH = "DASH-SECRET-77"
@@ -577,7 +577,7 @@ def main() -> int:
     upd_server_pid = None
     inst2 = None
     exp_inst = None
-    state = {"new_ver": "20261228-010101"}
+    state = {"new_ver": "20991231-235959"}
 
     try:
         # 清理上一轮可能残留的 run-s9 进程
@@ -771,7 +771,7 @@ def main() -> int:
         runner.check("S9-L05", "TC-FILE-005/007：raw 直写近立即/进度重置；路径/盘符/NUL/换行/超长 filename 安全净化且不落盘", l05_raw_and_filename)
 
         # =====================================================================
-        # S9-L06 载荷错误与优先级、Linux zmodem 501、不发送字节
+        # S9-L06 载荷错误与优先级、Linux zmodem 校验与无对端超时
         # =====================================================================
         def l06_payload_and_zmodem():
             pump_a.clear()
@@ -797,22 +797,26 @@ def main() -> int:
                                                          "hex": "4142", "base64": base64.b64encode(b"XYZ").decode()})
             assert s == 200 and b["bytes"] == 2
             wait_until(lambda: pump_a.snapshot() == b"AB", 2, "hex优先")
-            # Linux zmodem 任何形式立即 501
+            # Linux zmodem 已改为纯 Go 实现：空 filename 400；无接收端按 timeout 超时 504（不再 501）
             for proto in ("zmodem", "loadz"):
-                for fn in ("z.bin", ""):
-                    pump_a.clear()
-                    t0 = time.time()
-                    s, _, b, _ = inst.req("POST", "/send_file", {"board": "SER_A", "protocol": proto,
-                                                                 "hex": "41", "filename": fn, "timeout_ms": 30000})
-                    assert s == 501 and b.get("error") == "zmodem is only supported on Windows", (proto, fn, s, b)
-                    assert time.time() - t0 < 1.0, "zmodem 501 应立即返回"
-                    assert pump_a.snapshot() == b"", pump_a.snapshot()
+                s, _, b, _ = inst.req("POST", "/send_file", {"board": "SER_A", "protocol": proto,
+                                                             "hex": "41", "filename": ""})
+                assert s == 400 and b.get("error") in ("filename is required for zmodem", "invalid filename"), (proto, s, b)
+            pump_a.clear()
+            t0 = time.time()
+            s, _, b, _ = inst.req("POST", "/send_file", {"board": "SER_A", "protocol": "zmodem",
+                                                         "hex": "41", "filename": "z.bin", "timeout_ms": 5000}, timeout=15)
+            el = time.time() - t0
+            assert s == 504, (s, b)
+            assert 4.0 <= el <= 9.0, el
+            pgz = inst.req("GET", "/send_file/progress")[2]
+            assert pgz.get("state") == 3 and pgz.get("error"), pgz
             # 后续 raw 仍正常
             pump_a.clear()
             s, _, b, _ = inst.req("POST", "/send_file", {"board": "SER_A", "protocol": "raw", "hex": "43"})
             assert s == 200
             wait_until(lambda: pump_a.snapshot() == b"C", 2, "后续 raw")
-        runner.check("S9-L06", "TC-FILE-004/006：缺/非法/空载荷 400 与 hex 优先、无旁路字节、非法协议/timeout、Linux zmodem 任意请求 <1s 501", l06_payload_and_zmodem)
+        runner.check("S9-L06", "TC-FILE-004/006：缺/非法/空载荷 400 与 hex 优先、无旁路字节、非法协议/timeout、Linux zmodem 空 filename 400 与无对端 5s 超时 504", l06_payload_and_zmodem)
 
         # =====================================================================
         # S9-L07 超时/重传上限/CAN 取消/进度错误
@@ -1036,13 +1040,13 @@ def main() -> int:
 import http.server, json, sys
 p = sys.argv[sys.argv.index("-c") + 1]
 cfg = json.load(open(p))
-port = int(cfg.get("http_port") or 18087)
+port = int(cfg.get("http_port") or 39641)
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
     def do_GET(self):
         b = json.dumps({"ok": True, "frp_ok": True, "remote_addr": "203.0.113.10",
-                        "remote_port": int(cfg.get("remote_port") or 28081),
+                        "remote_port": int(cfg.get("remote_port") or 39686),
                         "inbound_ssh_remote_port": int(cfg.get("inbound_ssh_remote_port") or 0),
                         "error": "", "inbound_ssh_error": ""}).encode()
         self.send_response(200)
@@ -1067,7 +1071,7 @@ http.server.ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
             # 缺失 exe_path -> 503 error，不崩溃
             s, _, b, _ = inst.req("POST", "/tunnel/config", {"exe_path": "/no/such/eadk-tunnel", "map_http": True,
                                                              "map_inbound_ssh": True, "inbound_ssh_remote_port": 0,
-                                                             "local_port": 0, "http_port": 0, "remote_port": 0,
+                                                             "local_port": 0, "http_port": 39641, "remote_port": 39686,
                                                              "server_addr": "127.0.0.1"})
             assert s == 200 and b.get("ok"), (s, b)
             s, _, b, _ = inst.req("POST", "/tunnel/start", {}, timeout=15)
@@ -1087,7 +1091,7 @@ http.server.ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
                 s, _, st, _ = inst.req("POST", "/tunnel/start", {}, timeout=20)
                 assert s == 200 and st.get("running") is True and st.get("frp_ok") is True, (s, st)
                 assert st.get("url", "").startswith("http://203.0.113.10:"), st
-                assert st.get("remote_port") == 28081, st
+                assert st.get("remote_port") == 39686, st
                 assert 28001 <= st.get("inbound_ssh_remote_port", 0) <= 28999, st
                 assert st.get("inbound_ssh_url", "").startswith("ssh://203.0.113.10:"), st
                 rt = f"{inst.wd}/work/tunnel_runtime.json"
@@ -1095,7 +1099,7 @@ http.server.ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
                 assert mode.strip() == "600", mode
                 _, rtxt, _ = r.run(f"cat '{rt}'")
                 rcfg = json.loads(rtxt)
-                assert rcfg["local_port"] == HTTP_PORT and rcfg["http_port"] == 18087, rcfg
+                assert rcfg["local_port"] == HTTP_PORT and rcfg["http_port"] == 39641, rcfg
                 assert rcfg["token"] == SECRET_TOKEN and rcfg["dashboard_password"] == SECRET_DASH, "runtime 配置应包含敏感原文(0600)"
                 # 状态/日志不得出现敏感明文
                 _, stjson, _ = r.run(f"cat '{inst.wd}/manager.log'; curl -s http://127.0.0.1:{HTTP_PORT}/tunnel/status; curl -s http://127.0.0.1:{HTTP_PORT}/events")
@@ -1109,8 +1113,8 @@ http.server.ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
                     assert s == 200 and st.get("running") is False and st.get("frp_ok") is False and st.get("url") == "", (s, st)
                 rc, out, _ = r.run(f"test ! -e '{rt}' && echo GONE || echo STILL")
                 assert out.strip() == "GONE", out
-                # 进程确实退出：18087 可绑定
-                rc, out, _ = r.run("python3 -c 'import socket; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1); s.bind((\"127.0.0.1\",18087)); s.close(); print(\"FREE\")' 2>&1")
+                # 进程确实退出：测试端口 39641 可绑定
+                rc, out, _ = r.run("python3 -c 'import socket; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1); s.bind((\"127.0.0.1\",39641)); s.close(); print(\"FREE\")' 2>&1")
                 assert "FREE" in out, out
                 # 重启 Manager 后不自动恢复
                 inst.stop()
@@ -1170,7 +1174,7 @@ http.server.ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
             next_tun = open(os.path.join(NEXT_DIR, "eadk-tunnel"), "rb").read()
             tmp = mk_temp_dir("s9-zips-")
             state["tmp_zips"] = tmp
-            zip_next = os.path.join(tmp, "ssh_bridge_manager-linux-x64-20261228-010101.zip")
+            zip_next = os.path.join(tmp, "ssh_bridge_manager-linux-x64-20991231-235959.zip")
             extras = {
                 "evil.txt": b"decoy-not-whitelisted",
                 "config.json": b"{\"from\":\"zip-decoy\"}",
@@ -1181,7 +1185,7 @@ http.server.ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
                 "tools/eadk_board.py": b"zip-decoy",
             }
             build_update_zip(zip_next, next_mgr, next_upd, next_tun, extras)
-            r.put(zip_next, f"{REMOTE_RUN}/updroot/ssh_bridge_manager-linux-x64-20261228-010101.zip")
+            r.put(zip_next, f"{REMOTE_RUN}/updroot/ssh_bridge_manager-linux-x64-20991231-235959.zip")
             # app1 用户文件
             user_files = {
                 "config.json": b'{"marker":"user-config-keep"}',
@@ -1326,7 +1330,7 @@ http.server.ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
         # =====================================================================
         def l15_upgrade_success():
             u = state["upd_inst"]
-            ver_new = "20261228-010101"
+            ver_new = "20991231-235959"
             fname = f"ssh_bridge_manager-linux-x64-{ver_new}.zip"
             # 慢速源便于逐阶段观测 download/extract
             set_manifest(ver_new, f"http://127.0.0.1:{UPD_SERVER_PORT}/slow/{fname}", fname)
@@ -1403,7 +1407,7 @@ http.server.ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
             fname = f"ssh_bridge_manager-linux-x64-{ver_slow}.zip"
             tmp = state["tmp_zips"]
             zpath = os.path.join(tmp, fname)
-            zdata = open(os.path.join(tmp, "ssh_bridge_manager-linux-x64-20261228-010101.zip"), "rb").read()
+            zdata = open(os.path.join(tmp, "ssh_bridge_manager-linux-x64-20991231-235959.zip"), "rb").read()
             open(zpath, "wb").write(zdata)
             r.put(zpath, f"{REMOTE_RUN}/updroot/{fname}")
             set_manifest(ver_slow, f"http://127.0.0.1:{UPD_SERVER_PORT}/slow/{fname}", fname)
@@ -1423,7 +1427,7 @@ http.server.ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
             # 这里 zip 二进制版本=20261228，From=已运行 20261228（与 manifest 声称不同）→ 应当 error did not take effect
             assert st["phase"] == "error" and st.get("error") == "upgrade did not take effect", st
             hs, _, h, _ = u.req("GET", "/health")
-            assert hs == 200 and h["version"] == "20261228-010101", h
+            assert hs == 200 and h["version"] == "20991231-235959", h
             # 失败后可恢复：恢复为 latest（当前最新）
             set_manifest(state["new_ver"])
             s, _, b, _ = u.req("POST", "/system/update", {"force": False})
@@ -1488,7 +1492,7 @@ http.server.ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
             ver_slow2 = "20261231-040404"
             fname = f"ssh_bridge_manager-linux-x64-{ver_slow2}.zip"
             tmp = state["tmp_zips"]
-            zdata = open(os.path.join(tmp, "ssh_bridge_manager-linux-x64-20261228-010101.zip"), "rb").read()
+            zdata = open(os.path.join(tmp, "ssh_bridge_manager-linux-x64-20991231-235959.zip"), "rb").read()
             open(os.path.join(tmp, fname), "wb").write(zdata)
             r.put(os.path.join(tmp, fname), f"{REMOTE_RUN}/updroot/{fname}")
             set_manifest(ver_slow2, f"http://127.0.0.1:{UPD_SERVER_PORT}/slow/{fname}", fname)
@@ -1587,7 +1591,7 @@ http.server.ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
             s, _, b, _ = exp.req("POST", "/system/update", {"force": False}, timeout=10)
             assert s == 200 and b.get("ok") is True, (s, b)
             st, tl = poll_update(exp, 45, ("done", "error"))
-            # exp 实例升级 zip 内容为 next 二进制（版本 20261228-010101 == state["new_ver"]）
+            # exp 实例升级 zip 内容为 next 二进制（版本 20991231-235959 == state["new_ver"]）
             assert st["phase"] == "done" and st["version"] == state["new_ver"], (st, tl)
             hs, _, h2, _ = exp.req("GET", "/health")
             assert hs == 200 and h2["version"] == state["new_ver"] and h2["expired"] is False and h2["api_enabled"] is True, h2
@@ -1634,3 +1638,5 @@ http.server.ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
 
 if __name__ == "__main__":
     sys.exit(main())
+
+

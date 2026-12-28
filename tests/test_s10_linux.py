@@ -24,12 +24,12 @@ REMOTE_ROOT = "/root/ssh-bridge-v5_work"
 REMOTE_RUN = REMOTE_ROOT + "/run-s10-e2e"
 REMOTE_BIN = REMOTE_ROOT + "/output/linux/ssh_bridge_manager"
 BIN_LOCAL = os.path.join(OUTPUT_DIR, "linux", "ssh_bridge_manager")
-HTTP_PORT = 18101
-LAT_PORT = 18102
-PEER_A_PORT = 18301
-PEER_R_PORT = 18302
-TFTP_PORT = 6971
-TCP_BASE = 23400
+HTTP_PORT = 39101
+LAT_PORT = 39102
+PEER_A_PORT = 39301
+PEER_R_PORT = 39302
+TFTP_PORT = 39671
+TCP_BASE = 39400
 
 TFTP_CLI = r'''#!/usr/bin/env python3
 import hashlib, socket, struct, sys
@@ -191,7 +191,7 @@ def main() -> int:
     sim = None
     try:
         r.run("for p in $(pgrep -f '[s]sh_bridge_manager --work-dir /root/ssh-bridge-v5_work/run-s10-e2e' || true); do kill -KILL $p 2>/dev/null || true; done; "
-              "for p in $(pgrep -f '[p]ty_peer.py 1830[12]' || true); do kill -KILL $p 2>/dev/null || true; done")
+              "for p in $(pgrep -f '[p]ty_peer.py 3930[12]' || true); do kill -KILL $p 2>/dev/null || true; done")
         r.run(f"rm -rf '{REMOTE_RUN}' && mkdir -p '{REMOTE_RUN}/wd'", check=True)
         r.put(BIN_LOCAL, REMOTE_BIN, mode=0o755)
         r.put(os.path.join(os.path.dirname(os.path.abspath(__file__)), "pty_peer.py"),

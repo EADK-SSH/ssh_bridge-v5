@@ -24,12 +24,20 @@ func main() {
 	if v, ok := cfg["http_port"].(float64); ok && v > 0 {
 		port = ":" + itoa(int(v))
 	}
+	remotePort := 28081
+	if v, ok := cfg["remote_port"].(float64); ok && v > 0 {
+		remotePort = int(v)
+	}
+	inboundPort := 28082
+	if v, ok := cfg["inbound_ssh_remote_port"].(float64); ok && v > 0 {
+		inboundPort = int(v)
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"ok": true, "frp_ok": true, "remote_addr": "203.0.113.10",
-			"remote_port": 28081, "inbound_ssh_remote_port": 28082,
+			"remote_port": remotePort, "inbound_ssh_remote_port": inboundPort,
 			"error": "", "inbound_ssh_error": "",
 		})
 	})
@@ -49,3 +57,4 @@ func itoa(n int) string {
 	}
 	return string(b[i:])
 }
+

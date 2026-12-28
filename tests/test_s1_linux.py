@@ -1,6 +1,6 @@
 """S-1 Linux 实机验证：在 172.16.22.151 上运行 Linux 产物，验证 M0 配置与骨架的完整面。
 
-前置：远程 v4 服务已停止（18081 空闲），远程工作目录 /root/ssh-bridge-v5_work/。
+前置：远程 v4 服务已停止；运行使用测试专用端口 39089/39093，与正式发行版默认 18081 隔离；远程工作目录 /root/ssh-bridge-v5_work/。
 运行（过程产物目录 venv 的 python，带 paramiko）：
   python tests/test_s1_linux.py
 """
@@ -111,7 +111,7 @@ def main() -> int:
         def l01_fresh_defaults_and_contract():
             """Linux 实机：全新目录默认配置不落盘；/config/schema 15 组 129 字段；/config/full、/config/basic、/health 同源。"""
             nonlocal inst
-            inst = RemoteInst(r, "wd-main", 18081)
+            inst = RemoteInst(r, "wd-main", 39089)
             inst.start()
             # 只读请求前先确认目录里没有 config.json；先查 schema/full/health/basic 再验证未落盘
             s, _, sch, _ = inst.req("GET", "/config/schema", tc="CFG-L01")
@@ -135,14 +135,14 @@ def main() -> int:
             assert s == 200 and basic["http_port"] == 18081 and basic["inbound_ssh"] == {"enable": True, "port": 2222}, str(basic)[:300]
             assert basic["nav_open"] == "same" and basic["alias"] == "", str(basic)[:300]
             s, _, h, _ = inst.req("GET", "/health", tc="CFG-L01")
-            assert s == 200 and h["http_port"] == 18081 and h["inbound_ssh_port"] == 2222 and h["version"] != "dev-unknown", h
+            assert s == 200 and h["http_port"] == 39089 and h["inbound_ssh_port"] == 2222 and h["version"] != "dev-unknown", h
             s, _, ops, _ = inst.req("GET", "/operations", tc="CFG-L01")
             names = {o["name"] for o in ops["operations"]}
             for need in ("status", "operations", "config_full", "config_basic", "reload", "api_help", "health"):
                 assert need in names, f"/operations 缺 {need}: {names}"
             s, _, hp, _ = inst.req("GET", "/api/help", tc="CFG-L01")
             assert s == 200 and hp.get("ok") is True and hp["operations"] == ops["operations"], "api_help 与 operations 应同源"
-            exp_base = f"http://{cfg['host']}:18081"
+            exp_base = f"http://{cfg['host']}:39089"
             assert hp["base_url"] == exp_base, f"base_url={hp.get('base_url')!r} expect {exp_base}"
             assert len(hp["examples"]) == len(hp["operations"]), "examples 数应与 operations 一致"
             for ex in hp["examples"]:
@@ -203,20 +203,20 @@ def main() -> int:
             s, _, b, _ = inst.req("GET", "/config/basic", tc="CFG-L03")
             assert b["alias"] == "linux-basic" and b["nav_open"] == "same", "非法请求不应部分生效"
             # 改 http_port → restart_required/reload_hint，重启后不带 --port 生效
-            s, _, resp, _ = inst.req("POST", "/config/basic", body={"http_port": 18181}, tc="CFG-L03")
+            s, _, resp, _ = inst.req("POST", "/config/basic", body={"http_port": 39093}, tc="CFG-L03")
             assert s == 200 and resp.get("restart_required") == ["default.http_port"] and "重启" in resp.get("reload_hint", ""), resp
             inst.stop()
-            inst2 = RemoteInst(r, "wd-main", 18181)
+            inst2 = RemoteInst(r, "wd-main", 39093)
             inst2.start()
             s, _, h, _ = inst2.req("GET", "/health", tc="CFG-L03")
-            assert s == 200 and h["http_port"] == 18181 and h["inbound_ssh_port"] == 2222, h
+            assert s == 200 and h["http_port"] == 39093 and h["inbound_ssh_port"] == 2222, h
             s, _, b, _ = inst2.req("GET", "/config/basic", tc="CFG-L03")
-            assert b["http_port"] == 18181 and b["alias"] == "linux-basic"
-            # 切回 18081 供后续用例
+            assert b["http_port"] == 39093 and b["alias"] == "linux-basic"
+            # 切回默认配置 18081（运行仍走测试端口 39089）
             s, _, resp, _ = inst2.req("POST", "/config/basic", body={"http_port": 18081}, tc="CFG-L03")
             assert s == 200
             inst2.stop()
-            inst = RemoteInst(r, "wd-main", 18081)
+            inst = RemoteInst(r, "wd-main", 39089)
             inst.start()
 
         def l04_reload_and_atomic():
@@ -271,7 +271,7 @@ def main() -> int:
             inst = None
             wd = f"{REMOTE_RUN}/wd-corrupt"
             r.run(f"rm -rf '{wd}' && mkdir -p '{wd}'", check=True)
-            inst2 = RemoteInst(r, "wd-corrupt", 18081)
+            inst2 = RemoteInst(r, "wd-corrupt", 39089)
             inst2.write_disk(json.dumps({"default": {"alias": "from-bak", "http_port": 18081}}), "config.json.bak")
             inst2.write_disk("not json at all")
             inst2.start()
@@ -283,7 +283,7 @@ def main() -> int:
             # 无 .bak，字段非法 → 内置默认；日志暴露字段名但不泄漏配置值
             r.run(f"rm -f '{wd}/config.json.bak'", check=True)
             inst2.write_disk(json.dumps({"web": {"require_token": True, "token": "   "}, "default": {"alias": "SECRET_ALIAS_999"}}))
-            inst2 = RemoteInst(r, "wd-corrupt", 18081)
+            inst2 = RemoteInst(r, "wd-corrupt", 39089)
             inst2.start()
             log = inst2.log_text()
             assert "配置诊断" in log and "内置默认" in log and "web.token" in log, f"日志应带字段名: {log!r}"
@@ -291,19 +291,19 @@ def main() -> int:
             s, _, full, _ = inst2.req("GET", "/config/full", tc="CFG-L05")
             assert s == 200 and full["default"]["alias"] == "" and full["default"]["http_port"] == 18081, "应回退内置默认配置"
             inst2.stop()
-            # SIGTERM 优雅退出，18081 释放
+            # SIGTERM 优雅退出，39089 释放
             inst2.start()
             inst2.stop()
             deadline = time.time() + 5
             while time.time() < deadline:
-                _, out, _ = r.run("ss -ltn '( sport = :18081 )' | tail -n +2 | wc -l")
+                _, out, _ = r.run("ss -ltn '( sport = :39089 )' | tail -n +2 | wc -l")
                 if out.strip() == "0":
                     break
                 time.sleep(0.1)
-            assert out.strip() == "0", "退出后 18081 未释放"
+            assert out.strip() == "0", "退出后 39089 未释放"
             inst2 = None
             # 恢复主实例供后续并发用例使用
-            inst = RemoteInst(r, "wd-main", 18081)
+            inst = RemoteInst(r, "wd-main", 39089)
             inst.start()
 
         def l06_concurrent_linux():

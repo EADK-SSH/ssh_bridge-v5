@@ -376,7 +376,7 @@ func (s *Server) registerRoutes() {
 	s.rt.HandlePrefix("/share/", s.handleShareFile)
 
 	// S-9 M8：串口发文件、Tunnel、自升级与过期策略
-	s.op("send_file", "POST", "/send_file", "串口发文件（xmodem/ymodem/kermit/srec/zmodem仅Windows/raw，阻塞到完成，过锁）", "bearer", "", s.handleSendFile)
+	s.op("send_file", "POST", "/send_file", "串口发文件（xmodem/ymodem/kermit/srec/zmodem/raw，阻塞到完成，过锁）", "bearer", "", s.handleSendFile)
 	s.op("send_file_progress", "GET", "/send_file/progress", "全局最近一次发文件进度（state 0闲置/1运行/2完成/3错误）", "bearer", "", s.handleSendFileProgress)
 	s.rt.Handle(http.MethodPost, "/xmodem", s.handleSendFile)
 	s.rt.Handle(http.MethodGet, "/xmodem/progress", s.handleSendFileProgress)
@@ -478,3 +478,4 @@ func (s *Server) healthInfo() HealthInfo {
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusOK, s.healthInfo())
 }
+

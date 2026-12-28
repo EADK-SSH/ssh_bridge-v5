@@ -29,8 +29,8 @@ const (
 // ErrUnsupportedProtocol 表示协议名不在支持列表。
 var ErrUnsupportedProtocol = errors.New("unsupported protocol")
 
-// ErrZmodemUnsupported 表示当前平台不支持 zmodem（仅 Windows 构建启用）。
-var ErrZmodemUnsupported = errors.New("zmodem is only supported on Windows")
+// ErrZmodemUnsupported 保留用于旧版本兼容（当前全平台均支持纯 Go ZMODEM）。
+var ErrZmodemUnsupported = errors.New("zmodem is not supported")
 
 // Progress 是 /send_file/progress 返回的全局最近一次进度。
 type Progress struct {
@@ -193,6 +193,7 @@ type xfer struct {
 	cursor   uint64
 	deadline time.Time
 	buf      []byte
+	writeFn  func([]byte) error
 }
 
 const (
@@ -311,6 +312,9 @@ func (x *xfer) waitContains(sub string, timeout time.Duration) bool {
 func (x *xfer) dropBuf() { x.buf = x.buf[:0] }
 
 func (x *xfer) send(p []byte) error {
+	if x.writeFn != nil {
+		return x.writeFn(p)
+	}
 	if err := x.ch.WriteBytes(p); err != nil {
 		return err
 	}

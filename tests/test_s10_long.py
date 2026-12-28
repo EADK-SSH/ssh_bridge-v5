@@ -30,10 +30,10 @@ ROOT = "/root/ssh-bridge-v5_work"
 RUN = ROOT + "/run-s10-long"
 BIN = ROOT + "/output/linux/ssh_bridge_manager"
 PTY_PY = RUN + "/pty_peer.py"
-HTTP_PORT = 18181
-PEER_PORT = 18381
-TFTP_PORT = 6972
-TCP_BASE = 23800
+HTTP_PORT = 39103
+PEER_PORT = 39381
+TFTP_PORT = 39672
+TCP_BASE = 39450
 
 
 def log(msg):
@@ -279,13 +279,13 @@ class Sampler(threading.Thread):
 
 
 class BannerServer(threading.Thread):
-    """本机 127.0.0.1:2222 的 SSH banner 模拟服务，配合热切换 target_port 22/2222。"""
+    """本机 127.0.0.1:39625 的 SSH banner 模拟服务，配合热切换 target_port 22/39625。"""
 
     def __init__(self):
         super().__init__(daemon=True)
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.sock.bind(("127.0.0.1", 2222))
+        self.sock.bind(("127.0.0.1", 39625))
         self.sock.listen(32)
         self.sock.settimeout(0.5)
         self.stop_evt = threading.Event()
@@ -526,7 +526,7 @@ def main():
             expect_status(st == 200, "action", "%s %s" % (st, b))
             st, _, _, b = http.req("GET", "/config/full")
             expect_status(st == 200 and isinstance(b, dict) and "SER_A" in b.get("boards", {}), "config_get", st)
-            st, _, _, b = http.req("POST", "/tcp_forward/config", {"target_port": 22 if (cycle // 50) % 2 else 2222})
+            st, _, _, b = http.req("POST", "/tcp_forward/config", {"target_port": 22 if (cycle // 50) % 2 else 39625})
             expect_status(st == 200 and b.get("running") is True, "config_tcp", "%s %s" % (st, b))
             counters["config_updates"] += 1
         # 12) /wait 每 100 周期（即时匹配 state shell，只读）

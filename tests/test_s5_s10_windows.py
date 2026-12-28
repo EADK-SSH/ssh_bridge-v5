@@ -241,7 +241,7 @@ def main() -> int:
     tftp_port = free_port()
     disc_port = free_port()
     http_port = None
-    mgr = Manager(wd=wd, extra_env={"SSH_BRIDGE_FEISHU_WEBHOOK": f"http://127.0.0.1:{hook_port}/hook"})
+    mgr = Manager(wd=wd, extra_env={"SSH_BRIDGE_FEISHU_WEBHOOK": f"http://127.0.0.1:{hook_port}/hook", "EADK_NFSD_PORT": "39649"})
     http_port = mgr.port
     expired_mgr: Manager | None = None
     echo_srv: socket.socket | None = None
@@ -536,7 +536,7 @@ def main() -> int:
                         break
                     threading.Thread(target=lambda x=c: _echo(x), daemon=True).start()
             threading.Thread(target=echo_loop, daemon=True).start()
-            base_port = find_port_base(4, 26000)
+            base_port = find_port_base(4, 39400)
             s, _, st, _ = mgr.req("POST", "/tcp_forward/config", {
                 "enable": True, "listen_ip": "127.0.0.1", "rules": [
                     {"cidr": "127.0.0.0/30", "port_base": base_port, "target_port": echo_port, "enable": True}
@@ -609,14 +609,14 @@ def main() -> int:
                 last_err = None
                 while time.time() < deadline:
                     try:
-                        c = NFSRPC("127.0.0.1", 2049)
-                        if c.getport(100003, 3, 6) == 2049:
+                        c = NFSRPC("127.0.0.1", 39649)
+                        if c.getport(100003, 3, 6) == 39649:
                             break
                     except Exception as e:  # noqa: BLE001
                         last_err = e
                     time.sleep(0.15)
                 assert c is not None, f"NFS 未监听: {last_err}"
-                assert c.getport(100003, 3, 6) == 2049 and c.getport(100005, 3, 6) == 2049
+                assert c.getport(100003, 3, 6) == 39649 and c.getport(100005, 3, 6) == 39649
                 rejected = False
                 try:
                     c.mount("/wrong-alias")
@@ -649,7 +649,7 @@ def main() -> int:
                     "export_alias": "/share", "uid": 0, "gid": 0}, timeout=30)
                 assert s2 == 200 and st3.get("running") is False and st3.get("error") == "", (s2, st3)
             time.sleep(0.8)
-            assert port_free(2049) and port_free(111), "NFS 停止后 2049/111 端口未释放"
+            assert port_free(39649), "NFS 停止后测试端口 39649 未释放"
             # 缺失 eadk-nfsd 程序时：可读错误、不阻塞守护进程
             mgr2 = Manager(extra_env={"EADK_NFSD": os.path.join(os.path.dirname(DEFAULT_EXE), "no-such-eadk-nfsd.exe")})
             try:
@@ -668,7 +668,7 @@ def main() -> int:
 
         runner.check("W8-03", "NFS：配置校验、内置 eadk-nfsd 启停+真实 NFSv3 RPC 读写/目录/重命名/删除/越界拒绝、缺程序可读错误、启停幂等且不阻塞其他服务", w8_nfs_boundary)
 
-        # ---------- W9-01 发文件协议边界（raw/xmodem/zmodem 缺 sz.exe） ----------
+        # ---------- W9-01 发文件协议边界（raw/xmodem/zmodem 纯 Go 无 sz.exe 依赖） ----------
         def w9_send_file():
             data = b"WIN-SEND-" + os.urandom(200)
             # raw 成功（COM250 未连接队列可写）
@@ -685,13 +685,13 @@ def main() -> int:
             s, _, b, _ = mgr.req("POST", "/send_file", {
                 "board": "LN", "hex": "4142", "filename": "../../escape.bin", "protocol": "raw"}, timeout=10)
             assert s == 400 or (s == 200 and not os.path.exists(os.path.join(os.path.dirname(share_abs), "escape.bin"))), (s, b)
-            # zmodem 缺少 sz.exe：快速明确失败（不挂起）
+            # zmodem 已改为纯 Go（不依赖 sz.exe）：无对端按 timeout 超时失败（不挂起）
             t0 = time.time()
             s, _, b, _ = mgr.req("POST", "/send_file", {
                 "board": "LN", "hex": "4142", "filename": "z.bin", "protocol": "zmodem", "timeout_ms": 5000}, timeout=15)
             el = time.time() - t0
             assert s in (501, 504, 400), (s, b)
-            assert el < 10, f"zmodem 缺 sz.exe 不应挂起，耗时 {el:.1f}s"
+            assert el < 10, f"zmodem 无对端不应挂起，耗时 {el:.1f}s"
             pg2 = mgr.req("GET", "/send_file/progress")[2]
             assert pg2.get("state") in (2, 3), pg2
             # zmodem 空 filename 400
@@ -712,7 +712,7 @@ def main() -> int:
             assert s == 200 and b.get("ok") is True, (s, b)
             assert mgr.req("GET", "/health")[0] == 200
 
-        runner.check("W9-01", "发文件：raw 成功/进度终态、zmodem 缺 sz.exe 与 xmodem 超时明确失败不挂起、非法参数拒绝", w9_send_file)
+        runner.check("W9-01", "发文件：raw 成功/进度终态、zmodem(纯 Go/无 sz.exe) 与 xmodem 无对端超时明确失败不挂起、非法参数拒绝", w9_send_file)
 
         # ---------- W9-02 Tunnel mock 完整生命周期 ----------
         def w9_tunnel():
@@ -730,12 +730,12 @@ def main() -> int:
             # 使用 mock exe 成功启动
             s, _, b, _ = mgr.req("POST", "/tunnel/config", {
                 "exe_path": MOCK_TUNNEL_EXE, "map_http": True, "map_inbound_ssh": True,
-                "http_port": hp, "local_port": mgr.port, "remote_port": 0,
+                "http_port": hp, "local_port": mgr.port, "remote_port": 39686, "inbound_ssh_remote_port": 28082,
                 "server_addr": "127.0.0.1", "token": SECRET_TOKEN, "dashboard_password": SECRET_DASH})
             assert s == 200 and b.get("ok") is True, (s, b)
             s, _, st, _ = mgr.req("POST", "/tunnel/start", {}, timeout=20)
             assert s == 200 and st.get("running") is True and st.get("frp_ok") is True, (s, st)
-            assert st.get("remote_port") == 28081 and st.get("url", "").startswith("http://203.0.113.10:"), st
+            assert st.get("remote_port") == 39686 and st.get("url", "").startswith("http://203.0.113.10:"), st
             assert st.get("inbound_ssh_remote_port") == 28082, st
             rt = os.path.join(wd, "work", "tunnel_runtime.json")
             assert os.path.exists(rt), f"未生成 runtime 配置 {rt}"
@@ -862,3 +862,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+

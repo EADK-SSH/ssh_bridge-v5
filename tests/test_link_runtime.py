@@ -541,7 +541,7 @@ def main() -> int:
         from test_s9_linux import RemoteInst
         r = Remote(load_remote_config())
         wd = "/root/ssh-bridge-v5_work/run-link"
-        inst = RemoteInst(r, wd, port=18095)
+        inst = RemoteInst(r, wd, port=39095)
         inst.stop()
         inst.start()
         tag = "LINK-L"

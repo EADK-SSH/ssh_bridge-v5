@@ -1,8 +1,8 @@
 """S-2 Linux 实机验证（M1 通道核心与串口基础）。
 
 在 172.16.22.151 上运行 Linux 产物：
-  * 实例 wd-main(18081)：两个 PTY 虚拟串口对端（试验数据面、行尾、raw、时间戳、队列、重连、配置重载）
-  * 实例 wd-uart(18082)：真实 /dev/ttyS0（TIOCM 线态 / DTR-RTS / break / 波特率）+ /dev/ttyS9 死设备 + /dev/ttyS1 关闭态
+  * 实例 wd-main(39089)：两个 PTY 虚拟串口对端（试验数据面、行尾、raw、时间戳、队列、重连、配置重载）
+  * 实例 wd-uart(39092)：真实 /dev/ttyS0（TIOCM 线态 / DTR-RTS / break / 波特率）+ /dev/ttyS9 死设备 + /dev/ttyS1 关闭态
 运行（过程产物目录 venv 的 python，带 paramiko）：
   python tests/test_s2_linux.py
 """
@@ -211,7 +211,7 @@ def main() -> int:
         ctx["p1path"], ctx["p2path"] = p1_path, p2_path
         print(f"PTY 对端: peer1={p1_path} peer2={p2_path}")
 
-        inst = RemoteInst(r, "wd-main", 18081)
+        inst = RemoteInst(r, "wd-main", 39089)
         inst.start()
 
         ctx["ts_base"] = {"serial_device": p2_path, "auto_open": True, "timestamp": True}
@@ -283,7 +283,7 @@ def main() -> int:
         def t03_status_operations():
             s, _, b, _ = inst.req("GET", "/status", tc="S2-L03")
             assert s == 200 and set(b.keys()) >= {"http_port", "bridge_count", "boards", "bridges"}, b
-            assert b["http_port"] == 18081 and b["bridge_count"] == 2, b
+            assert b["http_port"] == 39089 and b["bridge_count"] == 2, b
             assert b["boards"] == ["SER_A", "SER_TS"], f"boards 应为名称数组: {b['boards']}"
             assert isinstance(b["bridges"], list) and len(b["bridges"]) == 2, b["bridges"]
             assert b["bridges"][0]["name"] == "SER_A" and b["bridges"][1]["name"] == "SER_TS"
@@ -907,7 +907,7 @@ def main() -> int:
         runner.check("TC-STAT-016", "/channel/stats 与 /status 连续查询不改变计数/时间/环状态（只读）", t19_stats_readonly)
 
         # ================= 实例 2：真实 UART =================
-        inst2 = RemoteInst(r, "wd-uart", 18082)
+        inst2 = RemoteInst(r, "wd-uart", 39092)
         inst2.start()
 
         def u_req(method, path, body=None, tc="S2-U", timeout=15):
@@ -1065,7 +1065,7 @@ def main() -> int:
                 assert s["connected"] is True
             lat.sort()
             print(f"  [参考] 跨网 stats 延迟 n=20 p50={lat[10]:.2f}ms max={lat[-1]:.2f}ms（含本机→远程 RTT）")
-            rc, out, err = r.run(f"python3 '{REMOTE_RUN}/s2_latency.py' 18082 SER_TTY 150", timeout=60)
+            rc, out, err = r.run(f"python3 '{REMOTE_RUN}/s2_latency.py' 39092 SER_TTY 150", timeout=60)
             assert rc == 0, f"latency 脚本失败: rc={rc} out={out[-300:]} err={err[-300:]}"
             res = json.loads(out.strip().splitlines()[-1])
             ctx["lat"] = res

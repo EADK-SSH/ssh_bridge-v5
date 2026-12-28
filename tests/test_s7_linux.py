@@ -18,8 +18,8 @@ from remote import Remote, load_remote_config  # noqa: E402
 REMOTE_BIN = "/root/ssh-bridge-v5_work/output/linux/ssh_bridge_manager"
 REMOTE_RUN = "/root/ssh-bridge-v5_work/run-s7"
 BIN_LOCAL = os.path.join(OUTPUT_DIR, "linux", "ssh_bridge_manager")
-HTTP_PORT = 18087
-P1, P2, PR = 18511, 18512, 18513
+HTTP_PORT = 39087
+P1, P2, PR = 39511, 39512, 39513
 LOCK_SID = "tc-S7-owner-12345678"
 
 

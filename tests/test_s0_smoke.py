@@ -1,8 +1,7 @@
 """S-0 冒烟测试：工程骨架、构建产物、/health 与 /version（对应测试文档 TC-BAS-001 等基础项 + 资源预算）。
 
 运行：py -3 tests/test_s0_smoke.py
-端口选择：优先用默认端口 18081；若本机 18081 已被别的进程占用（开发机上旧 v4 实例），
-自动改用临时空闲端口，并在输出中注明（默认端口 18081 的绑定在 Linux 测试机 tests/test_s0_linux.py 覆盖）。
+端口选择：统一使用测试专用端口段 39xxx（harness.free_port），与正式发行版默认端口 18081 等完全隔离，可与旧正式发行版在同一台主机同时运行。
 环境变量 SBV5_TEST_PORT 可强制指定端口。
 """
 from __future__ import annotations
@@ -29,9 +28,7 @@ def pick_test_port() -> tuple[int, str]:
     forced = os.environ.get("SBV5_TEST_PORT")
     if forced:
         return int(forced), f"环境变量指定端口 {forced}"
-    if port_free(18081):
-        return 18081, "默认端口 18081（空闲）"
-    return free_port(), "默认端口 18081 被本机其他进程占用，改用临时空闲端口"
+    return free_port(), "测试专用端口段 39xxx（与正式发行版默认端口隔离）"
 
 
 def main() -> int:

@@ -28,11 +28,16 @@ BOUNDARY = "----sbv5largefileboundary5GiB"
 
 
 def free_port() -> int:
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    p = s.getsockname()[1]
-    s.close()
-    return p
+    # 固定使用 39850–39950 测试专用端口段（避开 39450–39705 的 4h 长稳端口与 39xxx 其他套件）
+    for p in range(39850, 39951):
+        s = socket.socket()
+        try:
+            s.bind(("127.0.0.1", p))
+            s.close()
+            return p
+        except OSError:
+            s.close()
+    return 39950
 
 
 def wait_health(port: int, timeout: float = 15) -> None:

@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"path"
-	"runtime"
 	"strings"
 	"time"
 
@@ -143,10 +142,6 @@ func (s *Server) handleSendFile(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusBadRequest, "unsupported protocol")
 		return
 	}
-	if proto == sendfile.ProtoZmodem && runtime.GOOS != "windows" {
-		WriteError(w, http.StatusNotImplemented, "zmodem is only supported on Windows")
-		return
-	}
 	filename := safeTransferFilename(strOf(m, "filename", ""))
 	if proto == sendfile.ProtoZmodem && filename == "" {
 		WriteError(w, http.StatusBadRequest, "filename is required for zmodem")
@@ -169,10 +164,6 @@ func (s *Server) handleSendFile(w http.ResponseWriter, r *http.Request) {
 	}
 	// 传输阻塞到结束；使用独立上下文，客户端轮询进度期间连接断开不丢状态。
 	if err := s.sendfile.Run(context.Background(), ch, payload, filename, proto, timeout); err != nil {
-		if err == sendfile.ErrZmodemUnsupported {
-			WriteError(w, http.StatusNotImplemented, "zmodem is only supported on Windows")
-			return
-		}
 		WriteError(w, http.StatusGatewayTimeout, "file transfer failed or timed out")
 		return
 	}

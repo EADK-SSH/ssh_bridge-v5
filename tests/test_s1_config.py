@@ -2,7 +2,7 @@
 
 对应测试文档：TC-CFG-001/002/003/004/011/014/015/018（S-1 覆盖范围）与 TC-BAS-001。
 运行：py -3 tests/test_s1_config.py
-说明：本机 18081 被旧 v4 实例占用时自动改用临时空闲端口（默认端口由 tests/test_s1_linux.py 在实机验证）。
+说明：统一使用测试专用端口段 39xxx（harness.free_port），与正式发行版默认端口 18081 隔离；默认配置值 18081/18087 的断言保持不变。
 """
 from __future__ import annotations
 
@@ -36,8 +36,6 @@ def pick_port() -> int:
     forced = os.environ.get("SBV5_TEST_PORT")
     if forced:
         return int(forced)
-    if port_free(18081):
-        return 18081
     return free_port()
 
 
@@ -357,12 +355,12 @@ def main() -> int:
                 assert b2["alias"] == "my-host" and b2["http_port"] == 18081 and b2["inbound_ssh"] == {"enable": True, "port": 2222}
                 assert b2["auto_discover_serial"] is False and b2["nav_open"] == "same"
                 # http_port 联动 web.port + reload_hint，运行期仍由旧端口服务
-                s, _, resp, _ = req("POST", m.base_url + "/config/basic", body={"http_port": 19333}, tc="CFG-003")
+                s, _, resp, _ = req("POST", m.base_url + "/config/basic", body={"http_port": 39093}, tc="CFG-003")
                 assert s == 200 and resp.get("ok") is True and resp.get("reload_hint"), f"应返回 reload_hint: {resp}"
                 assert "default.http_port" in resp["reload_hint"] and "重启" in resp["reload_hint"], resp["reload_hint"]
                 assert resp.get("restart_required") == ["default.http_port"], resp
                 _, _, full, _ = req("GET", m.base_url + "/config/full", tc="CFG-003")
-                assert full["default"]["http_port"] == 19333 and full["web"]["port"] == 19333, (full["default"]["http_port"], full["web"]["port"])
+                assert full["default"]["http_port"] == 39093 and full["web"]["port"] == 39093, (full["default"]["http_port"], full["web"]["port"])
                 s, _, hb, _ = req("GET", m.base_url + "/health", tc="CFG-003")
                 assert s == 200 and hb["http_port"] == port, "运行期端口不应立刻改变（重启后生效）"
                 # inbound_ssh.port → reload_hint + /health 反映
@@ -420,8 +418,8 @@ def main() -> int:
                 _, _, full, _ = req("GET", m.base_url + "/config/full", tc="CFG-003")
                 assert json.loads(b9["raw_config"]) == full
                 # 重启后 http_port 生效（新端口）
-                assert port_free(19333), "19333 应为空闲才能验证重启生效"
-            with Manager(exe, work_dir=wd, port=19333, host="127.0.0.1") as m:
+                assert port_free(39093), "39093 应为空闲才能验证重启生效"
+            with Manager(exe, work_dir=wd, port=39093, host="127.0.0.1") as m:
                 m.start()
                 s, _, hb, _ = req("GET", m.base_url + "/health", tc="CFG-003")
                 assert s == 200 and hb["inbound_ssh_port"] == 2299, hb
@@ -493,8 +491,8 @@ def main() -> int:
                 # 直接改磁盘：alias + http_port
                 disk = json.load(open(cfg_path, "r", encoding="utf-8"))
                 disk["default"]["alias"] = "v2-from-disk"
-                disk["default"]["http_port"] = 19444
-                disk["web"]["port"] = 19444
+                disk["default"]["http_port"] = 39094
+                disk["web"]["port"] = 39094
                 json.dump(disk, open(cfg_path, "w", encoding="utf-8"), indent=2)
                 s, _, resp, raw = req("POST", m.base_url + "/reload", tc="CFG-009")
                 assert s == 200 and resp.get("ok") is True, f"reload 失败: {s} {raw[:200]!r}"
@@ -502,7 +500,7 @@ def main() -> int:
                 assert "default.http_port" in resp.get("restart_required", []), resp
                 assert resp.get("reload_hint") and "重启" in resp["reload_hint"], resp
                 _, _, got, _ = req("GET", m.base_url + "/config/full", tc="CFG-009")
-                assert got["default"]["alias"] == "v2-from-disk" and got["default"]["http_port"] == 19444
+                assert got["default"]["alias"] == "v2-from-disk" and got["default"]["http_port"] == 39094
                 # 再 reload 无变化：applied 为空，无 reload_hint
                 s, _, resp, _ = req("POST", m.base_url + "/reload", tc="CFG-009")
                 assert s == 200 and resp.get("applied") == [] and resp.get("restart_required") == [] and "reload_hint" not in resp, resp
@@ -529,7 +527,7 @@ def main() -> int:
                 s, h, resp, _ = req("GET", m.base_url + "/reload", tc="CFG-009")
                 assert s == 405 and resp.get("error") == "method not allowed" and "POST" in h.get("Allow", ""), (s, resp, h)
                 # 恢复文件：写回合法磁盘配置再 reload 成功
-                disk["default"]["http_port"] = 19444
+                disk["default"]["http_port"] = 39094
                 json.dump(disk, open(cfg_path, "w", encoding="utf-8"))
                 s, _, resp, _ = req("POST", m.base_url + "/reload", tc="CFG-009")
                 assert s == 200 and resp.get("ok") is True, resp

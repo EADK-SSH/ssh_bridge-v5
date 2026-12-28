@@ -1,6 +1,6 @@
-"""S-0 Linux 实机验证：把 Linux 产物上传到 172.16.22.151，在默认端口 18081 实跑并验证。
+"""S-0 Linux 实机验证：把 Linux 产物上传到 172.16.22.151，在测试专用端口 39089 实跑并验证。
 
-前置：远程 v4 服务已停止（systemctl stop ssh-bridge-manager，文件/配置不动），18081 空闲。
+前置：远程 v4 服务已停止；测试使用专用端口 39089，不占用正式发行版默认 18081。
 运行（用过程产物目录的 venv python，带 paramiko）：
   python tests/test_s0_linux.py
 """
@@ -30,7 +30,7 @@ def main() -> int:
     local_linux = ensure_exe(os.path.join(OUTPUT_DIR, "linux", "ssh_bridge_manager"))
     cfg = load_remote_config()
     host = cfg["host"]
-    base = f"http://{host}:18081"
+    base = f"http://{host}:39089"
     want_version = exe_version(os.path.join(OUTPUT_DIR, "ssh_bridge_manager.exe" if os.name == "nt" else "ssh_bridge_manager"))
     runner = CaseRunner("S-0 linux 实机")
 
@@ -40,12 +40,12 @@ def main() -> int:
         r.put(local_linux, REMOTE_BIN, mode=0o755)
 
         def l01_default_port_health():
-            """Linux 默认端口 18081 启动；/health 与 /version 同构、字段/类型正确、版本与构建一致。"""
+            """Linux 测试专用端口 39089 启动；/health 与 /version 同构、字段/类型正确、版本与构建一致。"""
             nonlocal pid
-            rc, out, err = r.run(f"ss -ltn '( sport = :18081 )' | tail -n +2 | wc -l")
-            assert out.strip() == "0", f"远程 18081 仍被占用（v4 服务未停？）: {out!r}"
+            rc, out, err = r.run(f"ss -ltn '( sport = :39089 )' | tail -n +2 | wc -l")
+            assert out.strip() == "0", f"远程 39089 仍被占用（测试端口被占？）: {out!r}"
             r.run(f"rm -rf '{REMOTE_RUN}' && mkdir -p '{REMOTE_RUN}'", check=True)
-            rc, out, err = r.run(f"cd '{REMOTE_RUN}'; nohup '{REMOTE_BIN}' --work-dir '{REMOTE_RUN}' --host 0.0.0.0 > '{REMOTE_LOG}' 2>&1 < /dev/null & echo $!", timeout=15)
+            rc, out, err = r.run(f"cd '{REMOTE_RUN}'; nohup '{REMOTE_BIN}' --work-dir '{REMOTE_RUN}' --host 0.0.0.0 --port 39089 > '{REMOTE_LOG}' 2>&1 < /dev/null & echo $!", timeout=15)
             pid = int(out.strip().splitlines()[-1])
             deadline = time.time() + 15
             last = None
@@ -68,7 +68,7 @@ def main() -> int:
             for k in ("http_port", "inbound_ssh_port", "expire_days", "bridge_count"):
                 assert isinstance(b1[k], int) and not isinstance(b1[k], bool), f"{k} 应为整数: {b1[k]!r}"
             assert b1["ok"] is True and b1["api_enabled"] is True and b1["expired"] is False, b1
-            assert b1["tool"] == "ssh-bridge" and b1["http_port"] == 18081, b1
+            assert b1["tool"] == "ssh-bridge" and b1["http_port"] == 39089, b1
             assert b1["inbound_ssh_shared"] is True and b1["inbound_ssh_port"] == 2222 and b1["bridge_count"] == 0, b1
             assert b1["expire_days"] == 180 and b1["version"] == want_version, b1
             assert b1["host_ip"].count(".") == 3 and not b1["host_ip"].startswith("127."), f"host_ip 应为非回环 IPv4: {b1['host_ip']}"
@@ -112,7 +112,7 @@ def main() -> int:
             assert used < 0.03, f"空载 3 秒 CPU 时间 {used:.3f}s（应 <0.03s）"
 
         def l06_graceful_sigterm():
-            """SIGTERM 优雅退出：5 秒内退出，日志含退出提示，端口 18081 释放。"""
+            """SIGTERM 优雅退出：5 秒内退出，日志含退出提示，端口 39089 释放。"""
             nonlocal pid
             r.run(f"kill -TERM {pid}")
             deadline = time.time() + 5
@@ -127,11 +127,11 @@ def main() -> int:
             assert "正在退出" in log, f"日志缺少优雅退出提示: {log!r}"
             deadline = time.time() + 5
             while time.time() < deadline:
-                rc, out, _ = r.run("ss -ltn '( sport = :18081 )' | tail -n +2 | wc -l")
+                rc, out, _ = r.run("ss -ltn '( sport = :39089 )' | tail -n +2 | wc -l")
                 if out.strip() == "0":
                     break
                 time.sleep(0.1)
-            assert out.strip() == "0", "退出后 18081 未释放"
+            assert out.strip() == "0", "退出后 39089 未释放"
             # 把远程日志取回过程产物目录留档
             try:
                 r.get(REMOTE_LOG, os.path.join(os.path.dirname(OUTPUT_DIR), "logs", "s0-linux-manager.log"))
@@ -139,7 +139,7 @@ def main() -> int:
                 pass
 
         cases = [
-            ("TC-BAS-L01", "远程 Linux 实机：默认端口 18081 启动，/health 与 /version 同构且字段/类型/版本正确", l01_default_port_health),
+            ("TC-BAS-L01", "远程 Linux 实机：测试专用端口 39089 启动，/health 与 /version 同构且字段/类型/版本正确", l01_default_port_health),
             ("TC-BAS-L02", "远程 Linux：未知路径 404 / 错误方法 405 JSON error", l02_404_405),
             ("TC-BAS-L03", "远程 Linux：--version / --help 正常退出 0", l03_cli_flags),
             ("TC-BAS-L04", "远程 Linux：ldd 确认非动态可执行、无 NEEDED（纯静态实机验证）", l04_static_linkage),

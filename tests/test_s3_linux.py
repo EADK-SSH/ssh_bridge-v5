@@ -23,9 +23,9 @@ from ws_client import WSClient  # noqa: E402
 REMOTE_BIN = "/root/ssh-bridge-v5_work/output/linux/ssh_bridge_manager"
 REMOTE_RUN = "/root/ssh-bridge-v5_work/run-s3"
 BIN_LOCAL = os.path.join(OUTPUT_DIR, "linux", "ssh_bridge_manager")
-PORT = 18083
-PEER_PORT1 = 18291
-PEER_PORT2 = 18292
+PORT = 39083
+PEER_PORT1 = 39291
+PEER_PORT2 = 39292
 
 
 class S3Inst:

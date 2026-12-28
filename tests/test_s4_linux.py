@@ -20,9 +20,9 @@ from test_s2_linux import Peer  # noqa: E402
 REMOTE_BIN = "/root/ssh-bridge-v5_work/output/linux/ssh_bridge_manager"
 REMOTE_RUN = "/root/ssh-bridge-v5_work/run-s4"
 BIN_LOCAL = os.path.join(OUTPUT_DIR, "linux", "ssh_bridge_manager")
-PORT = 18084
-PEER_PORT1 = 18391
-PEER_PORT2 = 18392
+PORT = 39084
+PEER_PORT1 = 39391
+PEER_PORT2 = 39392
 
 
 class S4Inst:
