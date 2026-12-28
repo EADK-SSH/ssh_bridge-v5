@@ -108,6 +108,12 @@
       clipboard_denied: "无法读取剪贴板，请使用 Ctrl+Shift+V / 右键粘贴", clipboard_unsupported: "浏览器不支持读取剪贴板，请使用粘贴快捷键",
       link_use_reconnect: "SSH Link 使用重连接口", keep_password_placeholder: "留空保持不变", keep_password_help: "留空不改动已保存密码",
       serial_device_placeholder: "/dev/ttyUSB0 或 COM3", serial_device_help: "串口设备路径", keys_help: "支持 <enter> <ctrl-c> <up> <tab> <esc> 等 token",
+      custom_option: "自定义…", custom_baud: "自定义波特率", manual_device: "手动输入设备路径…", current_value_tag: "当前配置", port_loading: "读取串口中…", port_none: "未发现可用串口，请选择“手动输入设备路径…”", port_optional: "留空（不设置）", port_fallback: "留空（回退 port）", serial_kind_onboard: "板载串口 {n}", serial_kind_usb: "USB 转串口 {n}", serial_kind_acm: "USB 虚拟串口 {n}", serial_kind_pts: "伪终端 PTY {n}", serial_kind_console: "控制台串口 {n}", serial_kind_com: "Windows 串口 {n}",
+      parity_none: "无校验", parity_even: "偶校验", parity_odd: "奇校验", parity_mark: "Mark 校验", parity_space: "Space 校验",
+      flow_none: "无流控", flow_rtscts: "RTS/CTS 硬件流控", flow_xonxoff: "软件 XON/XOFF",
+      stop_1: "1 位", stop_1_5: "1.5 位", stop_2: "2 位", bits_n: "{n} 位",
+      nav_same: "当前窗口", nav_blank: "新标签页", nav_browser: "浏览器窗口",
+      no_relays: "未配置继电器，请先到“继电器”页添加",
       paste: "粘贴", stty_shell_only_title: "仅 shell 状态可用（当前探测状态: {state}）", stty_shell_only: "仅 shell 状态可发送 stty sane",
       tool_channel: "通道", tool_log: "日志", tool_view: "视图", term_wrap_title: "终端（流式输入）：键盘按键即时发送，Enter 发送回车",
       cmd_empty: "命令不能为空", cmd_locked: "通道被 Agent 锁占用：{sid}，剩余 {ms}",
@@ -222,6 +228,12 @@
       clipboard_denied: "Clipboard read denied; use Ctrl+Shift+V or right-click paste", clipboard_unsupported: "Browser does not support clipboard read; use paste shortcut",
       link_use_reconnect: "Use Reconnect for SSH Link", keep_password_placeholder: "Leave blank to keep", keep_password_help: "Leave blank to keep the saved password",
       serial_device_placeholder: "/dev/ttyUSB0 or COM3", serial_device_help: "Serial device path", keys_help: "Tokens like <enter> <ctrl-c> <up> <tab> <esc>",
+      custom_option: "Custom…", custom_baud: "Custom baudrate", manual_device: "Enter device path manually…", current_value_tag: "current config", port_loading: "Loading serial ports…", port_none: "No serial ports detected; choose Enter device path manually…", port_optional: "Leave empty (unset)", port_fallback: "Leave empty (fallback to port)", serial_kind_onboard: "Onboard serial {n}", serial_kind_usb: "USB serial {n}", serial_kind_acm: "USB ACM serial {n}", serial_kind_pts: "Pseudo terminal PTY {n}", serial_kind_console: "Console serial {n}", serial_kind_com: "Windows COM port {n}",
+      parity_none: "None", parity_even: "Even", parity_odd: "Odd", parity_mark: "Mark", parity_space: "Space",
+      flow_none: "None", flow_rtscts: "RTS/CTS hardware flow control", flow_xonxoff: "Software XON/XOFF",
+      stop_1: "1 bit", stop_1_5: "1.5 bits", stop_2: "2 bits", bits_n: "{n} bits",
+      nav_same: "Same window", nav_blank: "New tab", nav_browser: "Browser window",
+      no_relays: "No relays configured. Add one on the Relays page first",
       paste: "Paste", stty_shell_only_title: "Shell state only (current probe state: {state})", stty_shell_only: "stty sane is allowed only in shell state",
       tool_channel: "Channel", tool_log: "Log", tool_view: "View", term_wrap_title: "Terminal (live stream): each key is sent immediately; Enter sends CR",
       cmd_empty: "Command cannot be empty", cmd_locked: "Channel locked by Agent: {sid}, remaining {ms}",
@@ -453,9 +465,9 @@
   var fieldSeq = 0;
   function field(labelText, control, opts) {
     opts = opts || {};
-    var ctrl = control && control.matches && control.matches("input,select,textarea")
+    var ctrl = control && control._noLabelBind ? null : (control && control.matches && control.matches("input,select,textarea")
       ? control
-      : (control && control.querySelector ? control.querySelector("input,select,textarea") : null);
+      : (control && control.querySelector ? control.querySelector("input,select,textarea") : null));
     var lbl = el("label", { text: labelText });
     if (ctrl) {
       if (!ctrl.id) ctrl.id = "sb-f-" + (++fieldSeq);
@@ -496,6 +508,204 @@
     });
     if (value != null) s.value = value;
     return s;
+  }
+  // ---------- 选择优先表单控件（设计文档 §0.2 原则 14 / §8.4 / INV-W7） ----------
+  var BAUD_RATES = ["9600", "19200", "38400", "57600", "115200", "230400", "460800", "921600", "1000000", "1500000", "2000000"];
+  function parityOptions() {
+    return [
+      { value: "none", label: t("parity_none") }, { value: "even", label: t("parity_even") },
+      { value: "odd", label: t("parity_odd") }, { value: "mark", label: t("parity_mark") }, { value: "space", label: t("parity_space") }
+    ];
+  }
+  function stopOptions() {
+    return [
+      { value: "1", label: t("stop_1") }, { value: "1.5", label: t("stop_1_5") }, { value: "2", label: t("stop_2") }
+    ];
+  }
+  function flowOptions() {
+    return [
+      { value: "none", label: t("flow_none") }, { value: "rtscts", label: t("flow_rtscts") }, { value: "xonxoff", label: t("flow_xonxoff") }
+    ];
+  }
+  function enumOptions(kind, values) {
+    if (kind === "parity") return parityOptions();
+    if (kind === "stopbits") return stopOptions();
+    if (kind === "flowcontrol") return flowOptions();
+    return (values || []).map(function (v) { return { value: String(v), label: String(v) }; });
+  }
+  function enumLabel(kind, value) {
+    var v = String(value);
+    if (kind === "parity") return t("parity_" + v);
+    if (kind === "flowcontrol") return t("flow_" + v);
+    if (kind === "stopbits") return t("stop_" + v.replace(".", "_"));
+    if (kind === "encoding") return v === "utf-8" ? "UTF-8" : (v === "gbk" ? "GBK" : (v === "latin1" ? "Latin1" : v));
+    if (kind === "line_ending") return v === "lf" ? "LF (\\n)" : (v === "cr" ? "CR (\\r)" : (v === "crlf" ? "CRLF (\\r\\n)" : v));
+    return v;
+  }
+  function comboSelect(value, options, opts) {
+    opts = opts || {};
+    var CUSTOM = "__custom__";
+    var list = (options || []).map(function (o) {
+      return { value: String(typeof o === "string" ? o : o.value), label: String(typeof o === "string" ? o : (o.label != null ? o.label : o.value)) };
+    });
+    var sel = select("", list.concat([{ value: CUSTOM, label: opts.customLabel || t("custom_option") }]));
+    var inpAttrs = {};
+    if (opts.numeric) {
+      inpAttrs.min = String(opts.min != null ? opts.min : 0);
+      inpAttrs.max = String(opts.max != null ? opts.max : 10000000);
+      inpAttrs.step = String(opts.step || 1);
+    }
+    var inp = input("", { type: opts.numeric ? "number" : "text", placeholder: opts.placeholder || "", attrs: inpAttrs });
+    inp.classList.add("combo-custom");
+    if (opts.customAria) inp.setAttribute("aria-label", opts.customAria);
+    var vals = list.map(function (o) { return o.value; });
+    var v = value == null ? "" : String(value).trim();
+    if (v !== "" && vals.indexOf(v) >= 0) sel.value = v;
+    else if (v !== "") { sel.value = CUSTOM; inp.value = v; }
+    else if (vals.length) sel.value = vals[0];
+    else sel.value = CUSTOM;
+    function sync() { inp.style.display = sel.value === CUSTOM ? "" : "none"; }
+    sel.addEventListener("change", function () { sync(); if (sel.value === CUSTOM) { try { inp.focus(); } catch (e) {} } });
+    sync();
+    var wrap = el("div", { class: "combo-wrap" }, [el("div", { class: "combo-select" }, [sel]), inp]);
+    wrap.getValue = function () { var x = sel.value === CUSTOM ? inp.value.trim() : sel.value; return x; };
+    wrap.getVal = wrap.getValue;
+    wrap.setValue = function (val) {
+      var x = val == null ? "" : String(val).trim();
+      if (x !== "" && vals.indexOf(x) >= 0) sel.value = x;
+      else if (x !== "") { sel.value = CUSTOM; inp.value = x; } else if (vals.length) sel.value = vals[0]; else sel.value = CUSTOM;
+      sync();
+    };
+    wrap._select = sel; wrap._custom = inp;
+    return wrap;
+  }
+  function baudSelect(value) {
+    var list = BAUD_RATES.map(function (v) { return { value: v, label: v }; });
+    return comboSelect(value == null || value === "" ? "115200" : String(value), list, {
+      numeric: true, min: 50, max: 10000000, step: 1, customLabel: t("custom_option"), customAria: t("custom_baud")
+    });
+  }
+  var segSeq = 0;
+  function segmented(options, value, opts) {
+    opts = opts || {};
+    var name = "sb-seg-" + (++segSeq);
+    var wrap = el("div", { class: "segmented", role: "radiogroup" });
+    if (opts.ariaLabel) wrap.setAttribute("aria-label", opts.ariaLabel);
+    var list = options || [];
+    var inputs = [];
+    var cur = value == null ? "" : String(value);
+    if (list.length && !list.some(function (o) { var v = String(o.value != null ? o.value : o); return v === cur; })) cur = String(list[0].value != null ? list[0].value : list[0]);
+    list.forEach(function (o) {
+      var v = String(o.value != null ? o.value : o);
+      var lab = String(o.label != null ? o.label : v);
+      var inp = el("input", { type: "radio", name: name, value: v });
+      if (v === cur) inp.checked = true;
+      inputs.push(inp);
+      wrap.appendChild(el("label", { class: "seg-opt" }, [inp, el("span", { class: "seg-text", text: lab })]));
+    });
+    wrap.getValue = function () { for (var i = 0; i < inputs.length; i++) if (inputs[i].checked) return inputs[i].value; return ""; };
+    wrap.getVal = wrap.getValue;
+    wrap.setValue = function (val) { var x = val == null ? "" : String(val); inputs.forEach(function (inp) { inp.checked = inp.value === x; }); };
+    wrap._inputs = inputs;
+    wrap._noLabelBind = true;
+    return wrap;
+  }
+  function intSelect(value, min, max, labelFn) {
+    var opts = [];
+    for (var i = min; i <= max; i++) opts.push({ value: String(i), label: labelFn ? labelFn(i) : String(i) });
+    return select(value != null ? String(value) : String(min), opts);
+  }
+  function serialPortLabel(v) {
+    var s = String(v || ""), m;
+    if ((m = /^\/dev\/ttyS(\d+)$/.exec(s))) return s + " · " + t("serial_kind_onboard", { n: m[1] });
+    if ((m = /^\/dev\/ttyUSB(\d+)$/.exec(s))) return s + " · " + t("serial_kind_usb", { n: m[1] });
+    if ((m = /^\/dev\/ttyACM(\d+)$/.exec(s))) return s + " · " + t("serial_kind_acm", { n: m[1] });
+    if ((m = /^\/dev\/pts\/(\d+)$/.exec(s))) return s + " · " + t("serial_kind_pts", { n: m[1] });
+    if ((m = /^\/dev\/tty(\d+)$/.exec(s))) return s + " · " + t("serial_kind_console", { n: m[1] });
+    if ((m = /^COM(\d+)$/i.exec(s))) return s + " · " + t("serial_kind_com", { n: m[1] });
+    return s;
+  }
+  var serialPortsCache = { list: null, at: 0, pending: null };
+  function fetchSerialPorts(force) {
+    if (!force && serialPortsCache.list && Date.now() - serialPortsCache.at < 10000) return Promise.resolve(serialPortsCache.list);
+    if (!force && serialPortsCache.pending) return serialPortsCache.pending;
+    serialPortsCache.pending = api("/serial/ports").then(function (r) {
+      var list = (r && r.status === 200 && Array.isArray(r.data)) ? r.data : [];
+      serialPortsCache.list = list; serialPortsCache.at = Date.now(); serialPortsCache.pending = null;
+      return list;
+    }, function () {
+      serialPortsCache.pending = null;
+      return serialPortsCache.list || [];
+    });
+    return serialPortsCache.pending;
+  }
+  function serialPortSelect(value, opts) {
+    opts = opts || {};
+    var CUSTOM = "__custom__";
+    var optional = !!opts.optional;
+    var blankLabel = opts.blankLabel || t("port_optional");
+    var cur = value == null ? "" : String(value).trim();
+    var sel = el("select", { class: "input" });
+    var inp = input("", { placeholder: t("serial_device_placeholder") });
+    inp.classList.add("combo-custom");
+    inp.setAttribute("aria-label", t("serial_device_help"));
+    var btn = el("button", { class: "btn small", type: "button", text: t("refresh"), title: t("refresh"), "aria-label": t("refresh") });
+    var status = el("div", { class: "muted small combo-status", style: "display:none" });
+    var ports = [], initialDone = false;
+    function sync() { inp.style.display = sel.value === CUSTOM ? "" : "none"; }
+    sel.addEventListener("change", function () { sync(); if (sel.value === CUSTOM) { try { inp.focus(); } catch (e) {} } });
+    if (optional) sel.appendChild(el("option", { value: "", text: blankLabel }));
+    if (cur) sel.appendChild(el("option", { value: cur, text: cur + " · " + t("current_value_tag") }));
+    else if (!optional) sel.appendChild(el("option", { value: "", text: t("port_loading") }));
+    sel.appendChild(el("option", { value: CUSTOM, text: t("manual_device") }));
+    sel.value = cur || "";
+    sync();
+    function rebuild(initial) {
+      var wasCustom = !initial && sel.value === CUSTOM;
+      var typed = wasCustom ? inp.value : "";
+      var selected = initial ? cur : (wasCustom ? "" : sel.value);
+      clear(sel);
+      if (optional) sel.appendChild(el("option", { value: "", text: blankLabel }));
+      var found = false;
+      ports.forEach(function (p) {
+        var v = p && (p.path || p.device); if (!v) return; v = String(v);
+        var lab = (p.device && p.device !== v) ? (String(p.device) + " · " + v) : serialPortLabel(v);
+        if (v === selected) found = true;
+        sel.appendChild(el("option", { value: v, text: lab }));
+      });
+      if (selected && !found) { sel.appendChild(el("option", { value: selected, text: selected + " · " + t("current_value_tag") })); found = true; }
+      sel.appendChild(el("option", { value: CUSTOM, text: t("manual_device") }));
+      if (wasCustom) { sel.value = CUSTOM; inp.value = typed; }
+      else if (selected && found) sel.value = selected;
+      else if (optional && selected === "") sel.value = "";
+      else if (ports.length) { var first = ports[0] && (ports[0].path || ports[0].device); sel.value = first ? String(first) : CUSTOM; }
+      else sel.value = CUSTOM;
+      sync();
+    }
+    function load(force) {
+      btn.disabled = true; status.style.display = ""; status.textContent = t("port_loading");
+      return fetchSerialPorts(force).then(function (list) {
+        ports = Array.isArray(list) ? list : [];
+        btn.disabled = false;
+        if (!initialDone) { initialDone = true; rebuild(true); } else rebuild(false);
+        status.textContent = ports.length ? "" : t("port_none");
+        status.style.display = ports.length ? "none" : "";
+      });
+    }
+    btn.addEventListener("click", function () { load(true); });
+    load(false);
+    var wrap = el("div", { class: "combo-wrap", "data-widget": "serial-port-select" }, [
+      el("div", { class: "combo-select" }, [sel, btn]), inp, status
+    ]);
+    wrap.getValue = function () { return sel.value === CUSTOM ? inp.value.trim() : (sel.value || ""); };
+    wrap.getVal = wrap.getValue;
+    wrap.setValue = function (val) { cur = val == null ? "" : String(val); initialDone = false; rebuild(true); };
+    wrap._select = sel; wrap._custom = inp; wrap._ports = ports;
+    return wrap;
+  }
+  function controlValue(ctrl) {
+    if (ctrl && typeof ctrl.getValue === "function") return ctrl.getValue();
+    return ctrl && ctrl.value != null ? ctrl.value : "";
   }
   function formMsg() { return el("div", { class: "form-msg", style: "display:none" }); }
   function badge(text, kind) { return el("span", { class: "badge " + (kind || ""), text: text }); }
@@ -781,6 +991,8 @@
     modalOpen: modalOpen, modalClose: modalClose, modalConfirm: modalConfirm, openModal: openModal,
     api: api, jerr: jerr, fieldErrorOf: fieldErrorOf, setFormError: setFormError, clearFormErrors: clearFormErrors,
     field: field, input: input, textarea: textarea, checkbox: checkbox, select: select, formMsg: formMsg, badge: badge, card: card,
+    comboSelect: comboSelect, baudSelect: baudSelect, serialPortSelect: serialPortSelect, intSelect: intSelect, segmented: segmented, controlValue: controlValue,
+    parityOptions: parityOptions, stopOptions: stopOptions, flowOptions: flowOptions, enumOptions: enumOptions, enumLabel: enumLabel,
     fmtBytes: fmtBytes, fmtMs: fmtMs, debounce: debounce, copyText: copyText, downloadBlob: downloadBlob, downloadAuth: downloadAuth,
     getPath: getPath, setPath: setPath, md5Hex: md5Hex, authHeaders: authHeaders,
     parseContentDisposition: parseContentDisposition,

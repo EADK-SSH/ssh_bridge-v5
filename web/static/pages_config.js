@@ -28,6 +28,21 @@
     return sel;
   }
   function clone(v) { return JSON.parse(JSON.stringify(v)); }
+  function schemaEnumLabel(f, actualPath, v) {
+    var key = String((f && f.path) || actualPath || "").split(".").pop();
+    if (key === "nav_open") return v === "same" ? t("nav_same") : (v === "blank" ? t("nav_blank") : (v === "browser" ? t("nav_browser") : v));
+    if (key === "density") return v === "compact" ? t("compact") : (v === "comfortable" ? t("comfortable") : v);
+    return SB.enumLabel(key, v);
+  }
+  function isBaudPath(p) { return p === "baudrate" || /(^|\.)baudrate$/.test(p); }
+  function isDatabitsPath(p) { return p === "databits" || /(^|\.)databits$/.test(p); }
+  function isRelayChannelsPath(p) { return /(^|\.)relay_channels$/.test(p); }
+  function isSerialPortPath(p) {
+    return /(^|\.)serial_device$/.test(p) || /^relays\.[^.]+\.(port|linux_port|windows_port)$/.test(p);
+  }
+  function navOptions() {
+    return [{ value: "same", label: t("nav_same") }, { value: "blank", label: t("nav_blank") }, { value: "browser", label: t("nav_browser") }];
+  }
   var SCHEMA_GROUP_EN = {
     default: "Basic service", web: "Web page", agent: "Agent access", inbound_ssh: "Shared inbound SSH",
     tftp: "TFTP file service", nfs: "NFS file service", board_net: "Board network", agent_net: "Agent network",
@@ -241,7 +256,7 @@
       var alias = SB.input(b.alias || ""), httpPort = SB.input(b.http_port != null ? b.http_port : "", { type: "number" });
       var inb = b.inbound_ssh || {};
       var inbEnable = SB.checkbox(!!inb.enable, t("enable")), inbPort = SB.input(inb.port != null ? inb.port : 2222, { type: "number" });
-      var navSel = SB.select(b.nav_open || S.ui.nav_open || "same", ["same", "blank", "browser"]);
+      var navSel = SB.select(b.nav_open || S.ui.nav_open || "same", navOptions());
       var autoDisc = SB.checkbox(!!b.auto_discover_serial, t("auto_discover_serial")), autoFollow = SB.checkbox(!!b.auto_follow_active, t("auto_follow_active"));
       var bn = b.board_net || {}, an = b.agent_net || {};
       var bnCidr = SB.input(bn.cidr || ""), bnHost = SB.input(bn.host_ip || "");
@@ -364,7 +379,15 @@
           } else if (typ === "bool" || typ === "boolean") {
             kind = "bool"; control = SB.checkbox(!!dv, ""); inner = control.querySelector("input");
           } else if (Array.isArray(f.enum) && f.enum.length) {
-            kind = "enum"; control = SB.select(dv != null ? String(dv) : (f.enum[0] != null ? String(f.enum[0]) : ""), f.enum.map(function (v) { return { value: String(v), label: String(v) }; })); inner = control;
+            kind = "enum"; control = SB.select(dv != null ? String(dv) : (f.enum[0] != null ? String(f.enum[0]) : ""), f.enum.map(function (v) { return { value: String(v), label: schemaEnumLabel(f, actualPath, String(v)) }; })); inner = control;
+          } else if (isBaudPath(actualPath)) {
+            kind = "num"; control = SB.baudSelect(dv != null ? dv : 115200); inner = control;
+          } else if (isDatabitsPath(actualPath)) {
+            kind = "num"; control = SB.intSelect(dv != null ? dv : 8, 5, 8, function (n) { return t("bits_n", { n: n }); }); inner = control;
+          } else if (isRelayChannelsPath(actualPath)) {
+            kind = "num"; control = SB.intSelect(dv != null ? dv : 1, 1, 16); inner = control;
+          } else if (isSerialPortPath(actualPath) && (typ === "str" || typ === "string")) {
+            kind = "str"; control = SB.serialPortSelect(dv != null ? String(dv) : "", { optional: /^relays\./.test(actualPath), blankLabel: /(^|\.)(linux_port|windows_port)$/.test(actualPath) ? t("port_fallback") : t("port_optional") }); inner = control;
           } else if (typ === "int" || typ === "integer" || typ === "number" || typ === "float") {
             kind = "num"; control = SB.input(dv != null ? dv : "", { type: "number" }); inner = control;
           } else if (typ === "str" || typ === "string" || typ === "secret" || typ === "password") {
@@ -398,8 +421,8 @@
             Object.keys(inputs).forEach(function (path) {
               var it = inputs[path], val;
               if (it.kind === "bool") val = it.inp.checked;
-              else if (it.kind === "num") { if (it.inp.value === "") return; val = Number(it.inp.value); if (isNaN(val)) val = it.inp.value; }
-              else val = it.inp.value;
+              else if (it.kind === "num") { var rawNum = SB.controlValue(it.inp); if (rawNum === "") return; val = Number(rawNum); if (isNaN(val)) val = rawNum; }
+              else val = SB.controlValue(it.inp);
               if (it.sensitive && it.orig !== undefined && val === String(it.orig)) return;
               var origCmp = it.orig === undefined ? it.def : it.orig;
               if (JSON.stringify(val) !== JSON.stringify(origCmp)) { SB.setPath(out, path, val); changed++; }
@@ -520,7 +543,7 @@
   function renderUICard(card) {
     var themeSel = SB.select(S.ui.theme, S.themes.map(function (x) { return { value: x, label: (S.themeNames && S.themeNames[x]) || x }; }));
     var langSel = SB.select(S.ui.lang === "en" ? "en" : "zh-CN", [{ value: "zh-CN", label: "中文" }, { value: "en", label: "English" }]);
-    var navSel = SB.select(S.ui.nav_open || "same", ["same", "blank", "browser"]);
+    var navSel = SB.select(S.ui.nav_open || "same", navOptions());
     var denSel = SB.select(S.ui.density || "comfortable", [{ value: "comfortable", label: t("comfortable") }, { value: "compact", label: t("compact") }]);
     var macroTa = SB.textarea(JSON.stringify(S.ui.macros || [], null, 2), { rows: 4, class: "mono" });
     var form = el("div", { class: "form-grid" }, [

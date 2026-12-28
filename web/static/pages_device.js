@@ -189,16 +189,41 @@
     ])]);
 
     // relay
-    var relayInp = SB.input(base.relay || "", { placeholder: "relay1" });
-    relayInp.setAttribute("list", "relay-names-dl");
-    var dl = el("datalist", { id: "relay-names-dl" });
-    SB.api("/relays").then(function (r) { if (r.status === 200 && r.data) (r.data.relays || []).forEach(function (x) { dl.appendChild(el("option", { value: x.name })); }); });
-    var relayCh = SB.input(base.channel != null ? base.channel : 1, { type: "number" });
-    var modeSel = SB.select(base.mode || "pulse", [{ value: "pulse", label: t("mode_pulse") }, { value: "on", label: t("mode_on") }, { value: "off", label: t("mode_off") }]);
-    var holdInp = SB.input(base.hold_seconds != null ? base.hold_seconds : 1.0, { type: "number", attrs: { step: "0.1" } });
+    // relay：继电器名与通道号都必须从已配置继电器选择，不让用户手写
+    var relaySel = SB.select(base.relay || "", []);
+    var relayChSel = SB.select(String(base.channel != null ? base.channel : 1), []);
+    var relayMap = {};
+    function fillRelayChannels(preserve) {
+      var rel = relayMap[relaySel.value] || null;
+      var cur = preserve != null ? parseInt(preserve, 10) : (parseInt(relayChSel.value, 10) || 1);
+      if (!(cur >= 1)) cur = 1;
+      var max = rel ? Math.max(1, parseInt(rel.relay_channels, 10) || 1) : 16;
+      if (cur > max) max = cur;
+      SB.clear(relayChSel);
+      for (var i = 1; i <= max; i++) relayChSel.appendChild(el("option", { value: String(i), text: String(i) }));
+      relayChSel.value = String(cur);
+    }
+    relaySel.addEventListener("change", function () { fillRelayChannels(1); });
+    fillRelayChannels(base.channel != null ? base.channel : 1);
+    SB.api("/relays").then(function (r) {
+      var list = (r && r.status === 200 && r.data && r.data.relays) ? r.data.relays : [];
+      SB.clear(relaySel);
+      var seen = {};
+      list.forEach(function (x) {
+        if (!x || !x.name || seen[x.name]) return;
+        seen[x.name] = true; relayMap[x.name] = x;
+        relaySel.appendChild(el("option", { value: x.name, text: x.name }));
+      });
+      if (!list.length && !base.relay) relaySel.appendChild(el("option", { value: "", text: t("no_relays") }));
+      if (base.relay && !seen[base.relay]) relaySel.appendChild(el("option", { value: base.relay, text: base.relay + " · " + t("current_value_tag") }));
+      relaySel.value = base.relay || (list.length && list[0].name) || "";
+      fillRelayChannels(base.channel != null ? base.channel : 1);
+    });
+    var modeSel = SB.segmented([{ value: "pulse", label: t("mode_pulse") }, { value: "on", label: t("mode_on") }, { value: "off", label: t("mode_off") }], base.mode || "pulse", { ariaLabel: t("mode") });
+    var holdInp = SB.input(base.hold_seconds != null ? base.hold_seconds : 1.0, { type: "number", attrs: { step: "0.1", min: "0.1", max: "30" } });
     var polCb = SB.checkbox(!!base.polarity_inverted, t("polarity_inverted"));
-    var relayPanel = el("div", {}, [dl, el("div", { class: "form-grid" }, [
-      SB.field(t("relay_name"), relayInp, { name: "relay" }), SB.field("channel", relayCh, { name: "channel" }),
+    var relayPanel = el("div", {}, [el("div", { class: "form-grid" }, [
+      SB.field(t("relay_name"), relaySel, { name: "relay" }), SB.field("channel", relayChSel, { name: "channel" }),
       SB.field(t("mode"), modeSel, { name: "mode" }), SB.field(t("hold_seconds"), holdInp, { name: "hold_seconds" }),
       SB.field(t("polarity_inverted"), polCb, { name: "polarity_inverted" })
     ])]);
@@ -248,7 +273,7 @@
           nb.run = runSel.value; nb.delay_ms = parseInt(delayInp.value, 10) || 0;
           if (stopErr.querySelector("input").checked) nb.stop_on_error = true;
         } else if (b === "relay") {
-          nb.relay = relayInp.value.trim(); nb.channel = parseInt(relayCh.value, 10) || 1; nb.mode = modeSel.value;
+          nb.relay = relaySel.value; nb.channel = parseInt(relayChSel.value, 10) || 1; nb.mode = SB.controlValue(modeSel);
           nb.hold_seconds = parseFloat(holdInp.value) || 1.0;
           if (polCb.querySelector("input").checked) nb.polarity_inverted = true;
         } else {
@@ -327,22 +352,14 @@
       var rel = index >= 0 ? relays[index] : {};
       var nameInp = SB.input(rel.name || "", { placeholder: "relay1", disabled: index >= 0 });
       var en = SB.checkbox(rel.enable !== false, t("enable"));
-      var port = SB.input(rel.port || "", { placeholder: "COM3 / /dev/ttyUSB0" });
-      var lp = SB.input(rel.linux_port || "", { placeholder: "/dev/ttyUSB0" });
-      var wp = SB.input(rel.windows_port || "", { placeholder: "COM3" });
-      var chn = SB.input(rel.relay_channels != null ? rel.relay_channels : 1, { type: "number" });
-      var baud = SB.input(rel.baudrate != null ? rel.baudrate : 9600, { type: "number" });
+      var port = SB.serialPortSelect(rel.port || "", { optional: true });
+      var lp = SB.serialPortSelect(rel.linux_port || "", { optional: true, blankLabel: t("port_fallback") });
+      var wp = SB.serialPortSelect(rel.windows_port || "", { optional: true, blankLabel: t("port_fallback") });
+      var chn = SB.intSelect(rel.relay_channels != null ? rel.relay_channels : 1, 1, 16);
+      var baud = SB.baudSelect(rel.baudrate != null ? rel.baudrate : 9600);
       var inv = SB.checkbox(!!rel.io_inverted, t("io_inverted"));
-      var delay = SB.input(rel.post_write_delay_ms != null ? rel.post_write_delay_ms : 100, { type: "number" });
-      // 串口候选：把本机枚举到的串口挂到三个输入框的 datalist 上，也允许手填路径/COM 口
-      var dlPort = el("datalist", { id: "relay-ports-dl" });
-      port.setAttribute("list", "relay-ports-dl"); lp.setAttribute("list", "relay-ports-dl"); wp.setAttribute("list", "relay-ports-dl");
-      SB.api("/serial/ports").then(function (rr) {
-        if (rr.status === 200 && Array.isArray(rr.data)) rr.data.forEach(function (p) {
-          var v = p && (p.path || p.device); if (v) dlPort.appendChild(el("option", { value: v }));
-        });
-      });
-      var form = el("div", {}, [dlPort, el("div", { class: "form-grid" }, [
+      var delay = SB.input(rel.post_write_delay_ms != null ? rel.post_write_delay_ms : 100, { type: "number", attrs: { min: "0", max: "60000", step: "1" } });
+      var form = el("div", {}, [el("div", { class: "form-grid" }, [
         SB.field(t("relay_name"), nameInp, { name: "name" }), SB.field(t("enable"), en, { name: "enable" }),
         SB.field(t("relay_port"), port, { name: "port" }), SB.field(t("relay_linux_port"), lp, { name: "linux_port" }),
         SB.field(t("relay_windows_port"), wp, { name: "windows_port" }), SB.field(t("relay_channels"), chn, { name: "relay_channels" }),
@@ -351,7 +368,7 @@
       ]), SB.formMsg()]);
       if (index >= 0) {
         // 直接硬件自检：不写盘，按已保存的继电器配置输出 ON/OFF/脉冲（V4 同名功能）
-        var testCh = SB.input(1, { type: "number", attrs: { min: "1", max: String(rel.relay_channels || 1) } });
+        var testCh = SB.intSelect(1, 1, Math.max(1, parseInt(rel.relay_channels, 10) || 1));
         var testHold = SB.input(1.0, { type: "number", attrs: { min: "0.1", max: "30", step: "0.1" } });
         function relayTest(mode, btn) {
           var cn = parseInt(testCh.value, 10) || 1;
@@ -381,8 +398,8 @@
           var name = nameInp.value.trim();
           if (!/^[A-Za-z0-9_-]+$/.test(name)) { SB.setFormError(form, { data: { error: t("invalid_name"), field: "name" } }); return false; }
           var cfg = {
-            enable: en.querySelector("input").checked, port: port.value.trim(), linux_port: lp.value.trim(), windows_port: wp.value.trim(),
-            relay_channels: parseInt(chn.value, 10) || 1, baudrate: parseInt(baud.value, 10) || 9600,
+            enable: en.querySelector("input").checked, port: SB.controlValue(port).trim(), linux_port: SB.controlValue(lp).trim(), windows_port: SB.controlValue(wp).trim(),
+            relay_channels: parseInt(chn.value, 10) || 1, baudrate: parseInt(SB.controlValue(baud), 10) || 9600,
             io_inverted: inv.querySelector("input").checked, post_write_delay_ms: parseInt(delay.value, 10) || 0
           };
           return SB.api("/relays", { method: "POST", body: { op: index >= 0 ? "set" : "add", name: name, config: cfg } }).then(function (rr) {

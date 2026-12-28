@@ -554,10 +554,11 @@
     if (!S.current) return;
     var ch = chOf(); if (!ch) return;
     if (isLink(ch)) return openLinkConfig();
-    var baud = SB.input(ch.baudrate || 115200), db = SB.select(String(ch.databits || 8), ["5", "6", "7", "8"]);
-    var par = SB.select(ch.parity || "none", ["none", "even", "odd", "mark", "space"]);
-    var stop = SB.select(String(ch.stopbits || 1), ["1", "1.5", "2"]);
-    var flow = SB.select(ch.flowcontrol || "none", ["none", "rtscts", "xonxoff"]);
+    var baud = SB.baudSelect(ch.baudrate || 115200);
+    var db = SB.select(String(ch.databits || 8), [5, 6, 7, 8].map(function (n) { return { value: String(n), label: t("bits_n", { n: n }) }; }));
+    var par = SB.select(ch.parity || "none", SB.parityOptions());
+    var stop = SB.select(String(ch.stopbits || 1), SB.stopOptions());
+    var flow = SB.select(ch.flowcontrol || "none", SB.flowOptions());
     var dtr = SB.checkbox(ch.dtr !== false, "DTR"), rts = SB.checkbox(ch.rts !== false, "RTS"), ts = SB.checkbox(!!ch.timestamp, t("timestamp"));
     var form = el("div", {}, [el("div", { class: "form-grid" }, [
       SB.field(t("baudrate"), baud, { name: "baudrate" }), SB.field(t("databits"), db, { name: "databits" }),
@@ -598,8 +599,8 @@
       title: t("serial_config"), body: form, okText: t("save"),
       onOk: function () {
         SB.clearFormErrors(form);
-        var baudNum = parseInt(baud.value, 10);
-        if (!isFinite(baudNum) || String(baudNum) !== String(baud.value).trim() || baudNum < 300 || baudNum > 4000000) {
+        var baudRaw = SB.controlValue(baud), baudNum = parseInt(baudRaw, 10);
+        if (!isFinite(baudNum) || String(baudNum) !== String(baudRaw).trim() || baudNum < 300 || baudNum > 4000000) {
           SB.setFormError(form, { status: 400, data: { error: t("baud_invalid"), field: "baudrate" } });
           return false;
         }
@@ -652,8 +653,8 @@
       var typ = typSel.value;
       var fields = {};
       if (typ === "board") {
-        fields.device = SB.input(preset.device || "", { placeholder: t("serial_device_placeholder") });
-        fields.baudrate = SB.input(preset.baudrate || 115200, { type: "number" });
+        fields.device = SB.serialPortSelect(preset.device || "");
+        fields.baudrate = SB.baudSelect(preset.baudrate || 115200);
         fields.auto_open = SB.checkbox(preset.auto_open !== false, t("auto_open"));
         formBox.appendChild(el("div", { class: "form-grid" }, [
           SB.field(t("device"), fields.device, { name: "serial_device", help: t("serial_device_help") }),
@@ -689,8 +690,8 @@
         if (!name) { SB.setFormError(wrap, { data: { error: t("name_required"), field: "name" } }); return false; }
         var f = formBox._fields, body = { op: "add", type: typ, name: name };
         if (typ === "board") {
-          var dev = f.device.value.trim();
-          var baud = parseInt(f.baudrate.value, 10);
+          var dev = SB.controlValue(f.device).trim();
+          var baudRaw = SB.controlValue(f.baudrate), baud = parseInt(baudRaw, 10);
           if (!dev) { SB.setFormError(wrap, { data: { error: t("device_required"), field: "serial_device" } }); return false; }
           if (isNaN(baud) || baud < 300 || baud > 4000000) { SB.setFormError(wrap, { data: { error: t("baud_invalid"), field: "baudrate" } }); return false; }
           body.serial_device = dev;
