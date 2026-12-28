@@ -1,0 +1,614 @@
+/* SSH Bridge v5 Web UI 核心：i18n、状态、DOM/API/弹窗/主题。纯展示层，不保存业务真相。 */
+(function () {
+  "use strict";
+
+  var I18N = {
+    "zh-CN": {
+      loading: "加载中…", refresh: "刷新", save: "保存", cancel: "取消", confirm: "确认", ok: "确认", close: "关闭",
+      add: "添加", delete: "删除", edit: "编辑", test: "测试", run: "运行", back: "返回", copy: "复制", copied: "已复制",
+      download: "下载", upload: "上传", rename: "重命名", mkdir: "新建目录", md5: "MD5", abspath: "绝对路径",
+      enable: "启用", enabled: "已启用", disabled: "已禁用", online: "在线", offline: "离线", ready: "就绪", connecting: "连接中",
+      ws_ready: "WS 已连接", ws_closed: "轮询回退", unlock: "解锁", no_lock: "当前无锁", lock_held: "持锁", lock: "Agent 锁",
+      error: "错误", success: "成功", saved: "已保存", retry: "重试", cancel_upload: "取消上传", progress: "进度",
+      choose_file: "选择文件", total: "总计", yes: "是", no: "否", none: "无", details: "详情", confirm_title: "确认操作",
+      nav_dashboard: "控制台", nav_config: "配置中心", nav_help: "Agent 手册", nav_tftp: "TFTP / Share", nav_share: "Share 浏览",
+      nav_nfs: "NFS", nav_tcp: "TCP 转发", nav_tunnel: "Tunnel", nav_relay: "继电器", nav_actions: "板卡按钮", nav_script: "按钮脚本",
+      channels: "通道", lock_panel: "Agent 锁面板", pages: "页面", theme: "主题", language: "语言", fullscreen: "全屏",
+      settings: "设置", current_channel: "当前通道", search_channels: "搜索通道…", no_channel: "请选择左侧通道开始",
+      add_channel: "添加通道", scan_serial: "串口扫描", lan_scan: "局域网扫描", collapse_side: "折叠侧栏", serial_group: "串口通道",
+      ssh_group: "SSH Link", add_serial: "串口通道", add_ssh: "SSH Link", name: "名称", device: "设备", target: "目标",
+      target_host: "目标主机", target_port: "目标端口", username: "用户名", password: "密码", baudrate: "波特率", databits: "数据位",
+      parity: "校验", stopbits: "停止位", flowcontrol: "流控", auto_open: "自动打开", created: "已创建", confirm_delete_channel: "确认删除通道 {name}？此操作不可恢复。",
+      open_serial: "打开串口", close_serial: "关闭串口", reconnect: "重连", config_channel: "通道配置", serial_config: "串口参数配置",
+      link_config: "SSH Link 配置", timestamp: "时间戳", disk_log: "磁盘日志", encoding: "编码", reload_history: "重载历史",
+      full_history: "加载完整历史", clear_view: "清空显示", clear_server: "软清服务端日志", confirm_clear_server: "确认软清服务端日志视图？epoch 将递增，所有终端会重新加载。",
+      download_log: "下载日志", download_raw: "下载原始日志", send_file: "发送文件", protocol: "协议", send_keys: "发送按键",
+      upload_common: "上传到 common", find: "查找", copy_local: "复制终端文本", font_inc: "增大字号", font_dec: "减小字号",
+      display_mode: "显示模式", mode_raw: "原文", mode_ascii: "ASCII", mode_hex: "HEX", mode_mixed: "混合", fullscreen_term: "终端全屏",
+      send_cmd: "发送命令", cmd_placeholder: "输入命令后回车（/command，持锁时返回 423）", stty: "stty sane",
+      stty_confirm: "仅当通道处于 shell 状态时发送 stty sane？", status_bar: "通道名 / 类型 / 在线 / 收发 / WS / 编码 / 链路",
+      locks_remaining: "剩余", unlock_confirm: "确认释放该 Agent 锁？", unlocked: "已解锁", keys_placeholder: "按键序列，如 <enter><ctrl-c>hello",
+      once: "仅发送一次", duration: "持续秒数", interval: "间隔秒数", send: "发送", keys_sent: "按键序列已提交",
+      serial_ports_title: "本机串口列表", no_serial_ports: "未发现串口", use_this: "使用", scan_title: "局域网扫描结果", scan_running: "扫描中…",
+      add_channel_hint: "添加后自动写入配置并热应用。", open_serial_done: "已打开串口", close_serial_done: "已关闭串口", reconnect_done: "已触发重连",
+      config_saved: "配置已保存", confirm_stop: "确认停止该服务？", confirm_delete_item: "确认删除 {name}？",
+      sendfile_progress: "发送进度", sending: "发送中…", send_done: "发送完成", send_failed: "发送失败", protocol_only_raw: "SSH Link 仅支持 raw",
+      find_placeholder: "在当前终端中查找", find_no_match: "未找到匹配", find_matches: "匹配 {n} 处", bottom: "回到底部", select_channel_first: "请先选择通道",
+      upload_title: "上传文件", upload_done: "上传完成", upload_failed: "上传失败", upload_canceled: "已取消上传", md5_ok: "MD5 校验通过", md5_mismatch: "MD5 不一致",
+      basic_config: "基础配置", ui_prefs: "界面偏好", schema_config: "完整 Schema 配置", raw_config: "原始 JSON 配置", feedback: "问题反馈",
+      system_update: "系统升级", reload_config: "重新加载配置", macros: "宏（JSON 数组）", density: "密度", nav_open: "导航打开方式",
+      compact: "紧凑", comfortable: "舒适", feedback_kind: "类型", feedback_contact: "联系方式（可选）", feedback_text: "反馈内容", submit_feedback: "提交反馈",
+      check_update: "检查更新", force_update: "强制升级", update_channel: "更新通道（可选）", update_force: "强制重新下载安装", update_status: "升级状态",
+      config_path: "配置文件路径", work_dir: "工作目录", log_dir: "日志目录", http_port: "HTTP 端口", alias: "别名",
+      inbound_ssh: "共享入站 SSH", board_net: "板卡网段", agent_net: "Agent 网段", cidr: "CIDR", host_ip: "本机 IP",
+      auto_discover_serial: "自动发现串口", auto_follow_active: "自动跟随活动通道", save_basic: "保存基础配置", save_ui: "保存界面偏好",
+      save_schema: "保存 Schema 配置", load_full: "重新读取完整配置", save_full: "保存完整配置",
+      tftp_title: "TFTP / Share 管理", tftp_status: "TFTP 状态", tftp_config: "TFTP 配置", tftp_files: "共享文件",
+      tftp_running: "运行中", tftp_stopped: "未运行", port: "端口", root: "共享根目录", bind_ip: "监听地址", allow_write: "允许写入",
+      create_board_dirs: "自动创建板卡目录", ips: "本机地址", recommended_ip: "推荐 IP", last_xfer: "最近传输",
+      path: "路径", size: "大小", mtime: "修改时间", actions: "操作", parent_dir: "上级目录", upload_chunked: "分片上传", upload_multipart: "表单上传",
+      share_title: "Share 浏览", share_upload: "上传到共享目录", preset_tools: "预置工具下载", download_dir_hint: "点击目录进入，点击文件下载。",
+      nfs_title: "NFS 管理", nfs_status: "NFS 状态", nfs_config: "NFS 配置", export_alias: "导出别名", uid: "UID", gid: "GID",
+      mount_hint: "挂载命令提示", clients: "客户端", exports: "导出地址", restart_count: "重启次数",
+      tcp_title: "TCP 转发管理", tcp_status: "转发状态", tcp_config: "转发配置", rules: "转发规则", active_conns: "活动连接",
+      listen_count: "监听端口数", listen_ip: "监听地址", port_base: "基端口", target_port: "目标端口", board_cidr: "板卡网段",
+      rule_cidr: "规则网段", add_rule: "添加规则", map_lookup: "映射查询", map_ip: "板卡 IP", lookup: "查询", listen_port: "监听端口",
+      mapped_target: "目标地址", rule_count: "规则数", start_service: "启用转发", enabled_rules: "启用规则",
+      tunnel_title: "Tunnel 管理", tunnel_warning: "公网暴露风险提示：Tunnel 会把本机 HTTP 服务与可选入站 SSH 映射到公网。启用前请确认已设置访问 Token 或强密码，避免未授权访问。",
+      tunnel_manual_note: "Tunnel 仅手动启动，重启后不会自动恢复。", start_tunnel: "启动 Tunnel", stop_tunnel: "停止 Tunnel",
+      tunnel_status: "Tunnel 运行状态", tunnel_config: "Tunnel 配置", server_addr: "服务器地址", server_port: "服务器端口", token: "Token",
+      dashboard_user: "Dashboard 用户", dashboard_password: "Dashboard 密码", dashboard_port: "Dashboard 端口", exe_path: "客户端路径",
+      local_host: "本地映射主机", local_port: "本地映射端口", http_local_port: "本地健康端口", remote_port: "公网 HTTP 端口",
+      proxy_name: "代理名", inbound_ssh_port: "入站 SSH 公网端口", map_http: "映射 Manager HTTP", map_inbound_ssh: "映射共享入站 SSH",
+      confirm_start_tunnel: "启动 Tunnel 会把本机服务通过公网隧道暴露到外部，确认继续？", confirm_stop_tunnel: "确认停止 Tunnel？",
+      tunnel_started: "Tunnel 已启动", tunnel_stopped: "Tunnel 已停止", tunnel_config_saved: "Tunnel 配置已保存",
+      relay_title: "继电器管理", relay_list: "继电器列表", relay_add: "添加继电器", relay_edit: "编辑继电器", relay_name: "继电器名称",
+      relay_channels: "通道数", io_inverted: "IO 反相", post_write_delay: "写后延时(ms)", effective_port: "实际端口", actual_baud: "实际波特率",
+      relay_port: "串口设备（port）", relay_linux_port: "Linux 端口", relay_windows_port: "Windows 端口", relay_test: "动作按钮测试",
+      relay_test_choose: "选择通道并测试该通道已绑定的继电器按钮", select_channel: "选择通道", no_relay_actions: "该通道暂无继电器按钮",
+      polarity_inverted: "脉冲极性反相", mode: "模式", mode_pulse: "脉冲", mode_on: "闭合保持", mode_off: "断开保持", hold_seconds: "保持秒数",
+      relay_wiring_note: "外部接线语义由用户配置：工具只输出 A0 触点帧，不假设 ON=上电或 pulse=复位。接电源端时 on/off 为上下电；接 RESET 按键时 pulse 为按一下复位；MASKROM 常见序列：MASKROM 按键 on 保持 → RESET 通道 pulse → MASKROM 按键 off。",
+      actions_title: "板卡按钮管理", channel_actions: "通道按钮", add_button: "添加按钮", edit_button: "编辑按钮", preset: "快捷预设",
+      preset_filled: "已填入预设，请测试后勾选使能再保存", button_id: "按钮 ID", button_label: "显示名", backend: "后端",
+      backend_commands: "commands（命令）", backend_relay: "relay（继电器）", backend_script: "script（脚本）", commands_lines: "命令列表（每行一条）",
+      run_mode: "执行方式", run_channel: "channel（同步入队）", run_host: "host（本机任务）", delay_ms: "命令间隔(ms)", stop_on_error: "失败停止",
+      up: "上移", down: "下移", test_result: "执行结果", no_buttons: "暂无按钮，使用下方按钮或快捷预设添加。", button_saved: "按钮配置已保存",
+      script_title: "按钮脚本编辑", script_editor: "脚本编辑器", script_id: "脚本按钮", script_new: "新建脚本按钮", script_lua_hint: "Lua 脚本首行必须为 --lua 或 #!lua；否则按行式 DSL 执行。",
+      script_too_long: "脚本长度不能超过 32KiB", script_required: "请填写脚本", script_mode_lua: "Lua", script_mode_dsl: "DSL",
+      script_save_test: "保存并测试", script_saved: "脚本已保存", line_numbers: "行号", insert_preset: "插入预设模板", docs: "按钮脚本文档",
+      preset_login: "login 登录", preset_enter_uboot: "enter_uboot 进 U-Boot", preset_upgrade: "upgrade 升级", preset_enter_upgrade_mode: "enter_upgrade_mode 进升级模式",
+      help_title: "Agent 手册", help_markdown: "Markdown 原文", help_rendered: "渲染 HTML", help_context: "通道上下文", all_channels: "全部通道",
+      operations_summary: "全部操作摘要", operation_count: "共 {n} 条操作", curl_examples: "常用 curl 示例", copy_curl: "复制 curl",
+      search_operations: "搜索操作…", operation_name: "操作", method: "方法", api_path: "路径", auth: "鉴权", description: "说明",
+      form_has_errors: "请修正表单中的错误", request_failed: "请求失败", global_error: "全局错误", show: "显示", hide: "隐藏",
+      confirm_delete_rule: "确认删除该规则？", confirm_delete_relay: "确认删除继电器 {name}？", confirm_delete_button: "确认删除按钮 {id}？",
+      apply_rules: "保存转发配置", tunnel_no_auto: "Tunnel 不自动启动", logs_raw: "原始日志", logs_view: "视图日志",
+      board_dirs_common: "common", no_files: "目录为空", file_name: "名称", type: "类型", directory: "目录", file: "文件",
+      service_overview: "服务总览与批量启停", product: "产品", version: "版本", expired: "已过期", running: "运行中", stopped: "已停止",
+      toggle_enable: "切换启停", confirm_stop_service: "确认停止服务 {name}？", service: "服务", status: "状态",
+      batch_enable: "全部启用", batch_disable: "全部停用", batch_partial: "部分失败：", confirm_batch_disable: "确认停用全部服务（TFTP / NFS / TCP 转发 / Tunnel）？",
+      batch_note: "批量启停逐个调用对应 config 接口；Tunnel 仍需手动启动/停止，enable 仅代表配置意愿。",
+      confirm_start_update: "确认开始检查并执行系统升级？升级期间请勿关闭服务。", confirm_force_update: "确认强制重新下载并安装升级包？",
+      upload_hint_choose: "请选择文件", modal_loading: "处理中…", legacy: "旧兼容",
+      legacy_notice: "检测到旧 actions/relay_actions（兼容只读，执行时优先于 buttons）；新按钮请使用上方统一 buttons 列表。"
+    },
+    "en": {
+      loading: "Loading…", refresh: "Refresh", save: "Save", cancel: "Cancel", confirm: "Confirm", ok: "OK", close: "Close",
+      add: "Add", delete: "Delete", edit: "Edit", test: "Test", run: "Run", back: "Back", copy: "Copy", copied: "Copied",
+      download: "Download", upload: "Upload", rename: "Rename", mkdir: "New folder", md5: "MD5", abspath: "Abspath",
+      enable: "Enabled", enabled: "Enabled", disabled: "Disabled", online: "Online", offline: "Offline", ready: "Ready", connecting: "Connecting",
+      ws_ready: "WS connected", ws_closed: "Polling fallback", unlock: "Unlock", no_lock: "No locks", lock_held: "Locked", lock: "Agent lock",
+      error: "Error", success: "Success", saved: "Saved", retry: "Retry", cancel_upload: "Cancel upload", progress: "Progress",
+      choose_file: "Choose file", total: "Total", yes: "Yes", no: "No", none: "None", details: "Details", confirm_title: "Confirm",
+      nav_dashboard: "Dashboard", nav_config: "Config", nav_help: "Agent Help", nav_tftp: "TFTP / Share", nav_share: "Share Browser",
+      nav_nfs: "NFS", nav_tcp: "TCP Forward", nav_tunnel: "Tunnel", nav_relay: "Relays", nav_actions: "Board Actions", nav_script: "Button Scripts",
+      channels: "Channels", lock_panel: "Agent Locks", pages: "Pages", theme: "Theme", language: "Language", fullscreen: "Fullscreen",
+      settings: "Settings", current_channel: "Current channel", search_channels: "Search channels…", no_channel: "Select a channel to start",
+      add_channel: "Add channel", scan_serial: "Scan serial", lan_scan: "LAN scan", collapse_side: "Collapse sidebar", serial_group: "Serial channels",
+      ssh_group: "SSH Link", add_serial: "Serial channel", add_ssh: "SSH Link", name: "Name", device: "Device", target: "Target",
+      target_host: "Target host", target_port: "Target port", username: "Username", password: "Password", baudrate: "Baudrate", databits: "Data bits",
+      parity: "Parity", stopbits: "Stop bits", flowcontrol: "Flow control", auto_open: "Auto open", created: "Created", confirm_delete_channel: "Delete channel {name}? This cannot be undone.",
+      open_serial: "Open serial", close_serial: "Close serial", reconnect: "Reconnect", config_channel: "Channel config", serial_config: "Serial parameters",
+      link_config: "SSH Link settings", timestamp: "Timestamp", disk_log: "Disk log", encoding: "Encoding", reload_history: "Reload history",
+      full_history: "Load full history", clear_view: "Clear view", clear_server: "Clear server view", confirm_clear_server: "Clear the server log view? Epoch increments and all terminals reload.",
+      download_log: "Download log", download_raw: "Download raw log", send_file: "Send file", protocol: "Protocol", send_keys: "Send keys",
+      upload_common: "Upload to common", find: "Find", copy_local: "Copy terminal text", font_inc: "Increase font", font_dec: "Decrease font",
+      display_mode: "Display mode", mode_raw: "Raw", mode_ascii: "ASCII", mode_hex: "HEX", mode_mixed: "Mixed", fullscreen_term: "Terminal fullscreen",
+      send_cmd: "Send command", cmd_placeholder: "Command (Enter sends via /command; 423 when locked)", stty: "stty sane",
+      stty_confirm: "Send stty sane only in shell state?", status_bar: "Channel / Type / Online / RX-TX / WS / Encoding / Link",
+      locks_remaining: "remaining", unlock_confirm: "Release this Agent lock?", unlocked: "Unlocked", keys_placeholder: "Key tokens, e.g. <enter><ctrl-c>hello",
+      once: "Once", duration: "Duration (s)", interval: "Interval (s)", send: "Send", keys_sent: "Key sequence submitted",
+      serial_ports_title: "Local serial ports", no_serial_ports: "No serial ports found", use_this: "Use", scan_title: "LAN scan result", scan_running: "Scanning…",
+      add_channel_hint: "Saved to config and hot-applied immediately.", open_serial_done: "Serial opened", close_serial_done: "Serial closed", reconnect_done: "Reconnect triggered",
+      config_saved: "Config saved", confirm_stop: "Stop this service?", confirm_delete_item: "Delete {name}?",
+      sendfile_progress: "Transfer progress", sending: "Sending…", send_done: "Sent", send_failed: "Send failed", protocol_only_raw: "SSH Link supports raw only",
+      find_placeholder: "Find in terminal", find_no_match: "No match", find_matches: "{n} matches", bottom: "Back to bottom", select_channel_first: "Select a channel first",
+      upload_title: "Upload file", upload_done: "Upload complete", upload_failed: "Upload failed", upload_canceled: "Upload canceled", md5_ok: "MD5 verified", md5_mismatch: "MD5 mismatch",
+      basic_config: "Basic config", ui_prefs: "UI preferences", schema_config: "Full schema config", raw_config: "Raw JSON config", feedback: "Feedback",
+      system_update: "System update", reload_config: "Reload config", macros: "Macros (JSON array)", density: "Density", nav_open: "Navigation open mode",
+      compact: "Compact", comfortable: "Comfortable", feedback_kind: "Kind", feedback_contact: "Contact (optional)", feedback_text: "Feedback", submit_feedback: "Submit feedback",
+      check_update: "Check update", force_update: "Force update", update_channel: "Update channel (optional)", update_force: "Force re-download/install", update_status: "Update status",
+      config_path: "Config file", work_dir: "Work dir", log_dir: "Log dir", http_port: "HTTP port", alias: "Alias",
+      inbound_ssh: "Inbound SSH", board_net: "Board network", agent_net: "Agent network", cidr: "CIDR", host_ip: "Host IP",
+      auto_discover_serial: "Auto discover serial", auto_follow_active: "Auto follow active", save_basic: "Save basic config", save_ui: "Save UI preferences",
+      save_schema: "Save schema config", load_full: "Reload full config", save_full: "Save full config",
+      tftp_title: "TFTP / Share management", tftp_status: "TFTP status", tftp_config: "TFTP config", tftp_files: "Shared files",
+      tftp_running: "Running", tftp_stopped: "Stopped", port: "Port", root: "Share root", bind_ip: "Bind IP", allow_write: "Allow write",
+      create_board_dirs: "Create board dirs", ips: "Local addresses", recommended_ip: "Recommended IP", last_xfer: "Last transfer",
+      path: "Path", size: "Size", mtime: "Modified", actions: "Actions", parent_dir: "Parent folder", upload_chunked: "Chunked upload", upload_multipart: "Multipart upload",
+      share_title: "Share browser", share_upload: "Upload to share", preset_tools: "Preset tools", download_dir_hint: "Click a folder to enter, click a file to download.",
+      nfs_title: "NFS management", nfs_status: "NFS status", nfs_config: "NFS config", export_alias: "Export alias", uid: "UID", gid: "GID",
+      mount_hint: "Mount command", clients: "Clients", exports: "Export", restart_count: "Restarts",
+      tcp_title: "TCP forward management", tcp_status: "Forward status", tcp_config: "Forward config", rules: "Rules", active_conns: "Active connections",
+      listen_count: "Listening ports", listen_ip: "Listen IP", port_base: "Port base", target_port: "Target port", board_cidr: "Board CIDR",
+      rule_cidr: "Rule CIDR", add_rule: "Add rule", map_lookup: "Map lookup", map_ip: "Board IP", lookup: "Lookup", listen_port: "Listen port",
+      mapped_target: "Target", rule_count: "Rules", start_service: "Enable forward", enabled_rules: "Enabled rules",
+      tunnel_title: "Tunnel management", tunnel_warning: "Exposure warning: Tunnel exposes the local HTTP service and optional inbound SSH to the public internet. Set an access token or strong password before enabling.",
+      tunnel_manual_note: "Tunnel starts manually only and is never auto-restored after restart.", start_tunnel: "Start Tunnel", stop_tunnel: "Stop Tunnel",
+      tunnel_status: "Tunnel status", tunnel_config: "Tunnel config", server_addr: "Server address", server_port: "Server port", token: "Token",
+      dashboard_user: "Dashboard user", dashboard_password: "Dashboard password", dashboard_port: "Dashboard port", exe_path: "Client path",
+      local_host: "Local host", local_port: "Local port", http_local_port: "Local health port", remote_port: "Public HTTP port",
+      proxy_name: "Proxy name", inbound_ssh_port: "Inbound SSH public port", map_http: "Map Manager HTTP", map_inbound_ssh: "Map inbound SSH",
+      confirm_start_tunnel: "Starting Tunnel exposes local services to the internet. Continue?", confirm_stop_tunnel: "Stop Tunnel?",
+      tunnel_started: "Tunnel started", tunnel_stopped: "Tunnel stopped", tunnel_config_saved: "Tunnel config saved",
+      relay_title: "Relay management", relay_list: "Relays", relay_add: "Add relay", relay_edit: "Edit relay", relay_name: "Relay name",
+      relay_channels: "Channels", io_inverted: "IO inverted", post_write_delay: "Post-write delay (ms)", effective_port: "Effective port", actual_baud: "Actual baudrate",
+      relay_port: "Serial device (port)", relay_linux_port: "Linux port", relay_windows_port: "Windows port", relay_test: "Action button test",
+      relay_test_choose: "Select a channel and test relay buttons bound to it", select_channel: "Select channel", no_relay_actions: "No relay buttons on this channel",
+      polarity_inverted: "Pulse polarity inverted", mode: "Mode", mode_pulse: "Pulse", mode_on: "Hold on", mode_off: "Hold off", hold_seconds: "Hold seconds",
+      relay_wiring_note: "External wiring semantics are user-defined: the tool only outputs A0 contact frames and never assumes ON=power or pulse=reset. With power wiring on/off switches power; with RESET wiring pulse presses/releases once; MASKROM example: hold MASKROM button on → pulse RESET → MASKROM off.",
+      actions_title: "Board actions", channel_actions: "Channel actions", add_button: "Add button", edit_button: "Edit button", preset: "Presets",
+      preset_filled: "Preset filled in. Test it, then tick enable before saving.", button_id: "Button ID", button_label: "Label", backend: "Backend",
+      backend_commands: "commands", backend_relay: "relay", backend_script: "script", commands_lines: "Commands (one per line)",
+      run_mode: "Run mode", run_channel: "channel (enqueue)", run_host: "host (local task)", delay_ms: "Delay (ms)", stop_on_error: "Stop on error",
+      up: "Up", down: "Down", test_result: "Result", no_buttons: "No buttons yet. Add one below or use a preset.", button_saved: "Button config saved",
+      script_title: "Button script editor", script_editor: "Script editor", script_id: "Script button", script_new: "New script button", script_lua_hint: "Lua scripts must start with --lua or #!lua on line 1; otherwise line DSL is used.",
+      script_too_long: "Script must be ≤ 32KiB", script_required: "Script is required", script_mode_lua: "Lua", script_mode_dsl: "DSL",
+      script_save_test: "Save and test", script_saved: "Script saved", line_numbers: "Line numbers", insert_preset: "Insert preset", docs: "Button script docs",
+      preset_login: "login", preset_enter_uboot: "enter_uboot", preset_upgrade: "upgrade", preset_enter_upgrade_mode: "enter_upgrade_mode",
+      help_title: "Agent help", help_markdown: "Markdown source", help_rendered: "Rendered HTML", help_context: "Channel context", all_channels: "All channels",
+      operations_summary: "Operations summary", operation_count: "{n} operations", curl_examples: "Common curl examples", copy_curl: "Copy curl",
+      search_operations: "Search operations…", operation_name: "Operation", method: "Method", api_path: "Path", auth: "Auth", description: "Description",
+      form_has_errors: "Fix the form errors", request_failed: "Request failed", global_error: "Global error", show: "Show", hide: "Hide",
+      confirm_delete_rule: "Delete this rule?", confirm_delete_relay: "Delete relay {name}?", confirm_delete_button: "Delete button {id}?",
+      apply_rules: "Save forward config", tunnel_no_auto: "Tunnel does not auto-start", logs_raw: "Raw log", logs_view: "View log",
+      board_dirs_common: "common", no_files: "Folder is empty", file_name: "Name", type: "Type", directory: "Folder", file: "File",
+      service_overview: "Service overview & batch toggle", product: "Product", version: "Version", expired: "Expired", running: "Running", stopped: "Stopped",
+      toggle_enable: "Toggle", confirm_stop_service: "Stop service {name}?", service: "Service", status: "Status",
+      batch_enable: "Enable all", batch_disable: "Disable all", batch_partial: "Partial failure: ", confirm_batch_disable: "Disable all services (TFTP / NFS / TCP forward / Tunnel)?",
+      batch_note: "Batch toggle calls each config API in turn; Tunnel still starts/stops manually, enable only records intent.",
+      confirm_start_update: "Check and start system update now? Keep the service running during update.", confirm_force_update: "Force re-download and install the update package?",
+      upload_hint_choose: "Choose a file", modal_loading: "Working…", legacy: "Legacy",
+      legacy_notice: "Legacy actions/relay_actions detected (read-only compatibility; lookup takes priority over buttons). Use the unified buttons list for new buttons."
+    }
+  };
+
+  var state = {
+    ui: { theme: "aurora", lang: "zh-CN", nav_open: "same", density: "comfortable", macros: [] },
+    themes: ["aurora"], schema: null, status: null, agentState: null, current: null,
+    ws: null, wsState: "connecting", wsStateKey: "connecting", epoch: 0, total: 0,
+    pollTimer: null, reconnectTimer: null, reconnectAttempt: 0, term: null, xtermTried: false, xtermReady: false,
+    fontSize: parseInt(localStorage.getItem("sb_font") || "14", 10) || 14,
+    displayMode: localStorage.getItem("sb_mode") || "raw",
+    token: localStorage.getItem("sb_token") || "",
+    sid: sessionStorage.getItem("sb_sid") || ("web-" + Math.random().toString(16).slice(2, 10)),
+    uploadJobs: {}, modalOnOk: null, modalBusy: false, refreshTimer: null
+  };
+  sessionStorage.setItem("sb_sid", state.sid);
+
+  function t(k, vars) {
+    var d = I18N[state.ui.lang] || I18N["zh-CN"];
+    var s = d[k] != null ? d[k] : (I18N["zh-CN"][k] != null ? I18N["zh-CN"][k] : k);
+    if (vars) Object.keys(vars).forEach(function (v) { s = s.replace(new RegExp("\\{" + v + "\\}", "g"), String(vars[v])); });
+    return s;
+  }
+  function $(id) { return document.getElementById(id); }
+  function el(tag, attrs, kids) {
+    var n = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      var v = attrs[k];
+      if (v == null || v === false) return;
+      if (k === "class") n.className = v;
+      else if (k === "text") n.textContent = v;
+      else if (k === "html") n.innerHTML = v;
+      else if (k === "dataset") Object.keys(v).forEach(function (dk) { n.dataset[dk] = v[dk]; });
+      else if (k.slice(0, 2) === "on" && typeof v === "function") n.addEventListener(k.slice(2), v);
+      else if (k === "style") { if (typeof v === "string") n.style.cssText = v; else Object.assign(n.style, v); }
+      else if (k === "value" || k === "checked" || k === "disabled" || k === "selected" || k === "hidden") n[k] = v;
+      else n.setAttribute(k, v === true ? "" : v);
+    });
+    appendKids(n, kids);
+    return n;
+  }
+  function appendKids(n, kids) {
+    if (kids == null) return;
+    if (!Array.isArray(kids)) kids = [kids];
+    kids.forEach(function (c) {
+      if (c == null || c === false) return;
+      n.appendChild(typeof c === "string" || typeof c === "number" ? document.createTextNode(String(c)) : c);
+    });
+  }
+  function clear(n) { if (n) n.textContent = ""; return n; }
+  function toast(msg, ms) {
+    var x = $("toast"); if (!x) return;
+    x.textContent = msg; x.classList.add("show");
+    clearTimeout(x._tm); x._tm = setTimeout(function () { x.classList.remove("show"); }, ms || 2800);
+  }
+  function modalOpen(opts) {
+    opts = opts || {};
+    var m = $("modal"), title = $("modal-title"), body = $("modal-body"), actions = $("modal-actions");
+    title.textContent = opts.title || t("confirm_title");
+    clear(body);
+    if (typeof opts.body === "string") body.textContent = opts.body;
+    else if (opts.body) body.appendChild(opts.body);
+    clear(actions);
+    state.modalBusy = false;
+    var onOk = opts.onOk || null;
+    state.modalOnOk = onOk;
+    var closeFn = function () { m.classList.add("hidden"); state.modalOnOk = null; state.modalBusy = false; };
+    var cancelFn = function () { if (opts.onCancel) { try { opts.onCancel(); } catch (e) {} } closeFn(); };
+    if (!opts.hideCancel) actions.appendChild(el("button", { class: "btn", text: opts.cancelText || t("cancel"), onclick: cancelFn }));
+    if (!opts.hideOk) {
+      var okBtn = el("button", { class: "btn " + (opts.danger ? "danger" : "primary"), text: opts.okText || t("ok"), id: "modal-ok" });
+      okBtn.onclick = function () {
+        if (state.modalBusy) return;
+        if (!onOk) { closeFn(); return; }
+        var res;
+        try { res = onOk(); } catch (e) { toast(String(e.message || e)); return; }
+        if (res && typeof res.then === "function") {
+          state.modalBusy = true; okBtn.disabled = true;
+          res.then(function (keepOpen) { state.modalBusy = false; okBtn.disabled = false; if (keepOpen !== true) closeFn(); })
+            .catch(function (e) { state.modalBusy = false; okBtn.disabled = false; toast(String((e && e.message) || e)); });
+        } else if (res !== false) closeFn();
+      };
+      actions.appendChild(okBtn);
+    }
+    $("modal-x").onclick = closeFn;
+    var box = m.querySelector(".modal-box");
+    if (box) box.classList.toggle("wide", !!opts.wide);
+    m.classList.remove("hidden");
+    modalCloseFn = closeFn;
+    setTimeout(function () { var first = body.querySelector("input,select,textarea,button"); if (first) first.focus(); }, 30);
+  }
+  var modalCloseFn = null;
+  function modalClose() { if (modalCloseFn) modalCloseFn(); else { var m = $("modal"); if (m) m.classList.add("hidden"); } }
+  function modalConfirm(title, body, onOk, opts) {
+    opts = opts || {};
+    modalOpen({ title: title || t("confirm_title"), body: body, onOk: onOk, danger: !!opts.danger, okText: opts.okText, cancelText: opts.cancelText, wide: opts.wide });
+  }
+  function openModal(opts) { modalOpen(opts); }
+
+  function authHeaders(extra) {
+    var h = extra || {};
+    if (state.token) h["Authorization"] = "Bearer " + state.token;
+    return h;
+  }
+  function api(path, opts) {
+    opts = opts || {};
+    var headers = authHeaders(Object.assign({}, opts.headers || {}));
+    var body = opts.body;
+    if (body && typeof body !== "string" && !(body instanceof Blob) && !(body instanceof ArrayBuffer) && !(body instanceof FormData) && !(body instanceof URLSearchParams)) {
+      body = JSON.stringify(body);
+      headers["Content-Type"] = "application/json";
+    }
+    return fetch(path, { method: opts.method || (body != null ? "POST" : "GET"), headers: headers, body: body, cache: "no-store", signal: opts.signal })
+      .then(function (resp) {
+        if (resp.status === 401 && !opts._retried) {
+          var tok = window.prompt("需要访问令牌 (web.token)", state.token || "");
+          if (tok) {
+            state.token = tok.trim(); localStorage.setItem("sb_token", state.token);
+            opts._retried = true; return api(path, opts);
+          }
+        }
+        return resp.text().then(function (txt) {
+          var data = null;
+          try { data = txt ? JSON.parse(txt) : null; } catch (e) { data = null; }
+          return { status: resp.status, ok: resp.ok, headers: resp.headers, text: txt, data: data };
+        });
+      }).catch(function (e) {
+        return { status: 0, ok: false, headers: new Headers(), text: String(e && e.message || e), data: null, networkError: true };
+      });
+  }
+  function jerr(r) {
+    if (!r) return t("error");
+    if (r.networkError) return (r.text || "network error");
+    if (r.data) {
+      if (r.data.error) return r.data.error;
+      if (r.data.message) return r.data.message;
+    }
+    return "HTTP " + r.status;
+  }
+  function fieldErrorOf(r) {
+    if (!r || !r.data) return null;
+    var d = r.data;
+    if (typeof d.field === "string") return { field: d.field, message: d.error || d.message || jerr(r) };
+    if (Array.isArray(d.errors) && d.errors.length) {
+      var e = d.errors[0] || {};
+      return { field: e.field || e.path || "", message: e.message || e.error || jerr(r) };
+    }
+    if (d.field_errors && typeof d.field_errors === "object") {
+      var ks = Object.keys(d.field_errors);
+      if (ks.length) return { field: ks[0], message: String(d.field_errors[ks[0]]) };
+    }
+    return null;
+  }
+  function setFormError(container, r) {
+    clearFormErrors(container);
+    if (!container) return;
+    var fe = fieldErrorOf(r);
+    var msg = fe ? (fe.field ? fe.field + ": " + fe.message : fe.message) : jerr(r);
+    var top = container.querySelector(".form-msg");
+    if (top) { top.textContent = msg; top.style.display = msg ? "block" : "none"; }
+    else if (fe && fe.field) {
+      var node = findFieldNode(container, fe.field);
+      if (node) {
+        var e = node.querySelector(".field-err");
+        if (e) e.textContent = fe.message;
+      }
+    }
+    if (fe && fe.field) {
+      var fnode = findFieldNode(container, fe.field);
+      if (fnode) {
+        fnode.classList.add("has-error");
+        var err = fnode.querySelector(".field-err");
+        if (err) err.textContent = fe.message;
+        var inp = fnode.querySelector("input,select,textarea");
+        if (inp) { try { inp.focus(); } catch (e2) {} }
+      }
+    }
+  }
+  function findFieldNode(container, field) {
+    var list = [field, field.split(".").pop(), field.split(".").slice(1).join(".")];
+    for (var i = 0; i < list.length; i++) {
+      if (!list[i]) continue;
+      var n = container.querySelector('[data-field="' + list[i].replace(/"/g, '\\"') + '"]');
+      if (n) return n;
+      var n2 = container.querySelector('[data-field$=".' + list[i].replace(/"/g, '\\"') + '"]');
+      if (n2) return n2;
+    }
+    return null;
+  }
+  function clearFormErrors(container) {
+    if (!container) return;
+    container.querySelectorAll(".field-err").forEach(function (n) { n.textContent = ""; });
+    container.querySelectorAll(".field.has-error").forEach(function (n) { n.classList.remove("has-error"); });
+    var top = container.querySelector(".form-msg"); if (top) { top.textContent = ""; top.style.display = "none"; }
+  }
+  var fieldSeq = 0;
+  function field(labelText, control, opts) {
+    opts = opts || {};
+    var ctrl = control && control.querySelector ? control.querySelector("input,select,textarea") : null;
+    var lbl = el("label", { text: labelText });
+    if (ctrl) {
+      if (!ctrl.id) ctrl.id = "sb-f-" + (++fieldSeq);
+      lbl.setAttribute("for", ctrl.id);
+    }
+    var wrap = el("div", { class: "field", "data-field": opts.name || "" }, [
+      lbl,
+      control,
+      opts.help ? el("div", { class: "field-help", text: opts.help }) : null,
+      el("div", { class: "field-err" })
+    ]);
+    return wrap;
+  }
+  function input(value, opts) {
+    opts = opts || {};
+    var n = el("input", Object.assign({ class: "input", type: opts.type || "text", placeholder: opts.placeholder || "", autocomplete: "off" }, opts.attrs || {}));
+    if (value != null) n.value = value;
+    if (opts.disabled) n.disabled = true;
+    return n;
+  }
+  function textarea(value, opts) {
+    opts = opts || {};
+    var n = el("textarea", Object.assign({ class: "input " + (opts.class || ""), spellcheck: "false" }, opts.attrs || {}));
+    if (opts.rows) n.rows = opts.rows;
+    if (value != null) n.value = value;
+    return n;
+  }
+  function checkbox(checked, labelText) {
+    var c = el("input", { type: "checkbox" });
+    c.checked = !!checked;
+    return el("label", { class: "check" }, [c, el("span", { text: labelText || "" })]);
+  }
+  function select(value, options) {
+    var s = el("select", { class: "input" });
+    (options || []).forEach(function (o) {
+      var val = typeof o === "string" ? o : o.value, label = typeof o === "string" ? o : o.label;
+      s.appendChild(el("option", { value: val, text: label }));
+    });
+    if (value != null) s.value = value;
+    return s;
+  }
+  function formMsg() { return el("div", { class: "form-msg", style: "display:none" }); }
+  function badge(text, kind) { return el("span", { class: "badge " + (kind || ""), text: text }); }
+  function card(title, kids, extraClass) {
+    var c = el("section", { class: "card " + (extraClass || "") });
+    if (title) c.appendChild(el("div", { class: "card-head" }, [el("h2", { text: title })]));
+    appendKids(c, kids);
+    return c;
+  }
+  function fmtBytes(n) {
+    n = Number(n || 0);
+    if (n < 1024) return n + " B";
+    if (n < 1048576) return (n / 1024).toFixed(1) + " KiB";
+    if (n < 1073741824) return (n / 1048576).toFixed(2) + " MiB";
+    return (n / 1073741824).toFixed(2) + " GiB";
+  }
+  function fmtMs(ms) { var s = Math.max(0, Math.round((ms || 0) / 1000)); return s + "s"; }
+  function debounce(fn, ms) { var tm; return function () { var a = arguments, self = this; clearTimeout(tm); tm = setTimeout(function () { fn.apply(self, a); }, ms); }; }
+  function copyText(text, okMsg) {
+    if (!text) { toast(t("none")); return; }
+    var done = function () { toast(okMsg || t("copied")); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text); done(); });
+    } else { fallbackCopy(text); done(); }
+  }
+  function fallbackCopy(text) {
+    var ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); } catch (e) {} document.body.removeChild(ta);
+  }
+  function downloadBlob(blob, filename) {
+    var url = URL.createObjectURL(blob);
+    var a = el("a", { href: url, download: filename || "download" });
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+  function downloadAuth(path, filename) {
+    var headers = authHeaders();
+    return fetch(path, { headers: headers, cache: "no-store" }).then(function (r) {
+      if (!r.ok) return r.text().then(function (tx) { throw new Error("HTTP " + r.status + " " + tx); });
+      var cd = r.headers.get("Content-Disposition") || "";
+      var m = /filename="?([^";]+)"?/i.exec(cd);
+      return r.blob().then(function (b) { downloadBlob(b, filename || (m ? decodeURIComponent(m[1]) : "download")); });
+    }).catch(function (e) { toast(e.message || String(e)); });
+  }
+  function isPlainObject(v) { return v && typeof v === "object" && !Array.isArray(v); }
+  function getPath(obj, path) {
+    var cur = obj, parts = path.split(".");
+    for (var i = 0; i < parts.length; i++) { if (cur == null) return undefined; cur = cur[parts[i]]; }
+    return cur;
+  }
+  function setPath(obj, path, val) {
+    var parts = path.split("."), cur = obj;
+    for (var i = 0; i < parts.length - 1; i++) {
+      if (!isPlainObject(cur[parts[i]])) cur[parts[i]] = {};
+      cur = cur[parts[i]];
+    }
+    cur[parts[parts.length - 1]] = val;
+  }
+
+  // ---------- MD5 (for TFTP chunked upload verification) ----------
+  function md5Hex(bytes) {
+    var s = [], i;
+    function add32(a, b) { return (a + b) & 0xFFFFFFFF; }
+    function cmn(q, a, b, x, s2, t2) { a = add32(add32(a, q), add32(x, t2)); return add32((a << s2) | (a >>> (32 - s2)), b); }
+    function ff(a, b, c, d, x, s2, t2) { return cmn((b & c) | ((~b) & d), a, b, x, s2, t2); }
+    function gg(a, b, c, d, x, s2, t2) { return cmn((b & d) | (c & (~d)), a, b, x, s2, t2); }
+    function hh(a, b, c, d, x, s2, t2) { return cmn(b ^ c ^ d, a, b, x, s2, t2); }
+    function ii(a, b, c, d, x, s2, t2) { return cmn(c ^ (b | (~d)), a, b, x, s2, t2); }
+    function core(x, len) {
+      x[len >> 5] |= 0x80 << (len % 32);
+      x[(((len + 64) >>> 9) << 4) + 14] = len;
+      var a = 1732584193, b = -271733879, c = -1732584194, d = 271733878;
+      for (var k = 0; k < x.length; k += 16) {
+        var oa = a, ob = b, oc = c, od = d;
+        a = ff(a, b, c, d, x[k], 7, -680876936); d = ff(d, a, b, c, x[k + 1], 12, -389564586); c = ff(c, d, a, b, x[k + 2], 17, 606105819); b = ff(b, c, d, a, x[k + 3], 22, -1044525330);
+        a = ff(a, b, c, d, x[k + 4], 7, -176418897); d = ff(d, a, b, c, x[k + 5], 12, 1200080426); c = ff(c, d, a, b, x[k + 6], 17, -1473231341); b = ff(b, c, d, a, x[k + 7], 22, -45705983);
+        a = ff(a, b, c, d, x[k + 8], 7, 1770035416); d = ff(d, a, b, c, x[k + 9], 12, -1958414417); c = ff(c, d, a, b, x[k + 10], 17, -42063); b = ff(b, c, d, a, x[k + 11], 22, -1990404162);
+        a = ff(a, b, c, d, x[k + 12], 7, 1804603682); d = ff(d, a, b, c, x[k + 13], 12, -40341101); c = ff(c, d, a, b, x[k + 14], 17, -1502002290); b = ff(b, c, d, a, x[k + 15], 22, 1236535329);
+        a = gg(a, b, c, d, x[k + 1], 5, -165796510); d = gg(d, a, b, c, x[k + 6], 9, -1069501632); c = gg(c, d, a, b, x[k + 11], 14, 643717713); b = gg(b, c, d, a, x[k], 20, -373897302);
+        a = gg(a, b, c, d, x[k + 5], 5, -701558691); d = gg(d, a, b, c, x[k + 10], 9, 38016083); c = gg(c, d, a, b, x[k + 15], 14, -660478335); b = gg(b, c, d, a, x[k + 4], 20, -405537848);
+        a = gg(a, b, c, d, x[k + 9], 5, 568446438); d = gg(d, a, b, c, x[k + 14], 9, -1019803690); c = gg(c, d, a, b, x[k + 3], 14, -187363961); b = gg(b, c, d, a, x[k + 8], 20, 1163531501);
+        a = gg(a, b, c, d, x[k + 13], 5, -1444681467); d = gg(d, a, b, c, x[k + 2], 9, -51403784); c = gg(c, d, a, b, x[k + 7], 14, 1735328473); b = gg(b, c, d, a, x[k + 12], 20, -1926607734);
+        a = hh(a, b, c, d, x[k + 5], 4, -378558); d = hh(d, a, b, c, x[k + 8], 11, -2022574463); c = hh(c, d, a, b, x[k + 11], 16, 1839030562); b = hh(b, c, d, a, x[k + 14], 23, -35309556);
+        a = hh(a, b, c, d, x[k + 1], 4, -1530992060); d = hh(d, a, b, c, x[k + 4], 11, 1272893353); c = hh(c, d, a, b, x[k + 7], 16, -155497632); b = hh(b, c, d, a, x[k + 10], 23, -1094730640);
+        a = hh(a, b, c, d, x[k + 13], 4, 681279174); d = hh(d, a, b, c, x[k], 11, -358537222); c = hh(c, d, a, b, x[k + 3], 16, -722521979); b = hh(b, c, d, a, x[k + 6], 23, 76029189);
+        a = hh(a, b, c, d, x[k + 9], 4, -640364487); d = hh(d, a, b, c, x[k + 12], 11, -421815835); c = hh(c, d, a, b, x[k + 15], 16, 530742520); b = hh(b, c, d, a, x[k + 2], 23, -995338651);
+        a = ii(a, b, c, d, x[k], 6, -198630844); d = ii(d, a, b, c, x[k + 7], 10, 1126891415); c = ii(c, d, a, b, x[k + 14], 15, -1416354905); b = ii(b, c, d, a, x[k + 5], 21, -57434055);
+        a = ii(a, b, c, d, x[k + 12], 6, 1700485571); d = ii(d, a, b, c, x[k + 3], 10, -1894986606); c = ii(c, d, a, b, x[k + 10], 15, -1051523); b = ii(b, c, d, a, x[k + 1], 21, -2054922799);
+        a = ii(a, b, c, d, x[k + 8], 6, 1873313359); d = ii(d, a, b, c, x[k + 15], 10, -30611744); c = ii(c, d, a, b, x[k + 6], 15, -1560198380); b = ii(b, c, d, a, x[k + 13], 21, 1309151649);
+        a = ii(a, b, c, d, x[k + 4], 6, -145523070); d = ii(d, a, b, c, x[k + 11], 10, -1120210379); c = ii(c, d, a, b, x[k + 2], 15, 718787259); b = ii(b, c, d, a, x[k + 9], 21, -343485551);
+        a = add32(a, oa); b = add32(b, ob); c = add32(c, oc); d = add32(d, od);
+      }
+      return [a, b, c, d];
+    }
+    var n = bytes.length, words = [];
+    for (i = 0; i < ((n + 8 >> 6) + 1) * 16; i++) words[i] = 0;
+    for (i = 0; i < n; i++) words[i >> 2] |= bytes[i] << ((i % 4) * 8);
+    var out = core(words, n * 8);
+    var hex = "0123456789abcdef", res = "";
+    for (i = 0; i < 4; i++) for (var j = 0; j < 4; j++) res += hex[(out[i] >> (j * 8 + 4)) & 15] + hex[(out[i] >> (j * 8)) & 15];
+    return res;
+  }
+
+  function applyTheme(id) {
+    document.documentElement.setAttribute("data-theme", id);
+    var root = document.documentElement.style;
+    if (id === "aurora") { root.cssText = ""; return; }
+    var h = 0; for (var i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+    var hue = h % 360, light = (h % 7) === 0;
+    var s = function (k, v) { root.setProperty(k, v); };
+    if (!light) {
+      s("--bg", "hsl(" + hue + ",24%,12%)"); s("--bg-panel", "hsl(" + hue + ",22%,17%)"); s("--bg-side", "hsl(" + hue + ",24%,14%)");
+      s("--bg-hover", "hsl(" + hue + ",24%,22%)"); s("--fg", "hsl(" + hue + ",18%,92%)"); s("--fg-dim", "hsl(" + hue + ",14%,66%)");
+      s("--border", "hsl(" + hue + ",18%,28%)"); s("--accent", "hsl(" + ((hue + 190) % 360) + ",72%,62%)");
+      s("--accent-fg", "hsl(" + ((hue + 190) % 360) + ",55%,10%)"); s("--bg-term", "hsl(" + hue + ",35%,7%)");
+      s("--term-fg", "hsl(" + ((hue + 160) % 360) + ",70%,85%)"); s("--input-bg", "hsl(" + hue + ",23%,10%)");
+      s("--ok", "#3fb950"); s("--warn", "#d29922"); s("--err", "#f85149");
+    } else {
+      s("--bg", "hsl(" + hue + ",35%,96%)"); s("--bg-panel", "#ffffff"); s("--bg-side", "hsl(" + hue + ",35%,92%)");
+      s("--bg-hover", "hsl(" + hue + ",35%,88%)"); s("--fg", "hsl(" + hue + ",30%,15%)"); s("--fg-dim", "hsl(" + hue + ",16%,42%)");
+      s("--border", "hsl(" + hue + ",22%,80%)"); s("--accent", "hsl(" + hue + ",70%,38%)");
+      s("--accent-fg", "#ffffff"); s("--bg-term", "hsl(" + hue + ",35%,10%)");
+      s("--term-fg", "hsl(" + ((hue + 180) % 360) + ",65%,84%)"); s("--input-bg", "#ffffff");
+      s("--ok", "#1a7f37"); s("--warn", "#9a6700"); s("--err", "#cf222e");
+    }
+  }
+  function applyUI() {
+    document.documentElement.lang = state.ui.lang === "en" ? "en" : "zh-CN";
+    document.documentElement.dataset.density = state.ui.density || "comfortable";
+    applyTheme(state.ui.theme || "aurora");
+    var ts = $("theme-select");
+    if (ts && ts.options.length !== state.themes.length) {
+      clear(ts); state.themes.forEach(function (id) { ts.appendChild(el("option", { value: id, text: id })); });
+    }
+    if (ts) ts.value = state.themes.indexOf(state.ui.theme) >= 0 ? state.ui.theme : "aurora";
+    var ls = $("lang-select"); if (ls) ls.value = state.ui.lang === "en" ? "en" : "zh-CN";
+    document.querySelectorAll("[data-i18n]").forEach(function (n) { n.textContent = t(n.getAttribute("data-i18n")); });
+    document.querySelectorAll("a[data-open='nav']").forEach(function (a) {
+      if (state.ui.nav_open === "blank") { a.target = "_blank"; a.rel = "noopener"; } else { a.removeAttribute("target"); }
+    });
+    var cur = document.body.dataset.page || "dashboard";
+    document.querySelectorAll(".sidenav a").forEach(function (a) { a.classList.toggle("active", a.dataset.page === cur); });
+    document.querySelectorAll(".topnav a").forEach(function (a) { a.classList.toggle("active", a.dataset.nav === cur); });
+    document.querySelectorAll("[data-title-i18n]").forEach(function (n) { n.title = t(n.getAttribute("data-title-i18n")); n.setAttribute("aria-label", n.title); });
+    var cq = $("channel-quick"); if (cq) {
+      var curName = state.current;
+      clear(cq); cq.appendChild(el("option", { value: "", text: t("current_channel") }));
+      ((state.status && state.status.bridges) || []).forEach(function (b) { cq.appendChild(el("option", { value: b.name, text: b.name })); });
+      cq.value = curName || "";
+    }
+    var lo = $("lang-select"); if (lo) lo.options[0].textContent = "中文";
+  }
+  function saveUI(patch, silent) {
+    return api("/ui_settings", { method: "POST", body: patch }).then(function (r) {
+      if (r.status !== 200) { toast(jerr(r)); return r; }
+      state.ui = Object.assign({}, state.ui, r.data || {});
+      applyUI();
+      if (!silent) toast(t("saved"));
+      return r;
+    });
+  }
+  function setConn(ok, title) {
+    var c = $("conn-dot"); if (!c) return;
+    c.classList.toggle("ok", !!ok); c.title = title || (ok ? t("ready") : t("offline"));
+  }
+  function loadBoot() {
+    return Promise.all([
+      api("/ui_settings").then(function (r) { if (r.status === 200 && r.data) state.ui = Object.assign(state.ui, r.data); }),
+      api("/config/schema").then(function (r) { if (r.status === 200 && r.data) { state.schema = r.data; if (Array.isArray(r.data.themes) && r.data.themes.length) state.themes = r.data.themes; } }),
+      api("/health").then(function (r) {
+        if (r.status === 200 && r.data) {
+          var v = $("ver"); if (v) v.textContent = r.data.version || "v5";
+          setConn(r.data.ok !== false && !r.data.expired);
+          if (r.data.expired) showExpireBanner(r.data);
+        } else setConn(false);
+      })
+    ]).catch(function () { setConn(false); });
+  }
+  function showExpireBanner(h) {
+    var box = $("expire-banner"); if (!box) return;
+    clear(box);
+    box.appendChild(el("div", { class: "notice error", text: "当前版本（" + (h.version || "") + "）已超过 " + (h.expire_days || 180) + " 天有效期，业务 API 已停用。请前往配置中心的“系统升级”自助升级，或访问 " + (h.releases || "") + " 手动下载完整安装包。" }));
+  }
+
+  window.SB = {
+    I18N: I18N, state: state, t: t, $: $, el: el, appendKids: appendKids, clear: clear, toast: toast,
+    modalOpen: modalOpen, modalClose: modalClose, modalConfirm: modalConfirm, openModal: openModal,
+    api: api, jerr: jerr, fieldErrorOf: fieldErrorOf, setFormError: setFormError, clearFormErrors: clearFormErrors,
+    field: field, input: input, textarea: textarea, checkbox: checkbox, select: select, formMsg: formMsg, badge: badge, card: card,
+    fmtBytes: fmtBytes, fmtMs: fmtMs, debounce: debounce, copyText: copyText, downloadBlob: downloadBlob, downloadAuth: downloadAuth,
+    getPath: getPath, setPath: setPath, md5Hex: md5Hex, authHeaders: authHeaders,
+    applyTheme: applyTheme, applyUI: applyUI, saveUI: saveUI, setConn: setConn, loadBoot: loadBoot, showExpireBanner: showExpireBanner
+  };
+})();

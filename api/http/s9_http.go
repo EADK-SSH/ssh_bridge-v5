@@ -13,6 +13,7 @@ import (
 	"ssh-bridge-v5/core/bridge"
 	"ssh-bridge-v5/core/version"
 	"ssh-bridge-v5/peripheral/xfer"
+	"ssh-bridge-v5/service/job"
 )
 
 // ---- 过期停用 ----
@@ -162,8 +163,19 @@ func (s *Server) handleSendFile(w http.ResponseWriter, r *http.Request) {
 		}
 		timeout = time.Duration(n) * time.Millisecond
 	}
-	// 传输阻塞到结束；使用独立上下文，客户端轮询进度期间连接断开不丢状态。
-	if err := s.sendfile.Run(context.Background(), ch, payload, filename, proto, timeout); err != nil {
+	// 传输在独立任务线程执行；HTTP 请求等待结果，客户端断开只结束本地等待，
+	// 后端作业继续到对端结束或超时（设计 §11.6：无取消接口）。
+	j := job.Submit(context.Background(), timeout+time.Second, func(jctx context.Context) error {
+		return s.sendfile.Run(jctx, ch, payload, filename, proto, timeout)
+	})
+	var transferErr error
+	select {
+	case <-j.Done():
+		transferErr = j.Err()
+	case <-r.Context().Done():
+		return
+	}
+	if transferErr != nil {
 		WriteError(w, http.StatusGatewayTimeout, "file transfer failed or timed out")
 		return
 	}
