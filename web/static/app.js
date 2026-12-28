@@ -36,6 +36,7 @@
         el("span", { class: "ch-sub", text: sub || (isLink ? "SSH" : "") }),
         el("span", { class: "ch-badges" }, [
           SB.badge(isLink ? "SSH" : "SER", isLink ? "warn" : "info"),
+          S.current === ch.name ? SB.badge(t("bound_current"), "ok") : null,
           online ? null : SB.badge(t("offline"), "err"),
           locked ? el("span", { class: "badge warn", title: (locked.agent_host || "") + " " + (locked.session_id || "") }, [
             t("lock") + " " + Math.max(0, Math.round((locked.expires_in_ms || 0) / 1000)) + "s"
@@ -65,7 +66,7 @@
     var serials = bs.filter(function (b) { return !(b.channel_type === "link" || b.type === "ssh"); });
     var links = bs.filter(function (b) { return b.channel_type === "link" || b.type === "ssh"; });
     if (!bs.length) {
-      list.appendChild(el("div", { class: "muted pad", text: S.status ? t("no_files") : t("loading") }));
+      list.appendChild(el("div", { class: "muted pad", text: S.status ? t("no_channels") : t("loading") }));
     }
     if (serials.length) {
       list.appendChild(el("div", { class: "group-label", text: t("serial_group") + " (" + serials.length + ")" }));
