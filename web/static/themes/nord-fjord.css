@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: nord-fjord · 北欧峡湾
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: dark;
+  --bg: #3b4252;
+  --bg-panel: rgba(46, 52, 64, 0.92);
+  --bg-side: rgba(46,52,64,.88);
+  --bg-hover: rgba(136,192,208,0.18);
+  --bg-term: #2e3440;
+  --fg: #eceff4;
+  --fg-dim: #81a1c1;
+  --border: rgba(76, 86, 106, 0.55);
+  --accent: #88c0d0;
+  --accent-fg: #04131c;
+  --accent-2: #a3be8c;
+  --term-fg: #d8dee9;
+  --input-bg: rgba(59,66,82,.95);
+  --ok: #a3be8c;
+  --warn: #ebcb8b;
+  --err: #bf616a;
+  --radius: 10px;
+  --radius-sm: 8px;
+}

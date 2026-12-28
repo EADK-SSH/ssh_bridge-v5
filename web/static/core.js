@@ -20,6 +20,10 @@
       target_host: "目标主机", target_port: "目标端口", username: "用户名", password: "密码", baudrate: "波特率", databits: "数据位",
       parity: "校验", stopbits: "停止位", flowcontrol: "流控", auto_open: "自动打开", created: "已创建", channel_deleted: "通道已删除", confirm_delete_channel: "确认删除通道 {name}？此操作不可恢复。",
       open_serial: "打开串口", close_serial: "关闭串口", reconnect: "重连", config_channel: "通道配置", serial_config: "串口参数配置",
+      dtr_initial: "DTR · 打开初值", rts_initial: "RTS · 打开初值", line_runtime: "运行期控制线", line_keep: "保持当前", line_set: "置为有效 (高)", line_clear: "置为无效 (低)",
+      apply_lines: "应用控制线", lines_sent: "控制线已更新", lines_need_one: "请至少选择一项控制线（DTR 或 RTS）再应用",
+      send_break: "发送 BREAK", send_break_title: "向当前串口发送 BREAK 信号", break_sent: "BREAK 已发送", serial_runtime_help: "控制线可选保持当前、置位或复位（只修改选择的线）；BREAK 立即发送，不关闭弹窗。",
+      tool_serial: "串口信号",
       link_config: "SSH Link 配置", timestamp: "时间戳", disk_log: "磁盘日志", encoding: "编码", reload_history: "重载历史",
       full_history: "加载完整历史", clear_view: "清空显示", clear_server: "软清服务端日志", confirm_clear_server: "确认软清服务端日志视图？epoch 将递增，所有终端会重新加载。",
       download_log: "下载日志", download_raw: "下载原始日志", send_file: "发送文件", protocol: "协议", send_keys: "发送按键",
@@ -71,6 +75,8 @@
       relay_channels: "通道数", io_inverted: "IO 反相", post_write_delay: "写后延时(ms)", invert_delay: "反相 / 延时", duplicate_id: "ID 重复：{id}", invalid_name: "名称不合法", effective_port: "实际端口", actual_baud: "实际波特率",
       relay_port: "串口设备（port）", relay_linux_port: "Linux 端口", relay_windows_port: "Windows 端口", relay_test: "动作按钮测试",
       relay_test_choose: "选择通道并测试该通道已绑定的继电器按钮", select_channel: "选择通道", no_relay_actions: "该通道暂无继电器按钮",
+      relay_test_note: "直接测试（不保存配置，使用当前已保存的继电器参数）", test_channel: "测试通道号",
+      relay_channel_range: "通道号必须在 1–{n} 之间", relay_test_ok: "继电器 {name} · 通道 {ch} · {mode} 已输出",
       polarity_inverted: "脉冲极性反相", mode: "模式", mode_pulse: "脉冲", mode_on: "闭合保持", mode_off: "断开保持", hold_seconds: "保持秒数",
       relay_wiring_note: "外部接线语义由用户配置：工具只输出 A0 触点帧，不假设 ON=上电或 pulse=复位。接电源端时 on/off 为上下电；接 RESET 按键时 pulse 为按一下复位；MASKROM 常见序列：MASKROM 按键 on 保持 → RESET 通道 pulse → MASKROM 按键 off。",
       actions_title: "板卡按钮管理", channel_actions: "通道按钮", add_button: "添加按钮", edit_button: "编辑按钮", preset: "快捷预设",
@@ -89,6 +95,7 @@
       confirm_delete_rule: "确认删除该规则？", confirm_delete_relay: "确认删除继电器 {name}？", confirm_delete_button: "确认删除按钮 {id}？",
       apply_rules: "保存转发配置", tunnel_no_auto: "Tunnel 不自动启动", logs_raw: "原始日志", logs_view: "视图日志",
       board_dirs_common: "common", no_files: "目录为空", file_name: "名称", type: "类型", directory: "目录", file: "文件",
+      drop_hint: "可将一个或多个文件直接拖拽到此区域上传到当前目录", items_count: "共 {n} 项", complex_edit_raw: "复杂结构请在下方“原始 JSON 配置”中编辑",
       service_overview: "服务总览与批量启停", product: "产品", version: "版本", expired: "已过期", running: "运行中", stopped: "已停止",
       toggle_enable: "切换启停", confirm_stop_service: "确认停止服务 {name}？", service: "服务", status: "状态",
       batch_enable: "全部启用", batch_disable: "全部停用", batch_partial: "部分失败：", confirm_batch_disable: "确认停用全部服务（TFTP / NFS / TCP 转发 / Tunnel）？",
@@ -127,6 +134,10 @@
       target_host: "Target host", target_port: "Target port", username: "Username", password: "Password", baudrate: "Baudrate", databits: "Data bits",
       parity: "Parity", stopbits: "Stop bits", flowcontrol: "Flow control", auto_open: "Auto open", created: "Created", channel_deleted: "Channel deleted", confirm_delete_channel: "Delete channel {name}? This cannot be undone.",
       open_serial: "Open serial", close_serial: "Close serial", reconnect: "Reconnect", config_channel: "Channel config", serial_config: "Serial parameters",
+      dtr_initial: "DTR · initial value", rts_initial: "RTS · initial value", line_runtime: "runtime control line", line_keep: "Keep current", line_set: "Set active (high)", line_clear: "Set inactive (low)",
+      apply_lines: "Apply control lines", lines_sent: "Control lines updated", lines_need_one: "Choose at least one control line (DTR or RTS) to apply",
+      send_break: "Send BREAK", send_break_title: "Send BREAK on the current serial port", break_sent: "BREAK sent", serial_runtime_help: "Keep, set, or clear a line (only chosen lines change); BREAK is sent immediately without closing this dialog.",
+      tool_serial: "Serial signals",
       link_config: "SSH Link settings", timestamp: "Timestamp", disk_log: "Disk log", encoding: "Encoding", reload_history: "Reload history",
       full_history: "Load full history", clear_view: "Clear view", clear_server: "Clear server view", confirm_clear_server: "Clear the server log view? Epoch increments and all terminals reload.",
       download_log: "Download log", download_raw: "Download raw log", send_file: "Send file", protocol: "Protocol", send_keys: "Send keys",
@@ -178,6 +189,8 @@
       relay_channels: "Channels", io_inverted: "IO inverted", post_write_delay: "Post-write delay (ms)", invert_delay: "Inverted / delay", duplicate_id: "Duplicate ID: {id}", invalid_name: "Invalid name", effective_port: "Effective port", actual_baud: "Actual baudrate",
       relay_port: "Serial device (port)", relay_linux_port: "Linux port", relay_windows_port: "Windows port", relay_test: "Action button test",
       relay_test_choose: "Select a channel and test relay buttons bound to it", select_channel: "Select channel", no_relay_actions: "No relay buttons on this channel",
+      relay_test_note: "Direct test (does not save; uses the currently saved relay settings)", test_channel: "Test channel",
+      relay_channel_range: "Channel must be between 1 and {n}", relay_test_ok: "Relay {name} · channel {ch} · {mode} output",
       polarity_inverted: "Pulse polarity inverted", mode: "Mode", mode_pulse: "Pulse", mode_on: "Hold on", mode_off: "Hold off", hold_seconds: "Hold seconds",
       relay_wiring_note: "External wiring semantics are user-defined: the tool only outputs A0 contact frames and never assumes ON=power or pulse=reset. With power wiring on/off switches power; with RESET wiring pulse presses/releases once; MASKROM example: hold MASKROM button on → pulse RESET → MASKROM off.",
       actions_title: "Board actions", channel_actions: "Channel actions", add_button: "Add button", edit_button: "Edit button", preset: "Presets",
@@ -196,6 +209,7 @@
       confirm_delete_rule: "Delete this rule?", confirm_delete_relay: "Delete relay {name}?", confirm_delete_button: "Delete button {id}?",
       apply_rules: "Save forward config", tunnel_no_auto: "Tunnel does not auto-start", logs_raw: "Raw log", logs_view: "View log",
       board_dirs_common: "common", no_files: "Folder is empty", file_name: "Name", type: "Type", directory: "Folder", file: "File",
+      drop_hint: "Drag one or more files here to upload them into the current folder", items_count: "{n} items", complex_edit_raw: "Edit structured values in Raw JSON below",
       service_overview: "Service overview & batch toggle", product: "Product", version: "Version", expired: "Expired", running: "Running", stopped: "Stopped",
       toggle_enable: "Toggle", confirm_stop_service: "Stop service {name}?", service: "Service", status: "Status",
       batch_enable: "Enable all", batch_disable: "Disable all", batch_partial: "Partial failure: ", confirm_batch_disable: "Disable all services (TFTP / NFS / TCP forward / Tunnel)?",
@@ -221,7 +235,7 @@
 
   var state = {
     ui: { theme: "aurora", lang: "zh-CN", nav_open: "same", density: "comfortable", macros: [] },
-    themes: ["aurora"], schema: null, status: null, agentState: null, current: null,
+    themes: ["aurora"], themeNames: {}, schema: null, status: null, agentState: null, current: null,
     ws: null, wsState: "connecting", wsStateKey: "connecting", epoch: 0, total: 0,
     pollTimer: null, reconnectTimer: null, reconnectAttempt: 0, term: null, xtermTried: false, xtermReady: false,
     fontSize: parseInt(localStorage.getItem("sb_font") || "14", 10) || 14,
@@ -641,27 +655,18 @@
   }
 
   function applyTheme(id) {
+    // 每个主题对应一份独立 CSS（/webui/themes/<id>.css）：这里只切换 link 的 href，
+    // 不改任何内联变量、布局或其他样式；终端配色在主题 CSS 加载完成后重新读取变量。
+    id = id || "aurora";
+    if (state.themes && state.themes.length && state.themes.indexOf(id) < 0) id = "aurora";
     document.documentElement.setAttribute("data-theme", id);
-    var root = document.documentElement.style;
-    if (id === "aurora") { root.cssText = ""; return; }
-    var h = 0; for (var i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
-    var hue = h % 360, light = (h % 7) === 0;
-    var s = function (k, v) { root.setProperty(k, v); };
-    if (!light) {
-      s("--bg", "hsl(" + hue + ",24%,12%)"); s("--bg-panel", "hsl(" + hue + ",22%,17%)"); s("--bg-side", "hsl(" + hue + ",24%,14%)");
-      s("--bg-hover", "hsl(" + hue + ",24%,22%)"); s("--fg", "hsl(" + hue + ",18%,92%)"); s("--fg-dim", "hsl(" + hue + ",14%,66%)");
-      s("--border", "hsl(" + hue + ",18%,28%)"); s("--accent", "hsl(" + ((hue + 190) % 360) + ",72%,62%)");
-      s("--accent-fg", "hsl(" + ((hue + 190) % 360) + ",55%,10%)"); s("--bg-term", "hsl(" + hue + ",35%,7%)");
-      s("--term-fg", "hsl(" + ((hue + 160) % 360) + ",70%,85%)"); s("--input-bg", "hsl(" + hue + ",23%,10%)");
-      s("--ok", "#3fb950"); s("--warn", "#d29922"); s("--err", "#f85149");
-    } else {
-      s("--bg", "hsl(" + hue + ",35%,96%)"); s("--bg-panel", "#ffffff"); s("--bg-side", "hsl(" + hue + ",35%,92%)");
-      s("--bg-hover", "hsl(" + hue + ",35%,88%)"); s("--fg", "hsl(" + hue + ",30%,15%)"); s("--fg-dim", "hsl(" + hue + ",16%,42%)");
-      s("--border", "hsl(" + hue + ",22%,80%)"); s("--accent", "hsl(" + hue + ",70%,38%)");
-      s("--accent-fg", "#ffffff"); s("--bg-term", "hsl(" + hue + ",35%,10%)");
-      s("--term-fg", "hsl(" + ((hue + 180) % 360) + ",65%,84%)"); s("--input-bg", "#ffffff");
-      s("--ok", "#1a7f37"); s("--warn", "#9a6700"); s("--err", "#cf222e");
+    var link = document.getElementById("theme-css");
+    if (link) {
+      var href = "/webui/themes/" + encodeURIComponent(id) + ".css";
+      link.onload = function () { if (window.SB && SB.Dash && SB.Dash.applyTermTheme) SB.Dash.applyTermTheme(); };
+      if (link.getAttribute("href") !== href) link.setAttribute("href", href);
     }
+    if (window.SB && SB.Dash && SB.Dash.applyTermTheme) SB.Dash.applyTermTheme();
   }
   function setBusy(btn, busy) {
     if (!btn) return;
@@ -703,10 +708,19 @@
     document.documentElement.lang = state.ui.lang === "en" ? "en" : "zh-CN";
     document.documentElement.dataset.density = state.ui.density || "comfortable";
     applyTheme(state.ui.theme || "aurora");
-    if (window.SB && SB.Dash && SB.Dash.applyTermTheme) SB.Dash.applyTermTheme();
     var ts = $("theme-select");
     if (ts && ts.options.length !== state.themes.length) {
-      clear(ts); state.themes.forEach(function (id) { ts.appendChild(el("option", { value: id, text: id })); });
+      clear(ts);
+      state.themes.forEach(function (id) {
+        var label = (state.themeNames && state.themeNames[id]) || id;
+        ts.appendChild(el("option", { value: id, text: label }));
+      });
+    } else if (ts) {
+      state.themes.forEach(function (id, i) {
+        if (!ts.options[i]) return;
+        var label = (state.themeNames && state.themeNames[id]) || id;
+        if (ts.options[i].textContent !== label) ts.options[i].textContent = label;
+      });
     }
     if (ts) ts.value = state.themes.indexOf(state.ui.theme) >= 0 ? state.ui.theme : "aurora";
     var ls = $("lang-select"); if (ls) ls.value = state.ui.lang === "en" ? "en" : "zh-CN";
@@ -746,7 +760,7 @@
   function loadBoot() {
     return Promise.all([
       api("/ui_settings").then(function (r) { if (r.status === 200 && r.data) state.ui = Object.assign(state.ui, r.data); }),
-      api("/config/schema").then(function (r) { if (r.status === 200 && r.data) { state.schema = r.data; if (Array.isArray(r.data.themes) && r.data.themes.length) state.themes = r.data.themes; } }),
+      api("/config/schema").then(function (r) { if (r.status === 200 && r.data) { state.schema = r.data; if (Array.isArray(r.data.themes) && r.data.themes.length) state.themes = r.data.themes; if (r.data.theme_names) state.themeNames = r.data.theme_names; } }),
       api("/health").then(function (r) {
         if (r.status === 200 && r.data) {
           var v = $("ver"); if (v) v.textContent = r.data.version || "v5";

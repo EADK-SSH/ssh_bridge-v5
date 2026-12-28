@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: walkman-orange · Walkman 橙
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: dark;
+  --bg: #242424;
+  --bg-panel: #2a2a2a;
+  --bg-side: #141414;
+  --bg-hover: rgba(255,102,0,0.18);
+  --bg-term: #0a0a0a;
+  --fg: #f0f0f0;
+  --fg-dim: #a0a0a0;
+  --border: rgba(255,102,0,.35);
+  --accent: #ff6600;
+  --accent-fg: #ffffff;
+  --accent-2: #66bb66;
+  --term-fg: #d6f1ff;
+  --input-bg: #2a2a2a;
+  --ok: #66bb66;
+  --warn: #ffcc33;
+  --err: #ff5555;
+  --radius: 6px;
+  --radius-sm: 5px;
+}

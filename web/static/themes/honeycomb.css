@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: honeycomb · 蜂巢工程
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: dark;
+  --bg: #221a0c;
+  --bg-panel: #2c2212;
+  --bg-side: #1c150a;
+  --bg-hover: rgba(255,180,0,0.18);
+  --bg-term: #120e06;
+  --fg: #ffe7b0;
+  --fg-dim: #c4a060;
+  --border: rgba(255,190,60,.28);
+  --accent: #ffb400;
+  --accent-fg: #04131c;
+  --accent-2: #c6e84a;
+  --term-fg: #ffe7b0;
+  --input-bg: #241c0e;
+  --ok: #c6e84a;
+  --warn: #ff9800;
+  --err: #ff6e40;
+  --radius: 8px;
+  --radius-sm: 6px;
+}

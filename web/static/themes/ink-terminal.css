@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: ink-terminal · 墨色终端
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: dark;
+  --bg: #0e0e0e;
+  --bg-panel: #141414;
+  --bg-side: #0c0c0c;
+  --bg-hover: rgba(245,245,245,0.18);
+  --bg-term: #000;
+  --fg: #e8e8e8;
+  --fg-dim: #888;
+  --border: rgba(255,255,255,.1);
+  --accent: #f5f5f5;
+  --accent-fg: #04131c;
+  --accent-2: #b0b0b0;
+  --term-fg: #e0e0e0;
+  --input-bg: #121212;
+  --ok: #b0b0b0;
+  --warn: #ccc;
+  --err: #fff;
+  --radius: 0px;
+  --radius-sm: 0px;
+}

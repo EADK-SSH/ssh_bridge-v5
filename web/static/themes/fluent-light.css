@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: fluent-light · Fluent 浅色
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: light;
+  --bg: #f3f3f3;
+  --bg-panel: #ffffff;
+  --bg-side: #f9f9f9;
+  --bg-hover: rgba(0,103,192,0.18);
+  --bg-term: #1e1e1e;
+  --fg: #1a1a1a;
+  --fg-dim: #5c5c5c;
+  --border: rgba(0,0,0,.08);
+  --accent: #0067c0;
+  --accent-fg: #ffffff;
+  --accent-2: #0f7b0f;
+  --term-fg: #d4d4d4;
+  --input-bg: #ffffff;
+  --ok: #0f7b0f;
+  --warn: #9d5d00;
+  --err: #c42b1c;
+  --radius: 10px;
+  --radius-sm: 8px;
+}

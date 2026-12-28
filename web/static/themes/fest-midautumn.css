@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: fest-midautumn · 中秋月饼
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: dark;
+  --bg: #1b2838;
+  --bg-panel: #1e2d3d;
+  --bg-side: #0d1b2a;
+  --bg-hover: rgba(255,213,79,0.18);
+  --bg-term: #061018;
+  --fg: #fff8e1;
+  --fg-dim: #ffe082;
+  --border: rgba(255,213,79,.28);
+  --accent: #ffd54f;
+  --accent-fg: #04131c;
+  --accent-2: #a5d6a7;
+  --term-fg: #ffe082;
+  --input-bg: #1e2d3d;
+  --ok: #a5d6a7;
+  --warn: #ffb74d;
+  --err: #ef9a9a;
+  --radius: 16px;
+  --radius-sm: 14px;
+}

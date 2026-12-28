@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: fest-qingming · 清明烟雨
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: light;
+  --bg: #eceff1;
+  --bg-panel: rgba(255,255,255,.85);
+  --bg-side: rgba(236,239,241,.9);
+  --bg-hover: rgba(120,144,156,0.18);
+  --bg-term: #37474f;
+  --fg: #455a64;
+  --fg-dim: #78909c;
+  --border: rgba(96,125,139,.25);
+  --accent: #78909c;
+  --accent-fg: #ffffff;
+  --accent-2: #81c784;
+  --term-fg: #cfd8dc;
+  --input-bg: #fff;
+  --ok: #81c784;
+  --warn: #aed581;
+  --err: #e57373;
+  --radius: 8px;
+  --radius-sm: 6px;
+}

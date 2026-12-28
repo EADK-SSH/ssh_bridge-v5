@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: math-prime · 质数网格
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: dark;
+  --bg: #1a222c;
+  --bg-panel: #1a222c;
+  --bg-side: #0f1419;
+  --bg-hover: rgba(100,181,246,0.18);
+  --bg-term: #080c10;
+  --fg: #e3f2fd;
+  --fg-dim: #90caf9;
+  --border: rgba(100,181,246,.25);
+  --accent: #64b5f6;
+  --accent-fg: #04131c;
+  --accent-2: #81c784;
+  --term-fg: #90caf9;
+  --input-bg: #1a222c;
+  --ok: #81c784;
+  --warn: #ffd54f;
+  --err: #e57373;
+  --radius: 2px;
+  --radius-sm: 1px;
+}

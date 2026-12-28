@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"math"
 	"net/http"
 	"strings"
 
@@ -285,6 +286,56 @@ func (s *Server) handleRelays(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "op": "enable", "name": name, "enabled": val})
+	case "test":
+		// op=test：不写配置，直接对已保存的继电器输出一次 ON/OFF/脉冲（用于网页硬件自检）。
+		if _, exists := relays[name]; !exists {
+			WriteError(w, http.StatusNotFound, "relay not found")
+			return
+		}
+		if s.device == nil {
+			WriteError(w, http.StatusNotImplemented, "device service not configured")
+			return
+		}
+		chNum := 1
+		if v, has := m["channel"]; has && v != nil {
+			f, ok := v.(float64)
+			if !ok || f != float64(int(f)) || f < 1 || f > 16 {
+				WriteError(w, http.StatusBadRequest, "channel must be 1-16")
+				return
+			}
+			chNum = int(f)
+		}
+		mode := "pulse"
+		if v, has := m["mode"]; has && v != nil {
+			str, ok := v.(string)
+			if !ok {
+				WriteError(w, http.StatusBadRequest, "invalid mode")
+				return
+			}
+			if strings.TrimSpace(str) != "" {
+				mode = strings.ToLower(strings.TrimSpace(str))
+			}
+		}
+		switch mode {
+		case "pulse", "on", "hold_on", "off", "hold_off":
+		default:
+			WriteError(w, http.StatusBadRequest, "invalid mode")
+			return
+		}
+		hold := 1.0
+		if v, has := m["hold_seconds"]; has && v != nil {
+			f, ok := v.(float64)
+			if !ok || math.IsNaN(f) || math.IsInf(f, 0) || f < 0 || f > 30 {
+				WriteError(w, http.StatusBadRequest, "hold_seconds must be 0-30")
+				return
+			}
+			hold = f
+		}
+		if err := s.device.Relays.RelayOp(s.device.RelaysSnapshot(), name, chNum, mode, hold, false, false); err != nil {
+			WriteError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "op": "test", "name": name, "channel": chNum, "mode": mode, "hold_seconds": hold})
 	default:
 		WriteError(w, http.StatusBadRequest, "unknown op")
 	}

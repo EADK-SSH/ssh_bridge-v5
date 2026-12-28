@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: season-winter · 冬雪静谧
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: light;
+  --bg: #eceff1;
+  --bg-panel: rgba(255,255,255,.92);
+  --bg-side: rgba(236,239,241,.9);
+  --bg-hover: rgba(84,110,122,0.18);
+  --bg-term: #263238;
+  --fg: #37474f;
+  --fg-dim: #78909c;
+  --border: rgba(96,125,139,.25);
+  --accent: #546e7a;
+  --accent-fg: #ffffff;
+  --accent-2: #26a69a;
+  --term-fg: #cfd8dc;
+  --input-bg: #fff;
+  --ok: #26a69a;
+  --warn: #ffa726;
+  --err: #ef5350;
+  --radius: 12px;
+  --radius-sm: 10px;
+}

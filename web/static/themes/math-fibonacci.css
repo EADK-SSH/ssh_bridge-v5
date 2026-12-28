@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: math-fibonacci · 斐波那契螺
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: dark;
+  --bg: #2a1e10;
+  --bg-panel: #2a2014;
+  --bg-side: #1a1208;
+  --bg-hover: rgba(212,175,55,0.18);
+  --bg-term: #0d0904;
+  --fg: #f5e6c8;
+  --fg-dim: #d4af37;
+  --border: rgba(212,175,55,.3);
+  --accent: #d4af37;
+  --accent-fg: #04131c;
+  --accent-2: #8bc34a;
+  --term-fg: #d6f1ff;
+  --input-bg: #2a2014;
+  --ok: #8bc34a;
+  --warn: #ffb300;
+  --err: #e57373;
+  --radius: 12px;
+  --radius-sm: 10px;
+}

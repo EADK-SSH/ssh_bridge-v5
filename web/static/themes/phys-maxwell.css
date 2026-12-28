@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: phys-maxwell · 麦克斯韦电磁
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: dark;
+  --bg: #002828;
+  --bg-panel: #003030;
+  --bg-side: #001a1a;
+  --bg-hover: rgba(0,230,180,0.18);
+  --bg-term: #000e0e;
+  --fg: #e0fff8;
+  --fg-dim: #80cbc4;
+  --border: rgba(0,230,180,.3);
+  --accent: #00e6b4;
+  --accent-fg: #04131c;
+  --accent-2: #69f0ae;
+  --term-fg: #80cbc4;
+  --input-bg: #003030;
+  --ok: #69f0ae;
+  --warn: #ffab40;
+  --err: #ff5252;
+  --radius: 4px;
+  --radius-sm: 3px;
+}

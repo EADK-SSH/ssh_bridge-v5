@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: phys-gravity · 引力深渊
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: dark;
+  --bg: #0a0a0a;
+  --bg-panel: #121212;
+  --bg-side: #000;
+  --bg-hover: rgba(238,238,238,0.18);
+  --bg-term: #000;
+  --fg: #e0e0e0;
+  --fg-dim: #9e9e9e;
+  --border: rgba(255,255,255,.1);
+  --accent: #eeeeee;
+  --accent-fg: #04131c;
+  --accent-2: #66bb6a;
+  --term-fg: #bdbdbd;
+  --input-bg: #121212;
+  --ok: #66bb6a;
+  --warn: #ffa726;
+  --err: #ef5350;
+  --radius: 12px;
+  --radius-sm: 10px;
+}

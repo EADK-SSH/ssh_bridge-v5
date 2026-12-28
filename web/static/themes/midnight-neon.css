@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: midnight-neon · 午夜霓虹
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: dark;
+  --bg: #15173b;
+  --bg-panel: rgba(12, 17, 33, 0.84);
+  --bg-side: rgba(13, 19, 34, 0.72);
+  --bg-hover: rgba(34,211,238,0.18);
+  --bg-term: #050816;
+  --fg: #eaf3ff;
+  --fg-dim: #95a5ce;
+  --border: rgba(99, 112, 153, 0.26);
+  --accent: #22d3ee;
+  --accent-fg: #04131c;
+  --accent-2: #2dd4bf;
+  --term-fg: #d8f5ff;
+  --input-bg: rgba(11, 17, 31, 0.88);
+  --ok: #2dd4bf;
+  --warn: #fbbf24;
+  --err: #fb7185;
+  --radius: 10px;
+  --radius-sm: 8px;
+}

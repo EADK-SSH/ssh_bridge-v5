@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: pencil-draft · 铅笔草稿
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: light;
+  --bg: #e6e6e6;
+  --bg-panel: #fafafa;
+  --bg-side: #ececec;
+  --bg-hover: rgba(85,85,85,0.18);
+  --bg-term: #333;
+  --fg: #333;
+  --fg-dim: #777;
+  --border: #666;
+  --accent: #555;
+  --accent-fg: #ffffff;
+  --accent-2: #4a4a4a;
+  --term-fg: #eee;
+  --input-bg: #fff;
+  --ok: #4a4a4a;
+  --warn: #777;
+  --err: #333;
+  --radius: 1px;
+  --radius-sm: 0px;
+}

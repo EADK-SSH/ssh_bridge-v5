@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: crt-green · CRT 绿磷
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: dark;
+  --bg: #041000;
+  --bg-panel: #061400;
+  --bg-side: #020800;
+  --bg-hover: rgba(0,255,65,0.18);
+  --bg-term: #000;
+  --fg: #33ff66;
+  --fg-dim: #1aaa3a;
+  --border: rgba(0,255,65,.35);
+  --accent: #00ff41;
+  --accent-fg: #04131c;
+  --accent-2: #00ff41;
+  --term-fg: #33ff66;
+  --input-bg: #061400;
+  --ok: #00ff41;
+  --warn: #ccff00;
+  --err: #ff4444;
+  --radius: 4px;
+  --radius-sm: 3px;
+}

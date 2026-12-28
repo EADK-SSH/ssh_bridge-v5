@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: winvista-aero · Vista 玻璃
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: light;
+  --bg: #6a9ad0;
+  --bg-panel: rgba(255,255,255,.72);
+  --bg-side: rgba(230,242,255,.55);
+  --bg-hover: rgba(43,124,211,0.18);
+  --bg-term: #1a3048;
+  --fg: #1a3048;
+  --fg-dim: #4a6a88;
+  --border: rgba(255,255,255,.45);
+  --accent: #2b7cd3;
+  --accent-fg: #ffffff;
+  --accent-2: #2e8b57;
+  --term-fg: #d6e8f8;
+  --input-bg: rgba(255,255,255,.85);
+  --ok: #2e8b57;
+  --warn: #d4a017;
+  --err: #c0392b;
+  --radius: 8px;
+  --radius-sm: 6px;
+}

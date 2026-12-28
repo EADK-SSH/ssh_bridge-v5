@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: fest-spring-festival · 春节红金
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: dark;
+  --bg: #b71c1c;
+  --bg-panel: #6d0f0f;
+  --bg-side: #5c0a0a;
+  --bg-hover: rgba(255,215,0,0.18);
+  --bg-term: #3e0000;
+  --fg: #fff8e1;
+  --fg-dim: #ffcc80;
+  --border: rgba(255,215,0,.35);
+  --accent: #ffd700;
+  --accent-fg: #04131c;
+  --accent-2: #81c784;
+  --term-fg: #ffe082;
+  --input-bg: #6d0f0f;
+  --ok: #81c784;
+  --warn: #ffb74d;
+  --err: #ff8a80;
+  --radius: 8px;
+  --radius-sm: 6px;
+}

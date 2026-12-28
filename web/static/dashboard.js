@@ -3,7 +3,7 @@
   "use strict";
   var SB = window.SB, S = SB.state, t = SB.t, el = SB.el, $ = SB.$;
   var uid = 0, loadSeq = 0, wsStale = 0, resizeTimer = null, resizeObs = null, chunkTimer = null;
-  var ui = { root: null, wrap: null, sendStatus: null, statusBar: null, sttyBtn: null, sendBtn: null, protoSel: null, btnBottom: null, btnFs: null, moreBtn: null, moreMenu: null };
+  var ui = { root: null, wrap: null, sendStatus: null, statusBar: null, sttyBtn: null, sendBtn: null, protoSel: null, btnBottom: null, btnFs: null, moreBtn: null, moreMenu: null, breakBtn: null };
   var actionsSeq = 0;
   var sendBusy = false, termDecoder = null, protoByChannel = {};
 
@@ -540,6 +540,16 @@
       });
     }, { danger: true, okText: t("delete") });
   }
+  function sendSerialBreak(btn) {
+    if (!S.current) return;
+    var ch = chOf(); if (!ch || isLink(ch)) return;
+    return SB.exclusive(btn, function () {
+      return SB.api("/serial/break", { method: "POST", body: withSid({ board: S.current }), headers: lockedHeaders() }).then(function (r) {
+        if (r.status === 200) { SB.toast(t("break_sent")); SB.App.refreshStatus(); return; }
+        SB.toast(SB.jerr(r));
+      });
+    });
+  }
   function openSerialConfig() {
     if (!S.current) return;
     var ch = chOf(); if (!ch) return;
@@ -549,12 +559,41 @@
     var stop = SB.select(String(ch.stopbits || 1), ["1", "1.5", "2"]);
     var flow = SB.select(ch.flowcontrol || "none", ["none", "rtscts", "xonxoff"]);
     var dtr = SB.checkbox(ch.dtr !== false, "DTR"), rts = SB.checkbox(ch.rts !== false, "RTS"), ts = SB.checkbox(!!ch.timestamp, t("timestamp"));
-    var form = el("div", { class: "form-grid" }, [
+    var form = el("div", {}, [el("div", { class: "form-grid" }, [
       SB.field(t("baudrate"), baud, { name: "baudrate" }), SB.field(t("databits"), db, { name: "databits" }),
       SB.field(t("parity"), par, { name: "parity" }), SB.field(t("stopbits"), stop, { name: "stopbits" }),
       SB.field(t("flowcontrol"), flow, { name: "flowcontrol" }), SB.field(t("timestamp"), ts, { name: "timestamp" }),
-      SB.field("DTR", dtr, { name: "dtr" }), SB.field("RTS", rts, { name: "rts" }), SB.formMsg()
-    ]);
+      SB.field(t("dtr_initial"), dtr, { name: "dtr" }), SB.field(t("rts_initial"), rts, { name: "rts" }), SB.formMsg()
+    ])]);
+    // 运行期控制线（保持/置位/复位）与 BREAK：调用 /serial/lines 与 /serial/break，不关闭弹窗
+    var dtrMode = SB.select("keep", [{ value: "keep", label: t("line_keep") }, { value: "high", label: t("line_set") }, { value: "low", label: t("line_clear") }]);
+    var rtsMode = SB.select("keep", [{ value: "keep", label: t("line_keep") }, { value: "high", label: t("line_set") }, { value: "low", label: t("line_clear") }]);
+    var ctlMsg = SB.formMsg();
+    var btnLines = el("button", { class: "btn", type: "button", text: t("apply_lines"), onclick: function () {
+      return SB.exclusive(this, function () {
+        ctlMsg.style.display = "none";
+        var body = withSid({ board: S.current });
+        if (dtrMode.value !== "keep") body.dtr = dtrMode.value === "high";
+        if (rtsMode.value !== "keep") body.rts = rtsMode.value === "high";
+        if (body.dtr === undefined && body.rts === undefined) {
+          ctlMsg.textContent = t("lines_need_one"); ctlMsg.style.display = "block"; return Promise.resolve();
+        }
+        return SB.api("/serial/lines", { method: "POST", body: body, headers: lockedHeaders() }).then(function (r) {
+          if (r.status === 200) {
+            SB.toast(t("lines_sent"));
+            dtrMode.value = "keep"; rtsMode.value = "keep";
+            SB.App.refreshStatus();
+            return;
+          }
+          ctlMsg.textContent = SB.jerr(r); ctlMsg.style.display = "block";
+        });
+      });
+    } });
+    var btnBreak = el("button", { class: "btn", type: "button", text: t("send_break"), onclick: function () { sendSerialBreak(this); } });
+    form.appendChild(el("div", { class: "card-sub", text: t("serial_runtime_help") }));
+    form.appendChild(el("div", { class: "form-grid" }, [SB.field("DTR · " + t("line_runtime"), dtrMode, { name: "dtr_mode" }), SB.field("RTS · " + t("line_runtime"), rtsMode, { name: "rts_mode" })]));
+    form.appendChild(el("div", { class: "row" }, [btnLines, btnBreak]));
+    form.appendChild(ctlMsg);
     SB.openModal({
       title: t("serial_config"), body: form, okText: t("save"),
       onOk: function () {
@@ -935,6 +974,13 @@
       ui.sttyBtn.disabled = !isShell;
       ui.sttyBtn.title = isShell ? t("stty_confirm") : t("stty_shell_only_title", { state: (probe && probe.state) || "unknown" });
     }
+    if (ui.breakBtn) {
+      var serialCh = !!(ch && !isLink(ch));
+      ui.breakBtn.style.display = serialCh ? "" : "none";
+      ui.breakBtn.disabled = !serialCh;
+      var sec = ui.breakBtn.closest ? ui.breakBtn.closest(".more-section") : null;
+      if (sec) sec.style.display = serialCh ? "" : "none";
+    }
     if (ui.sendBtn) ui.sendBtn.disabled = !S.current || sendBusy;
     if (ui.protoSel) {
       var link = isLink(ch);
@@ -1035,11 +1081,14 @@
     } });
     var moreBtn = el("button", { class: "btn small dash-more-btn", id: "btn-dash-more", type: "button", text: t("more") + " ▾", title: t("more"), "aria-haspopup": "true", "aria-expanded": "false", onclick: function (ev) { ev.stopPropagation(); toggleMore(); } });
     ui.moreBtn = moreBtn;
+    var btnBreakQuick = el("button", { class: "btn small", id: "btn-serial-break", type: "button", text: t("send_break"), title: t("send_break_title"), onclick: function () { sendSerialBreak(this); } });
+    ui.breakBtn = btnBreakQuick;
     function moreSec(title, nodes) { return el("div", { class: "more-section" }, [el("div", { class: "more-title", text: title }), el("div", { class: "more-grid" }, nodes)]); }
     var moreMenu = el("div", { class: "dash-more-menu hidden", id: "dash-more-menu", role: "menu" }, [
       moreSec(t("tool_log"), [btnReload, btnFull, btnClearLocal, btnClearServer, btnDl, btnDlRaw]),
       moreSec(t("tool_file"), [el("div", { class: "more-inline" }, [ui.protoSel, ui.sendBtn]), btnKeys, btnUpload]),
       moreSec(t("tool_view"), [btnFind, btnCopy, btnFontDec, btnFontInc, el("div", { class: "more-inline" }, [modeSel]), btnFs, ui.sttyBtn]),
+      moreSec(t("tool_serial"), [btnBreakQuick]),
       moreSec(t("tool_channel"), [btnDelete])
     ]);
     moreMenu.addEventListener("click", function (ev) { var tg = ev.target; if (tg && tg.closest && tg.closest("button")) closeMore(); });

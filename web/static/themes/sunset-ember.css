@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: sunset-ember · 落日余烬
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: dark;
+  --bg: #743d2c;
+  --bg-panel: rgba(37, 18, 20, 0.8);
+  --bg-side: rgba(44,22,23,.72);
+  --bg-hover: rgba(251,146,60,0.18);
+  --bg-term: #1d0c10;
+  --fg: #fff1e8;
+  --fg-dim: #ddb2a1;
+  --border: rgba(173, 108, 89, 0.22);
+  --accent: #fb923c;
+  --accent-fg: #ffffff;
+  --accent-2: #34d399;
+  --term-fg: #fff1e5;
+  --input-bg: rgba(37, 18, 20, 0.9);
+  --ok: #34d399;
+  --warn: #facc15;
+  --err: #fb7185;
+  --radius: 10px;
+  --radius-sm: 8px;
+}

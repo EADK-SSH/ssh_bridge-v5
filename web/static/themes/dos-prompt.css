@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: dos-prompt · DOS 命令行
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: dark;
+  --bg: #000;
+  --bg-panel: #000;
+  --bg-side: #000;
+  --bg-hover: rgba(255,255,85,0.18);
+  --bg-term: #000;
+  --fg: #c0c0c0;
+  --fg-dim: #00aaaa;
+  --border: #00aaaa;
+  --accent: #ffff55;
+  --accent-fg: #04131c;
+  --accent-2: #55ff55;
+  --term-fg: #c0c0c0;
+  --input-bg: #000;
+  --ok: #55ff55;
+  --warn: #ffff55;
+  --err: #ff5555;
+  --radius: 0px;
+  --radius-sm: 0px;
+}

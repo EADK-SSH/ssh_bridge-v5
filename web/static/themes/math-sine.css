@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: math-sine · 正弦波动
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: dark;
+  --bg: #102038;
+  --bg-panel: #142840;
+  --bg-side: #0a1628;
+  --bg-hover: rgba(0,229,255,0.18);
+  --bg-term: #061018;
+  --fg: #e0f7fa;
+  --fg-dim: #80deea;
+  --border: rgba(0,229,255,.28);
+  --accent: #00e5ff;
+  --accent-fg: #04131c;
+  --accent-2: #69f0ae;
+  --term-fg: #80deea;
+  --input-bg: #142840;
+  --ok: #69f0ae;
+  --warn: #ffd740;
+  --err: #ff5252;
+  --radius: 12px;
+  --radius-sm: 10px;
+}

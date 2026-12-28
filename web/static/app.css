@@ -420,3 +420,150 @@ body.term-focus #send-file-status{display:none!important}
 
 /* 状态只读值不使用输入框外观，降低视觉噪声 */
 .kv-grid code{background:transparent;border-color:transparent;padding:2px 0;color:var(--fg)}
+
+/* file drop zone */
+.file-dropzone{position:relative;border:1px dashed transparent;border-radius:8px;padding:4px;transition:border-color .15s,background .15s}
+.file-dropzone.drop-active{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.file-dropzone.drop-active::after{content:'';position:absolute;inset:0;border-radius:8px;pointer-events:none;box-shadow:inset 0 0 0 1px var(--accent)}
+.drop-hint{font-size:12px;margin:4px 0 6px}
+
+
+/* ===== 自适应任意窗口尺寸（CSS 断点状态；不依赖 JS 监听 resize） =====
+   状态：宽屏 >=1600 / 常规 1280-1599 / 紧凑 1000-1279 / 窄屏 801-999 / 抽屉 <=800 / 手机 <=560 / 超窄 <=380
+   同时叠加矮窗（高度 <=720 / <=560）状态，保证终端内容区始终优先。 */
+html[data-density="compact"]{--pad:8px}
+@media (min-width:1600px){
+  .main{padding:12px}
+  body[data-page="dashboard"] .main{padding:4px 8px}
+  .help-html{font-size:13px}
+}
+@media (max-width:1599px) and (min-width:1280px){
+  .main{padding:10px}
+  body[data-page="dashboard"] .main{padding:3px 5px}
+}
+@media (max-width:1279px) and (min-width:1000px){
+  .main{padding:8px}
+  body[data-page="dashboard"] .main{padding:3px 4px}
+  body[data-page="dashboard"] .sidebar{width:44px!important;flex-basis:44px!important;padding:4px 2px!important;overflow:hidden!important}
+  body[data-page="dashboard"] .sidebar .side-title,body[data-page="dashboard"] .sidebar .side-controls,
+  body[data-page="dashboard"] .sidebar .channel-list,body[data-page="dashboard"] .sidebar .lock-panel,
+  body[data-page="dashboard"] .sidebar .group-label,body[data-page="dashboard"] .sidebar .sidenav a span:not(.nav-ic){display:none!important}
+  body[data-page="dashboard"] .sidebar .sidenav a{justify-content:center;padding:7px 2px}
+  body[data-page="dashboard"] .sidebar .side-head:first-of-type{justify-content:center}
+}
+@media (max-width:999px) and (min-width:801px){
+  .main{padding:8px}
+  body[data-page="dashboard"] .sidebar{width:44px!important;flex-basis:44px!important;padding:4px 2px!important;overflow:hidden!important}
+  body[data-page="dashboard"] .sidebar .side-title,body[data-page="dashboard"] .sidebar .side-controls,
+  body[data-page="dashboard"] .sidebar .channel-list,body[data-page="dashboard"] .sidebar .lock-panel,
+  body[data-page="dashboard"] .sidebar .group-label,body[data-page="dashboard"] .sidebar .sidenav a span:not(.nav-ic){display:none!important}
+  body[data-page="dashboard"] .sidebar .sidenav a{justify-content:center;padding:7px 2px}
+  .form-grid{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+  .modal-box{width:min(680px,98vw)}
+}
+@media (max-width:800px){
+  .topbar{height:38px;flex:0 0 38px}
+  .sidebar-mask{inset:38px 0 0}
+  .sidebar{top:38px!important}
+  .main{padding:7px}
+  body[data-page="dashboard"] .main{padding:3px 4px}
+  .page-head h1{font-size:16px}
+  .card{padding:10px}
+  .modal{padding:8px}
+  .modal-box{width:min(680px,100%);max-height:94dvh}
+  .modal-box.wide{width:100%}
+  .table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .row.wrap{gap:6px}
+  .toolbar.dash-toolbar{gap:6px 10px}
+}
+@media (max-width:560px){
+  .topbar{height:36px;flex:0 0 36px;gap:4px;padding:0 5px}
+  .sidebar-mask{inset:36px 0 0}
+  .sidebar{top:36px!important;width:min(86vw,260px)!important}
+  .top-select{height:24px}
+  #channel-quick{max-width:78px}
+  .topactions .top-select{max-width:86px}
+  #theme-select{display:none}
+  #lang-select{max-width:60px}
+  .dash-bar{height:32px;flex:0 0 32px}
+  .dash-more-menu{width:calc(100vw - 8px);right:0;max-height:calc(100dvh - 80px)}
+  .more-grid{grid-template-columns:repeat(auto-fit,minmax(96px,1fr))}
+  .modal{padding:0}
+  .modal-box,.modal-box.wide{width:100vw;max-width:100vw;max-height:100dvh;border-radius:0;border-left:0;border-right:0;padding:10px 12px}
+  .modal-actions{padding-bottom:env(safe-area-inset-bottom,0)}
+  .form-grid{grid-template-columns:1fr}
+  .kv-grid{grid-template-columns:96px 1fr;font-size:12px}
+  .page-head h1{font-size:15px}
+  .card{padding:8px;border-radius:8px}
+  .main{padding:5px}
+  body[data-page="dashboard"] .main{padding:2px 3px}
+  .term{font-size:12px}
+  .help-content{padding:6px 8px}
+  .help-html pre{font-size:11px}
+  .btn{padding:4px 7px}
+  .btn.small{padding:2px 6px}
+}
+@media (max-width:380px){
+  .brand{display:none}
+  #channel-quick{max-width:72px}
+  #lang-select{display:none}
+  .dash-bar{gap:3px}
+  .quick-toggle{padding:1px 4px;font-size:10px}
+}
+/* 矮窗口：压缩顶部/工具条/状态栏，给终端留足高度 */
+@media (max-height:720px){
+  .topbar{height:36px;flex:0 0 36px}
+  .sidebar-mask{inset:36px 0 0}
+  .sidebar{top:36px!important}
+  .dash-bar{height:30px;flex:0 0 30px}
+  .term-foot{height:17px;flex:0 0 17px;min-height:17px;font-size:10.5px}
+  .term-foot .stream-hint,.term-foot .statusbar{height:17px;line-height:17px;font-size:10.5px}
+  .dash-more-menu{top:32px;max-height:calc(100dvh - 76px)}
+  .modal-box{max-height:96dvh}
+  .page-head{margin-bottom:6px}
+  .card{margin-bottom:8px}
+  .help-html pre{max-height:220px}
+}
+@media (max-height:560px){
+  .topbar{height:32px;flex:0 0 32px}
+  .sidebar-mask{inset:32px 0 0}
+  .sidebar{top:32px!important}
+  .dash-bar{height:28px;flex:0 0 28px}
+  .term-foot{height:15px;flex:0 0 15px;min-height:15px;font-size:10px}
+  .term-foot .stream-hint,.term-foot .statusbar{height:15px;line-height:15px;font-size:10px}
+  .term-foot .stream-hint span:not(.stream-dot){display:none}
+  .term-foot .statusbar span:not(:first-child):not(:last-child){display:none}
+  .dash-more-menu{top:30px;max-height:calc(100dvh - 40px)}
+  .logo{width:20px;height:20px;font-size:13px}
+  .icon-btn{width:24px;height:24px}
+  .modal-box{max-height:98dvh}
+  .modal-body{max-height:calc(98dvh - 104px)}
+}
+@media (max-height:420px) and (max-width:900px){
+  .topbar{height:30px;flex:0 0 30px}
+  .sidebar-mask{inset:30px 0 0}
+  .sidebar{top:30px!important}
+  body[data-page="dashboard"] .dash-bar{height:26px;flex-basis:26px}
+}
+/* 极矮窗口（横屏/小平板）：无论宽度都把侧栏切为抽屉，确保会话区 ≥80% 面积 */
+@media (max-height:480px){
+  .menu-btn{display:inline-flex}
+  .sidebar-mask{inset:30px 0 0}
+  .sidebar{position:fixed;left:-270px;top:30px;bottom:0;width:260px!important;flex-basis:260px!important;z-index:40;padding:8px 8px 16px!important;overflow:auto!important}
+  body.drawer-open .sidebar{left:0;box-shadow:4px 0 18px rgba(0,0,0,.45)}
+  body.side-collapsed .sidebar .side-head{display:flex!important}
+  body.side-collapsed .sidebar .side-title{display:inline!important}
+  body.side-collapsed .sidebar .side-controls,body.side-collapsed .sidebar .channel-list,body.side-collapsed .sidebar .lock-panel,body.side-collapsed .sidebar .group-label{display:flex!important}
+  body.side-collapsed .sidebar .sidenav a{justify-content:flex-start;padding:5px 8px;gap:7px}
+  body.side-collapsed .sidebar .sidenav a span:not(.nav-ic){display:inline!important}
+  body.side-collapsed #btn-collapse{transform:none}
+  .main,body[data-page="dashboard"] .main{padding:1px 3px!important}
+  body[data-page="dashboard"] .main{display:flex;flex-direction:column;overflow:hidden}
+  body[data-page="dashboard"] .dash{gap:2px}
+}
+@media (max-width:560px){
+  .term-foot .stream-hint{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms!important;transition-duration:.001ms!important}
+}

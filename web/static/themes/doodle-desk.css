@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: doodle-desk · 涂鸦桌面
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: light;
+  --bg: #fff3d6;
+  --bg-panel: #fffaf0;
+  --bg-side: #fff1cc;
+  --bg-hover: rgba(211,84,0,0.18);
+  --bg-term: #3b2a1e;
+  --fg: #3b2a1e;
+  --fg-dim: #7a5c45;
+  --border: #4a3728;
+  --accent: #d35400;
+  --accent-fg: #ffffff;
+  --accent-2: #27ae60;
+  --term-fg: #ffe8b8;
+  --input-bg: #fff;
+  --ok: #27ae60;
+  --warn: #f39c12;
+  --err: #c0392b;
+  --radius: 10px;
+  --radius-sm: 8px;
+}

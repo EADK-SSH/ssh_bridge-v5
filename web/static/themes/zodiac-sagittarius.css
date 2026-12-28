@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: zodiac-sagittarius · 射手座·箭矢橙
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: dark;
+  --bg: #283593;
+  --bg-panel: #1e2766;
+  --bg-side: #12185a;
+  --bg-hover: rgba(255,152,0,0.18);
+  --bg-term: #0d1240;
+  --fg: #e8eaf6;
+  --fg-dim: #c5cae9;
+  --border: rgba(255,183,77,.3);
+  --accent: #ff9800;
+  --accent-fg: #04131c;
+  --accent-2: #81c784;
+  --term-fg: #c5cae9;
+  --input-bg: #1e2766;
+  --ok: #81c784;
+  --warn: #ffd54f;
+  --err: #ef9a9a;
+  --radius: 6px;
+  --radius-sm: 5px;
+}

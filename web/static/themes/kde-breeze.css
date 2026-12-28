@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: kde-breeze · KDE Breeze
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: dark;
+  --bg: #31363b;
+  --bg-panel: #31363b;
+  --bg-side: #2a2e32;
+  --bg-hover: rgba(61,174,233,0.18);
+  --bg-term: #1b1d1f;
+  --fg: #eff0f1;
+  --fg-dim: #a8a9ab;
+  --border: rgba(255,255,255,.1);
+  --accent: #3daee9;
+  --accent-fg: #ffffff;
+  --accent-2: #27ae60;
+  --term-fg: #eff0f1;
+  --input-bg: #232629;
+  --ok: #27ae60;
+  --warn: #f67400;
+  --err: #da4453;
+  --radius: 4px;
+  --radius-sm: 3px;
+}

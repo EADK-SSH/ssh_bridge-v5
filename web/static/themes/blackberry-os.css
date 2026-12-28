@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: blackberry-os · BlackBerry OS
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: dark;
+  --bg: #222;
+  --bg-panel: #2e2e2e;
+  --bg-side: #141414;
+  --bg-hover: rgba(221,34,34,0.18);
+  --bg-term: #0a0a0a;
+  --fg: #e8e8e8;
+  --fg-dim: #999;
+  --border: rgba(255,255,255,.12);
+  --accent: #dd2222;
+  --accent-fg: #ffffff;
+  --accent-2: #44aa44;
+  --term-fg: #ccc;
+  --input-bg: #2e2e2e;
+  --ok: #44aa44;
+  --warn: #ddaa22;
+  --err: #dd2222;
+  --radius: 3px;
+  --radius-sm: 2px;
+}

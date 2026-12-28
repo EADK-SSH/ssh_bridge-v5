@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: gnome-adwaita · GNOME Adwaita
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: light;
+  --bg: #f6f5f4;
+  --bg-panel: #ffffff;
+  --bg-side: #f6f5f4;
+  --bg-hover: rgba(53,132,228,0.18);
+  --bg-term: #1e1e1e;
+  --fg: #241f31;
+  --fg-dim: #5e5c64;
+  --border: rgba(0,0,0,.12);
+  --accent: #3584e4;
+  --accent-fg: #ffffff;
+  --accent-2: #2ec27e;
+  --term-fg: #e8e8e8;
+  --input-bg: #fff;
+  --ok: #2ec27e;
+  --warn: #e5a50a;
+  --err: #e01b24;
+  --radius: 8px;
+  --radius-sm: 6px;
+}

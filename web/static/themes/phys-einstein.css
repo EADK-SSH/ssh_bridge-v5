@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: phys-einstein · 相对论时空
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: dark;
+  --bg: #0a0a20;
+  --bg-panel: #12122a;
+  --bg-side: #050510;
+  --bg-hover: rgba(130,177,255,0.18);
+  --bg-term: #020208;
+  --fg: #e8eaf6;
+  --fg-dim: #9fa8da;
+  --border: rgba(100,180,255,.25);
+  --accent: #82b1ff;
+  --accent-fg: #04131c;
+  --accent-2: #69f0ae;
+  --term-fg: #d6f1ff;
+  --input-bg: #12122a;
+  --ok: #69f0ae;
+  --warn: #ffd740;
+  --err: #ff5252;
+  --radius: 12px;
+  --radius-sm: 10px;
+}

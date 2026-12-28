@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: dotmatrix-green · 针式点阵
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: dark;
+  --bg: #101a0c;
+  --bg-panel: #142018;
+  --bg-side: #0a1208;
+  --bg-hover: rgba(136,204,85,0.18);
+  --bg-term: #050805;
+  --fg: #b8e090;
+  --fg-dim: #6a9a50;
+  --border: rgba(120,200,80,.3);
+  --accent: #88cc55;
+  --accent-fg: #04131c;
+  --accent-2: #88cc55;
+  --term-fg: #88cc55;
+  --input-bg: #142018;
+  --ok: #88cc55;
+  --warn: #ccbb44;
+  --err: #cc6655;
+  --radius: 0px;
+  --radius-sm: 0px;
+}

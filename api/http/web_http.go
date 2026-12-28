@@ -140,10 +140,14 @@ func (s *Server) handleWebUI(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotFound, "not found")
 		return
 	}
-	// 只允许单层静态文件名（本 UI 无子目录资源）
+	// 允许单层静态文件名，以及 themes/<主题ID>.css 独立主题样式（每个主题一份 CSS）。
 	if strings.Contains(raw, "/") {
-		WriteError(w, http.StatusNotFound, "not found")
-		return
+		parts := strings.Split(raw, "/")
+		if len(parts) != 2 || parts[0] != "themes" || !strings.HasSuffix(parts[1], ".css") ||
+			!schema.IsValidTheme(strings.TrimSuffix(parts[1], ".css")) {
+			WriteError(w, http.StatusNotFound, "not found")
+			return
+		}
 	}
 	if s.opts.WebFS == nil {
 		WriteError(w, http.StatusNotFound, "not found")
@@ -720,16 +724,17 @@ func (s *Server) serveHelp(w http.ResponseWriter, r *http.Request, channel strin
 	ops := s.Operations()
 	base := s.baseURL(r)
 	fragment := r.URL.Query().Get("fragment") == "1"
+	noops := r.URL.Query().Get("noops") == "1"
 	var body string
 	if htmlMode {
 		if fragment {
-			body = helpBodyHTML(ops, channel, base, true)
+			body = s.buildHelpBodyHTMLOpts(ops, channel, base, !noops)
 		} else {
-			body = helpHTML(ops, channel, base)
+			body = s.buildHelpHTML(ops, channel, base)
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	} else {
-		body = helpMarkdown(ops, channel, base)
+		body = s.buildHelpMarkdownOpts(ops, channel, base, !noops)
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	}
 	w.Header().Set("Cache-Control", "no-cache")

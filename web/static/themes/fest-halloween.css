@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: fest-halloween · 万圣南瓜
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: dark;
+  --bg: #2d1400;
+  --bg-panel: #2a1608;
+  --bg-side: #1a0a00;
+  --bg-hover: rgba(255,109,0,0.18);
+  --bg-term: #0d0500;
+  --fg: #ffe0b2;
+  --fg-dim: #ffcc80;
+  --border: rgba(255,152,0,.35);
+  --accent: #ff6d00;
+  --accent-fg: #ffffff;
+  --accent-2: #9ccc65;
+  --term-fg: #ffab40;
+  --input-bg: #2a1608;
+  --ok: #9ccc65;
+  --warn: #ffb300;
+  --err: #d500f9;
+  --radius: 6px;
+  --radius-sm: 5px;
+}

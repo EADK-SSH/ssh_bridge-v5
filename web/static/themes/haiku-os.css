@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: haiku-os · Haiku OS
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: light;
+  --bg: #e4dcc4;
+  --bg-panel: #f4ecdc;
+  --bg-side: #e4dcc4;
+  --bg-hover: rgba(255,215,0,0.18);
+  --bg-term: #303018;
+  --fg: #303018;
+  --fg-dim: #605840;
+  --border: #8a8060;
+  --accent: #ffd700;
+  --accent-fg: #04131c;
+  --accent-2: #338833;
+  --term-fg: #f0e8d0;
+  --input-bg: #fff;
+  --ok: #338833;
+  --warn: #cc9900;
+  --err: #cc3333;
+  --radius: 4px;
+  --radius-sm: 3px;
+}

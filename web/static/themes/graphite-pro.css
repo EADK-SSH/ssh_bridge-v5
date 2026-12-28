@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: graphite-pro · 石墨专业
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: dark;
+  --bg: #232a33;
+  --bg-panel: rgba(18, 22, 29, 0.82);
+  --bg-side: rgba(20,25,33,.74);
+  --bg-hover: rgba(96,165,250,0.18);
+  --bg-term: #0d1117;
+  --fg: #eef2f7;
+  --fg-dim: #a3afc0;
+  --border: rgba(92, 103, 122, 0.28);
+  --accent: #60a5fa;
+  --accent-fg: #ffffff;
+  --accent-2: #34d399;
+  --term-fg: #e2e8f0;
+  --input-bg: rgba(18, 22, 29, 0.9);
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --err: #fb7185;
+  --radius: 10px;
+  --radius-sm: 8px;
+}

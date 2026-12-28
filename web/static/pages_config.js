@@ -320,19 +320,48 @@
       });
       schemaCard.appendChild(filter);
       var groupsWrap = el("div", { class: "schema-groups" });
-      (rs.data.groups || []).forEach(function (g) {
-        var details = el("details", { class: "schema-group", open: false });
-        details.appendChild(el("summary", { text: schemaGroupLabel(g) + " · " + t("schema_fields_count", { n: (g.fields || []).length }) }));
-        var grid = el("div", { class: "form-grid" });
+      // 字典分组（boards / ssh / relays）的字段 path 使用 "*"；这里按当前配置中的
+      // 每个实例展开为具体路径 <集合>.<实例名>.<字段>，避免把字面量 "*" 写进配置。
+      function expandWildcardFields(g) {
+        var out = [];
         (g.fields || []).forEach(function (f) {
-          var actualPath = f.path || f.name || "";
+          var rawPath = f.path || f.name || "";
+          if (!rawPath) return;
+          if (rawPath.indexOf(".*.") < 0) {
+            var p = rawPath;
+            if (getVal(fullSnap, p) === undefined && g.group && getVal(fullSnap, g.group + "." + p) !== undefined) p = g.group + "." + p;
+            out.push(Object.assign({}, f, { _path: p }));
+            return;
+          }
+          var fp = rawPath.indexOf(g.group + ".") === 0 ? rawPath : g.group + "." + rawPath;
+          var parts = fp.split(".*.");
+          if (parts.length !== 2) return;
+          var coll = fullSnap[parts[0]];
+          if (!coll || typeof coll !== "object" || Array.isArray(coll)) return;
+          var suffix = parts[1];
+          Object.keys(coll).sort().forEach(function (key) {
+            var nf = Object.assign({}, f, { _path: parts[0] + "." + key + "." + suffix, label: (f.label || suffix) + " · " + key });
+            if (suffix === "name") nf._readonly = true;
+            out.push(nf);
+          });
+        });
+        return out;
+      }
+      (rs.data.groups || []).forEach(function (g) {
+        var expandedFields = expandWildcardFields(g);
+        var details = el("details", { class: "schema-group", open: false });
+        details.appendChild(el("summary", { text: schemaGroupLabel(g) + " · " + t("schema_fields_count", { n: expandedFields.length }) }));
+        var grid = el("div", { class: "form-grid" });
+        expandedFields.forEach(function (f) {
+          var actualPath = f._path || f.path || f.name || "";
           if (!actualPath) return;
-          if (getVal(fullSnap, actualPath) === undefined && g.group && getVal(fullSnap, g.group + "." + actualPath) !== undefined) actualPath = g.group + "." + actualPath;
           var cur = getVal(fullSnap, actualPath);
           var typ = String(f.type || "str").toLowerCase();
           var control = null, kind = "str", inner = null, sensitive = !!f.sensitive;
           var dv = cur !== undefined ? cur : f.default;
-          if (typ === "bool" || typ === "boolean") {
+          if (f._readonly) {
+            kind = "ro"; control = el("div", { class: "code-preview", text: String(cur != null ? cur : "—") });
+          } else if (typ === "bool" || typ === "boolean") {
             kind = "bool"; control = SB.checkbox(!!dv, ""); inner = control.querySelector("input");
           } else if (Array.isArray(f.enum) && f.enum.length) {
             kind = "enum"; control = SB.select(dv != null ? String(dv) : (f.enum[0] != null ? String(f.enum[0]) : ""), f.enum.map(function (v) { return { value: String(v), label: String(v) }; })); inner = control;
@@ -347,7 +376,7 @@
           } else {
             // 复杂类型在原始 JSON 中编辑，这里展示当前值
             var preview = dv === undefined ? "" : (typeof dv === "object" ? JSON.stringify(dv) : String(dv));
-            control = el("div", { class: "code-preview", text: preview.length > 120 ? preview.slice(0, 120) + "…" : preview });
+            control = el("div", {}, [el("div", { class: "code-preview", text: preview.length > 120 ? preview.slice(0, 120) + "…" : preview }), el("div", { class: "muted small", text: t("complex_edit_raw") })]);
           }
           var fieldLabel = schemaFieldLabel(f, actualPath) + (f.unit ? " (" + f.unit + ")" : "");
           var fieldHelp = schemaHelpText(f);
@@ -489,7 +518,7 @@
   function getVal(obj, path) { return SB.getPath(obj, path); }
 
   function renderUICard(card) {
-    var themeSel = SB.select(S.ui.theme, S.themes.map(function (x) { return { value: x, label: x }; }));
+    var themeSel = SB.select(S.ui.theme, S.themes.map(function (x) { return { value: x, label: (S.themeNames && S.themeNames[x]) || x }; }));
     var langSel = SB.select(S.ui.lang === "en" ? "en" : "zh-CN", [{ value: "zh-CN", label: "中文" }, { value: "en", label: "English" }]);
     var navSel = SB.select(S.ui.nav_open || "same", ["same", "blank", "browser"]);
     var denSel = SB.select(S.ui.density || "comfortable", [{ value: "comfortable", label: t("comfortable") }, { value: "compact", label: t("compact") }]);
@@ -591,7 +620,25 @@
     var tableBox = el("div", {}, [el("div", { class: "muted", text: t("loading") })]);
     var pathLabel = el("div", { class: "path-bar" });
     var toolbar = el("div", { class: "row wrap" });
-    container.appendChild(toolbar); container.appendChild(pathLabel); container.appendChild(tableBox);
+    var dropHint = opts.canUpload ? el("div", { class: "muted drop-hint", text: t("drop_hint") }) : null;
+    container.appendChild(toolbar); container.appendChild(pathLabel);
+    if (dropHint) container.appendChild(dropHint);
+    container.appendChild(tableBox);
+    if (opts.canUpload) {
+      // 拖拽多文件直接上传到当前目录（与 V4 一致的人工操作入口）
+      container.classList.add("file-dropzone");
+      var dragDepth = 0;
+      container.addEventListener("dragenter", function (ev) { ev.preventDefault(); dragDepth++; container.classList.add("drop-active"); });
+      container.addEventListener("dragover", function (ev) { ev.preventDefault(); if (ev.dataTransfer) ev.dataTransfer.dropEffect = "copy"; });
+      container.addEventListener("dragleave", function () { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) container.classList.remove("drop-active"); });
+      container.addEventListener("drop", function (ev) {
+        ev.preventDefault(); dragDepth = 0; container.classList.remove("drop-active");
+        var fs = ev.dataTransfer && ev.dataTransfer.files;
+        if (!fs || !fs.length) return;
+        if (fs.length === 1) uploadWithModal(fs[0], joinPath(fs[0].name), load);
+        else uploadMultipartModal(fs, cur, load);
+      });
+    }
 
     function joinPath(name) { return cur ? cur.replace(/\/+$/, "") + "/" + name : name; }
     function parentPath(p) { var parts = p.split("/").filter(Boolean); parts.pop(); return parts.join("/"); }
@@ -640,7 +687,7 @@
           pathLabel.appendChild(el("span", { class: "muted", text: " / " }));
           pathLabel.appendChild(el("button", { class: "btn small", text: sg, onclick: function () { cur = target; load(); } }));
         });
-        pathLabel.appendChild(el("span", { class: "muted", text: " · root " + (r.data.root || "") }));
+        pathLabel.appendChild(el("span", { class: "muted", text: " · root " + (r.data.root || "") + " · " + t("items_count", { n: (r.data.entries || []).length }) }));
         var entries = r.data.entries || [];
         if (cur) entries = [{ name: "..", path: parentPath(cur), is_dir: true, _parent: true }].concat(entries);
         if (!entries.length) { tableBox.appendChild(el("div", { class: "muted pad", text: t("no_files") })); return; }
@@ -785,7 +832,7 @@
     ].forEach(function (x) {
       toolsCard.appendChild(el("button", { class: "btn small", style: "margin:2px 6px 2px 0", text: "⬇ " + x[0], onclick: function () { SB.downloadAuth(x[1], x[0]); } }));
     });
-    renderFileBrowser(filesCard, { mode: "share", canUpload: true, canManage: false });
+    renderFileBrowser(filesCard, { mode: "share", canUpload: true, canManage: true });
   }
 
   // ---------- NFS / TCP / Tunnel ----------

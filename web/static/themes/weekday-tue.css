@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: weekday-tue · 周二推进青
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: light;
+  --bg: #b2dfdb;
+  --bg-panel: #fff;
+  --bg-side: #e0f2f1;
+  --bg-hover: rgba(0,137,123,0.18);
+  --bg-term: #004d40;
+  --fg: #004d40;
+  --fg-dim: #00796b;
+  --border: rgba(0,150,136,.2);
+  --accent: #00897b;
+  --accent-fg: #ffffff;
+  --accent-2: #43a047;
+  --term-fg: #b2dfdb;
+  --input-bg: #fff;
+  --ok: #43a047;
+  --warn: #fb8c00;
+  --err: #e53935;
+  --radius: 8px;
+  --radius-sm: 6px;
+}

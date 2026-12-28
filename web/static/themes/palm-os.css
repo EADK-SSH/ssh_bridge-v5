@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: palm-os · Palm OS
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: light;
+  --bg: #b0c090;
+  --bg-panel: #d8e4b8;
+  --bg-side: #b0c090;
+  --bg-hover: rgba(58,74,24,0.18);
+  --bg-term: #203010;
+  --fg: #203010;
+  --fg-dim: #4a5a2a;
+  --border: #4a5a2a;
+  --accent: #3a4a18;
+  --accent-fg: #ffffff;
+  --accent-2: #2a5a20;
+  --term-fg: #c8d4a8;
+  --input-bg: #e8f0c8;
+  --ok: #2a5a20;
+  --warn: #7a6a10;
+  --err: #6a2010;
+  --radius: 4px;
+  --radius-sm: 3px;
+}

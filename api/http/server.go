@@ -357,7 +357,7 @@ func (s *Server) registerRoutes() {
 		"bearer", "", s.handleActions)
 	s.op("action", "POST", "/action", "执行按钮（commands/relay/script；不过 Agent 锁、不检查 enable、永不 409/423）",
 		"bearer", "", s.handleAction)
-	s.op("relays", "GET/POST", "/relays", "列出继电器；POST op=add/delete/enable/set 管理配置",
+	s.op("relays", "GET/POST", "/relays", "列出继电器；POST op=add/delete/enable/set 管理配置，op=test 对已保存继电器直接输出 ON/OFF/脉冲（不写盘）",
 		"bearer", "", s.handleRelays)
 	s.op("relay_actions", "GET", "/relay-actions", "列出通道的继电器按钮（兼容视图）",
 		"bearer", "", s.handleRelayActions)

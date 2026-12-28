@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: cyber-grid · 赛博网格
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: dark;
+  --bg: #0d1d3a;
+  --bg-panel: rgba(7,14,28,0.84);
+  --bg-side: rgba(9,17,33,.76);
+  --bg-hover: rgba(34,211,238,0.18);
+  --bg-term: #030816;
+  --fg: #ebffff;
+  --fg-dim: #9dd9e4;
+  --border: rgba(45, 212, 191, 0.22);
+  --accent: #22d3ee;
+  --accent-fg: #04131c;
+  --accent-2: #39d98a;
+  --term-fg: #dfffff;
+  --input-bg: rgba(7,14,28,.92);
+  --ok: #39d98a;
+  --warn: #f0b429;
+  --err: #ff6b6b;
+  --radius: 10px;
+  --radius-sm: 8px;
+}

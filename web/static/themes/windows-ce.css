@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: windows-ce · Windows CE
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: light;
+  --bg: #c0c0c0;
+  --bg-panel: #c0c0c0;
+  --bg-side: #c0c0c0;
+  --bg-hover: rgba(0,0,128,0.18);
+  --bg-term: #000;
+  --fg: #000;
+  --fg-dim: #404040;
+  --border: #808080;
+  --accent: #000080;
+  --accent-fg: #ffffff;
+  --accent-2: #008000;
+  --term-fg: #c0c0c0;
+  --input-bg: #fff;
+  --ok: #008000;
+  --warn: #808000;
+  --err: #800000;
+  --radius: 0px;
+  --radius-sm: 0px;
+}

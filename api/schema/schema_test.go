@@ -714,11 +714,11 @@ func TestDirResolutionAndUISettings(t *testing.T) {
 	if ui["theme"] != "aurora" || ui["nav_open"] != "same" {
 		t.Fatalf("UI 默认值不对: %v", ui)
 	}
-	if err := st.UpdateUISettings(map[string]any{"nav_open": "blank", "theme": "ocean"}, "2026-12-27T10:00:00Z"); err != nil {
+	if err := st.UpdateUISettings(map[string]any{"nav_open": "blank", "theme": "ocean-breeze"}, "2026-12-27T10:00:00Z"); err != nil {
 		t.Fatalf("UpdateUISettings 失败: %v", err)
 	}
 	ui = st.UISettings()
-	if ui["nav_open"] != "blank" || ui["theme"] != "ocean" || ui["updated_at"] != "2026-12-27T10:00:00Z" {
+	if ui["nav_open"] != "blank" || ui["theme"] != "ocean-breeze" || ui["updated_at"] != "2026-12-27T10:00:00Z" {
 		t.Fatalf("UI 设置未持久化: %v", ui)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "ui_settings.json")); err != nil {

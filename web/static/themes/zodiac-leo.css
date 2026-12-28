@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: zodiac-leo · 狮子座·金辉
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: dark;
+  --bg: #4e342e;
+  --bg-panel: #4e342e;
+  --bg-side: #2c1814;
+  --bg-hover: rgba(255,193,7,0.18);
+  --bg-term: #1a0e0a;
+  --fg: #fff8e1;
+  --fg-dim: #ffe082;
+  --border: rgba(255,213,79,.35);
+  --accent: #ffc107;
+  --accent-fg: #04131c;
+  --accent-2: #aed581;
+  --term-fg: #ffe082;
+  --input-bg: #4e342e;
+  --ok: #aed581;
+  --warn: #ff9800;
+  --err: #ff7043;
+  --radius: 12px;
+  --radius-sm: 10px;
+}

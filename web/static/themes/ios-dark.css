@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: ios-dark · iOS 深色
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: dark;
+  --bg: #1c1c1e;
+  --bg-panel: #1c1c1e;
+  --bg-side: #000;
+  --bg-hover: rgba(10,132,255,0.18);
+  --bg-term: #000;
+  --fg: #fff;
+  --fg-dim: rgba(235,235,245,.6);
+  --border: rgba(84,84,88,.65);
+  --accent: #0a84ff;
+  --accent-fg: #ffffff;
+  --accent-2: #30d158;
+  --term-fg: #f2f2f7;
+  --input-bg: #2c2c2e;
+  --ok: #30d158;
+  --warn: #ffd60a;
+  --err: #ff453a;
+  --radius: 12px;
+  --radius-sm: 10px;
+}

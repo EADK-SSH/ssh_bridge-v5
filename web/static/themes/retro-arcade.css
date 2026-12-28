@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: retro-arcade · 复古街机
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: dark;
+  --bg: #2e1452;
+  --bg-panel: rgba(27,9,42,0.84);
+  --bg-side: rgba(31,11,47,.76);
+  --bg-hover: rgba(245,158,11,0.18);
+  --bg-term: #14051f;
+  --fg: #fff8cf;
+  --fg-dim: #e8cc8e;
+  --border: rgba(236, 72, 153, 0.2);
+  --accent: #f59e0b;
+  --accent-fg: #04131c;
+  --accent-2: #39d98a;
+  --term-fg: #fff4b8;
+  --input-bg: rgba(27,9,42,.92);
+  --ok: #39d98a;
+  --warn: #f0b429;
+  --err: #ff6b6b;
+  --radius: 10px;
+  --radius-sm: 8px;
+}

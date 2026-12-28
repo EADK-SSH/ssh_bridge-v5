@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: gameboy-lcd · Game Boy 液晶
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: light;
+  --bg: #8bac0f;
+  --bg-panel: #9bbc0f;
+  --bg-side: #8bac0f;
+  --bg-hover: rgba(15,56,15,0.18);
+  --bg-term: #0f380f;
+  --fg: #0f380f;
+  --fg-dim: #306230;
+  --border: #0f380f;
+  --accent: #0f380f;
+  --accent-fg: #ffffff;
+  --accent-2: #306230;
+  --term-fg: #d6f1ff;
+  --input-bg: #9bbc0f;
+  --ok: #306230;
+  --warn: #0f380f;
+  --err: #0f380f;
+  --radius: 4px;
+  --radius-sm: 3px;
+}

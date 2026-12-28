@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: aurora · 极光云幕
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: dark;
+  --bg: #07111f;
+  --bg-panel: #0e1a2d;
+  --bg-side: #0a1627;
+  --bg-hover: #172a45;
+  --bg-term: #050c17;
+  --fg: #e6eefb;
+  --fg-dim: #8ea3c0;
+  --border: #22344f;
+  --accent: #4cc9f0;
+  --accent-fg: #04131c;
+  --accent-2: #39d98a;
+  --term-fg: #d6f1ff;
+  --input-bg: #081426;
+  --ok: #39d98a;
+  --warn: #f0b429;
+  --err: #ff6b6b;
+  --radius: 10px;
+  --radius-sm: 7px;
+}

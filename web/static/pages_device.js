@@ -334,13 +334,46 @@
       var baud = SB.input(rel.baudrate != null ? rel.baudrate : 9600, { type: "number" });
       var inv = SB.checkbox(!!rel.io_inverted, t("io_inverted"));
       var delay = SB.input(rel.post_write_delay_ms != null ? rel.post_write_delay_ms : 100, { type: "number" });
-      var form = el("div", {}, [el("div", { class: "form-grid" }, [
+      // 串口候选：把本机枚举到的串口挂到三个输入框的 datalist 上，也允许手填路径/COM 口
+      var dlPort = el("datalist", { id: "relay-ports-dl" });
+      port.setAttribute("list", "relay-ports-dl"); lp.setAttribute("list", "relay-ports-dl"); wp.setAttribute("list", "relay-ports-dl");
+      SB.api("/serial/ports").then(function (rr) {
+        if (rr.status === 200 && Array.isArray(rr.data)) rr.data.forEach(function (p) {
+          var v = p && (p.path || p.device); if (v) dlPort.appendChild(el("option", { value: v }));
+        });
+      });
+      var form = el("div", {}, [dlPort, el("div", { class: "form-grid" }, [
         SB.field(t("relay_name"), nameInp, { name: "name" }), SB.field(t("enable"), en, { name: "enable" }),
         SB.field(t("relay_port"), port, { name: "port" }), SB.field(t("relay_linux_port"), lp, { name: "linux_port" }),
         SB.field(t("relay_windows_port"), wp, { name: "windows_port" }), SB.field(t("relay_channels"), chn, { name: "relay_channels" }),
         SB.field(t("baudrate"), baud, { name: "baudrate" }), SB.field(t("io_inverted"), inv, { name: "io_inverted" }),
         SB.field(t("post_write_delay"), delay, { name: "post_write_delay_ms" })
       ]), SB.formMsg()]);
+      if (index >= 0) {
+        // 直接硬件自检：不写盘，按已保存的继电器配置输出 ON/OFF/脉冲（V4 同名功能）
+        var testCh = SB.input(1, { type: "number", attrs: { min: "1", max: String(rel.relay_channels || 1) } });
+        var testHold = SB.input(1.0, { type: "number", attrs: { min: "0.1", max: "30", step: "0.1" } });
+        function relayTest(mode, btn) {
+          var cn = parseInt(testCh.value, 10) || 1;
+          var maxCh = parseInt(rel.relay_channels, 10) || 1;
+          if (cn < 1 || cn > maxCh) { SB.toast(t("relay_channel_range", { n: maxCh })); return; }
+          var hd = parseFloat(testHold.value); if (!(hd > 0)) hd = 1.0;
+          return SB.exclusive(btn, function () {
+            return SB.api("/relays", { method: "POST", body: { op: "test", name: rel.name, channel: cn, mode: mode, hold_seconds: hd } }).then(function (rr) {
+              if (rr.status === 200) SB.toast(t("relay_test_ok", { name: rel.name, ch: cn, mode: mode })); else SB.toast(SB.jerr(rr));
+            });
+          });
+        }
+        form.appendChild(el("div", { class: "card-sub", text: t("relay_test_note") }));
+        form.appendChild(el("div", { class: "form-grid" }, [
+          SB.field(t("test_channel"), testCh, { name: "test_channel" }), SB.field(t("hold_seconds"), testHold, { name: "test_hold" })
+        ]));
+        form.appendChild(el("div", { class: "row" }, [
+          el("button", { class: "btn small", type: "button", text: t("mode_on"), onclick: function () { relayTest("on", this); } }),
+          el("button", { class: "btn small", type: "button", text: t("mode_off"), onclick: function () { relayTest("off", this); } }),
+          el("button", { class: "btn small primary", type: "button", text: t("mode_pulse"), onclick: function () { relayTest("pulse", this); } })
+        ]));
+      }
       SB.openModal({
         title: index >= 0 ? t("relay_edit") : t("relay_add"), body: form, okText: t("save"),
         onOk: function () {
@@ -634,6 +667,7 @@
     function loadHelp() {
       function helpUrl(fmt) {
         var extra = fmt === "html" ? "&fragment=1" : "";
+        extra += "&noops=1";
         if (chSel.value) return "/agent-help/" + encodeURIComponent(chSel.value) + "?format=" + fmt + extra;
         return "/agent-help?format=" + fmt + extra;
       }

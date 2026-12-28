@@ -147,6 +147,7 @@ func (s *Server) handleConfigSchema(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"groups":      schema.All(s.opts.Store.Env()),
 		"themes":      schema.WebThemes(),
+		"theme_names": schema.ThemeLabels(),
 		"theme_count": len(schema.WebThemes()),
 	})
 }

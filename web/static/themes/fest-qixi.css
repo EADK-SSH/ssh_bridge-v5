@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: fest-qixi · 七夕星河
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: dark;
+  --bg: #1a1040;
+  --bg-panel: #1e1545;
+  --bg-side: #0a0620;
+  --bg-hover: rgba(186,104,200,0.18);
+  --bg-term: #050210;
+  --fg: #f3e5f5;
+  --fg-dim: #ce93d8;
+  --border: rgba(186,104,200,.3);
+  --accent: #ba68c8;
+  --accent-fg: #ffffff;
+  --accent-2: #80cbc4;
+  --term-fg: #e1bee7;
+  --input-bg: #1e1545;
+  --ok: #80cbc4;
+  --warn: #ffcc80;
+  --err: #f48fb1;
+  --radius: 12px;
+  --radius-sm: 10px;
+}

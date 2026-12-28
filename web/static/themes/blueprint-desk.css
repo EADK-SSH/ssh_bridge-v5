@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: blueprint-desk · 蓝图工台
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: dark;
+  --bg: #0e3558;
+  --bg-panel: rgba(12,48,82,.88);
+  --bg-side: rgba(10,40,70,.9);
+  --bg-hover: rgba(126,200,255,0.18);
+  --bg-term: #071e33;
+  --fg: #e6f4ff;
+  --fg-dim: #8eb9d8;
+  --border: rgba(160,210,255,.28);
+  --accent: #7ec8ff;
+  --accent-fg: #04131c;
+  --accent-2: #7dffa3;
+  --term-fg: #d7ecff;
+  --input-bg: #0c2f4f;
+  --ok: #7dffa3;
+  --warn: #ffe082;
+  --err: #ff8a80;
+  --radius: 0px;
+  --radius-sm: 0px;
+}

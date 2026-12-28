@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: fest-valentine · 情人节粉
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: light;
+  --bg: #f8bbd0;
+  --bg-panel: rgba(255,255,255,.9);
+  --bg-side: rgba(252,228,236,.9);
+  --bg-hover: rgba(233,30,99,0.18);
+  --bg-term: #4a0020;
+  --fg: #880e4f;
+  --fg-dim: #ad1457;
+  --border: rgba(233,30,99,.2);
+  --accent: #e91e63;
+  --accent-fg: #ffffff;
+  --accent-2: #66bb6a;
+  --term-fg: #f8bbd0;
+  --input-bg: #fff;
+  --ok: #66bb6a;
+  --warn: #ffb74d;
+  --err: #e53935;
+  --radius: 16px;
+  --radius-sm: 14px;
+}

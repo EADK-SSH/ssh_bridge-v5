@@ -1,0 +1,23 @@
+/* SSH Bridge v5 theme: deep-ocean · 深海潜航
+   本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
+:root {
+  color-scheme: dark;
+  --bg: #00203d;
+  --bg-panel: rgba(0,40,70,.85);
+  --bg-side: rgba(0,28,52,.9);
+  --bg-hover: rgba(0,180,255,0.18);
+  --bg-term: #000f1c;
+  --fg: #d9f1ff;
+  --fg-dim: #7eb6d6;
+  --border: rgba(80,180,255,.25);
+  --accent: #00b4ff;
+  --accent-fg: #ffffff;
+  --accent-2: #40e0c0;
+  --term-fg: #b8e6ff;
+  --input-bg: #00284d;
+  --ok: #40e0c0;
+  --warn: #ffd166;
+  --err: #ff7a90;
+  --radius: 14px;
+  --radius-sm: 12px;
+}
