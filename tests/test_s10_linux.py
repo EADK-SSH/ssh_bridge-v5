@@ -580,7 +580,7 @@ def main() -> int:
                     wait_started = True
                     def do_wait():
                         wait_box["r"] = inst.req("POST", "/wait", {
-                            "board": "SER_A", "mode": "text", "pattern": "LONG PROGRESS 10/18",
+                            "board": "SER_A", "mode": "text", "pattern": "LONG PROGRESS 8/18",
                             "since": last_cursor, "epoch": last_ep, "timeout_ms": 60000}, timeout=65)
                     threading.Thread(target=do_wait, daemon=True).start()
                 time.sleep(1.0)

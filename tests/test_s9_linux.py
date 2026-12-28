@@ -1140,10 +1140,17 @@ http.server.ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
         # =====================================================================
         def l13_tunnel_ui_security():
             s, _, _, raw = inst.req("GET", "/tunnel")
-            # /tunnel 页面可能是 HTML 静态壳，也可能走 webPages；检查 js 含公网暴露提示与确认
+            # /tunnel 页面是 SPA 壳，风险提示/文案由 /webui 下静态 JS（core.js/pages_config.js）提供并渲染到页面。
             s2, _, _, js = inst.req("GET", "/webui/app.js")
             assert s == 200 and b"Tunnel" in raw, s
-            assert s2 == 200 and "公网暴露".encode() in js and "确认".encode() in js, (s2, len(js))
+            assert s2 == 200
+            js_all = []
+            for asset in ("core.js", "pages_config.js", "app.js"):
+                sa, _, _, body = inst.req("GET", f"/webui/{asset}")
+                assert sa == 200 and len(body) > 0, (asset, sa)
+                js_all.append(body)
+            js = b"\n".join(js_all)
+            assert "公网暴露".encode() in js and "确认".encode() in js, (s2, len(js))
             assert b"web.require_token" in js or b"require_token" in js
             # /api/help 不公开 Tunnel 操作
             s, _, help_json, _ = inst.req("GET", "/api/help")

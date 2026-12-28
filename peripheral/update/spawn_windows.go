@@ -1,6 +1,7 @@
 //go:build windows
 
 package update
+
 import (
 	"os"
 	"os/exec"
@@ -10,12 +11,12 @@ import (
 
 func spawnUpdater(path string, args []string, workDir string) error {
 	_ = os.MkdirAll(filepath.Join(workDir, "work"), 0755)
-	logf, err := os.OpenFile(filepath.Join(workDir, "work", "update.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
+	logf, err := os.OpenFile(filepath.Join(workDir, "work", "updater.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
 	if err != nil {
 		logf = nil
 	}
 	cmd := exec.Command(path, args...)
-	cmd.Env = append(os.Environ(), "SSH_BRIDGE_WORK_DIR="+workDir, "SSH_BRIDGE_LOG_FILE="+filepath.Join(workDir, "work", "update.log"))
+	cmd.Env = append(os.Environ(), "SSH_BRIDGE_WORK_DIR="+workDir, "SSH_BRIDGE_LOG_FILE="+filepath.Join(workDir, "work", "updater.log"))
 	cmd.Stdout = logf
 	cmd.Stderr = logf
 	cmd.SysProcAttr = &syscall.SysProcAttr{
