@@ -75,26 +75,30 @@ func (s *Server) registerWebRoutes() {
 				WriteError(w, http.StatusNotFound, "not found")
 				return
 			}
-			shell := ""
-			if s.opts.ShellHTML != nil {
-				shell = s.opts.ShellHTML()
-			}
-			page := strings.ReplaceAll(shell, "__TITLE__", html.EscapeString(pg.Title))
-			page = strings.ReplaceAll(page, "__PAGE__", pg.Page)
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.Header().Set("Cache-Control", "no-cache")
-			w.Header().Set("X-Content-Type-Options", "nosniff")
-			w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:")
-			w.WriteHeader(http.StatusOK)
-			if r.Method != http.MethodHead {
-				_, _ = io.WriteString(w, page)
-			}
+			s.writeWebShell(w, r, pg.Page, pg.Title)
 		})
 	}
 	s.rt.HandlePrefix("/webui/", s.handleWebUI)
 	s.rt.HandlePrefix("/agent-help/", func(w http.ResponseWriter, r *http.Request) { s.handleHelpDynamic(w, r, "/agent-help/") })
 	s.rt.HandlePrefix("/help/", func(w http.ResponseWriter, r *http.Request) { s.handleHelpDynamic(w, r, "/help/") })
 	s.rt.HandlePrefix("/docs/", func(w http.ResponseWriter, r *http.Request) { s.handleHelpDynamic(w, r, "/docs/") })
+}
+
+func (s *Server) writeWebShell(w http.ResponseWriter, r *http.Request, page, title string) {
+	shell := ""
+	if s.opts.ShellHTML != nil {
+		shell = s.opts.ShellHTML()
+	}
+	pageHTML := strings.ReplaceAll(shell, "__TITLE__", html.EscapeString(title))
+	pageHTML = strings.ReplaceAll(pageHTML, "__PAGE__", page)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:")
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		_, _ = io.WriteString(w, pageHTML)
+	}
 }
 
 func contentTypeFor(name string) string {
@@ -637,10 +641,8 @@ func helpMarkdown(ops []help.Operation, channel, base string) string {
 	return b.String()
 }
 
-func helpHTML(ops []help.Operation, channel, base string) string {
+func helpBodyHTML(ops []help.Operation, channel, base string) string {
 	var b strings.Builder
-	b.WriteString("<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><title>SSH Bridge v5 Agent 手册</title>")
-	b.WriteString("<style>body{font:14px/1.55 system-ui,'Microsoft YaHei',sans-serif;max-width:1080px;margin:24px auto;padding:0 16px;color:#17243a}pre,code{font-family:Consolas,monospace}table{border-collapse:collapse;width:100%}th,td{border:1px solid #d4deea;padding:4px 6px;text-align:left;font-size:12.5px}pre{background:#0b1724;color:#d6f1ff;padding:10px;border-radius:6px;overflow:auto}</style></head><body>")
 	b.WriteString("<h1>SSH Bridge v5 Agent 手册</h1>")
 	if channel != "" {
 		b.WriteString("<h2>当前通道：" + html.EscapeString(channel) + "</h2><pre>" + html.EscapeString(
@@ -660,8 +662,14 @@ func helpHTML(ops []help.Operation, channel, base string) string {
 	b.WriteString("<tr><td>板网 TCP 转发</td><td>桥 → 板卡 22</td><td>桥代替 Agent 连接板卡网段的 TCP 服务</td><td>是（/tcp_forward/*）</td></tr>")
 	b.WriteString("<tr><td>Tunnel</td><td>桥 → 公网</td><td>把桥的 HTTP 服务与可选入站 SSH 映射到公网，风险最高</td><td>否：不列入公开操作，仅由人工在网页/桌面确认后手动启停，重启不自动恢复</td></tr>")
 	b.WriteString("</tbody></table>")
-	b.WriteString("<p><a href=\"/api/help\">/api/help</a> · <a href=\"/operations\">/operations</a> · <a href=\"/agent-help?format=md\">Markdown 原文</a></p></body></html>")
+	b.WriteString("<p><a href=\"/api/help\">/api/help</a> · <a href=\"/operations\">/operations</a> · <a href=\"/agent-help?format=md\">Markdown 原文</a></p>")
 	return b.String()
+}
+
+func helpHTML(ops []help.Operation, channel, base string) string {
+	return "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><title>SSH Bridge v5 Agent 手册</title>" +
+		"<style>body{font:14px/1.55 system-ui,'Microsoft YaHei',sans-serif;max-width:1080px;margin:24px auto;padding:0 16px;color:#17243a}pre,code{font-family:Consolas,monospace}table{border-collapse:collapse;width:100%}th,td{border:1px solid #d4deea;padding:4px 6px;text-align:left;font-size:12.5px}pre{background:#0b1724;color:#d6f1ff;padding:10px;border-radius:6px;overflow:auto}</style></head><body>" +
+		helpBodyHTML(ops, channel, base) + "</body></html>"
 }
 
 func wantsHTML(r *http.Request) (htmlMode bool, ok bool) {
@@ -698,9 +706,14 @@ func (s *Server) serveHelp(w http.ResponseWriter, r *http.Request, channel strin
 	}
 	ops := s.Operations()
 	base := s.baseURL(r)
+	fragment := r.URL.Query().Get("fragment") == "1"
 	var body string
 	if htmlMode {
-		body = helpHTML(ops, channel, base)
+		if fragment {
+			body = helpBodyHTML(ops, channel, base)
+		} else {
+			body = helpHTML(ops, channel, base)
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	} else {
 		body = helpMarkdown(ops, channel, base)
@@ -715,6 +728,13 @@ func (s *Server) serveHelp(w http.ResponseWriter, r *http.Request, channel strin
 }
 
 func (s *Server) handleAgentHelp(w http.ResponseWriter, r *http.Request) {
+	// 浏览器地址栏/链接直接打开裸 /agent-help（或 /help、/docs 别名）时进入 Web UI
+	// 手册页；脚本/Agent 客户端默认仍得到 Markdown，显式 format=html 得到独立 HTML。
+	if r.URL.RawQuery == "" && strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Mode")), "navigate") &&
+		s.webEnabled() && s.opts.ShellHTML != nil {
+		s.writeWebShell(w, r, "agent-help", "Agent 手册 · SSH Bridge")
+		return
+	}
 	q := r.URL.Query()
 	var board, link, name string
 	if v := strings.TrimSpace(q.Get("board")); v != "" {

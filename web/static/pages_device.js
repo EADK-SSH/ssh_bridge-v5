@@ -617,8 +617,9 @@
     var renderedHtml = "";
     function loadHelp() {
       function helpUrl(fmt) {
-        if (chSel.value) return "/agent-help/" + encodeURIComponent(chSel.value) + "?format=" + fmt;
-        return "/agent-help?format=" + fmt;
+        var extra = fmt === "html" ? "&fragment=1" : "";
+        if (chSel.value) return "/agent-help/" + encodeURIComponent(chSel.value) + "?format=" + fmt + extra;
+        return "/agent-help?format=" + fmt + extra;
       }
       SB.api(helpUrl("html")).then(function (r) {
         if (r.status === 200) renderedHtml = r.text || ""; else renderedHtml = "<pre>" + SB.jerr(r).replace(/[<>&]/g, function (c) { return { "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]; }) + "</pre>";

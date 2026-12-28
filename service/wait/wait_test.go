@@ -138,8 +138,8 @@ func TestStartTextMatch(t *testing.T) {
 			t.Fatalf("resp=%v", resp)
 		}
 		out, _ := resp["output"].(string)
-		if !strings.Contains(out, "booting") {
-			t.Fatalf("output missing matched text: %q", out)
+		if out != "hello\nboot" {
+			t.Fatalf("output should stop at matched text, got %q", out)
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("wait timeout")
@@ -234,9 +234,9 @@ func TestRunExpectWaitSendAndMatch(t *testing.T) {
 		s := string(b)
 		switch {
 		case strings.Contains(s, "root"):
-			go func() { time.Sleep(15 * time.Millisecond); dev.inject("Password:") }()
+			go func() { time.Sleep(15 * time.Millisecond); dev.inject("\r\nPassword:") }()
 		case strings.Contains(s, "admin"):
-			go func() { time.Sleep(15 * time.Millisecond); dev.inject("root@board:~# ") }()
+			go func() { time.Sleep(15 * time.Millisecond); dev.inject("\r\nroot@board:~# ") }()
 		}
 	}
 	steps := []Step{
