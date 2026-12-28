@@ -30,6 +30,7 @@
       locks_remaining: "剩余", unlock_confirm: "确认释放该 Agent 锁？", unlocked: "已解锁", keys_placeholder: "按键序列，如 <enter><ctrl-c>hello",
       once: "仅发送一次", duration: "持续秒数", interval: "间隔秒数", send: "发送", keys_sent: "按键序列已提交",
       serial_ports_title: "本机串口列表", no_serial_ports: "未发现串口", use_this: "使用", scan_title: "局域网扫描结果", scan_running: "扫描中…",
+      expand_side: "展开侧栏", help_content: "手册正文", scan_host_ip: "本机 IP", scan_alias: "别名", scan_http_port: "HTTP 端口", scan_discovery: "发现服务", scan_state_running: "运行中", scan_state_stopped: "未运行", scan_state_disabled: "已关闭", scan_error_label: "错误", scan_candidates: "候选板卡", scan_no_candidates: "未发现候选板卡", scan_channels: "通道摘要", scan_capabilities: "能力摘要", scan_copy_addr: "复制地址", scan_add_channel: "添加 SSH 通道", scan_address: "地址", scan_source: "来源", name_required: "请填写名称", scan_raw: "原始 JSON", scan_source_local: "本机", scan_source_discovered: "发现", scan_discoverable: "可发现", scan_buttons: "按钮", scan_udp_ports: "UDP 端口",
       add_channel_hint: "添加后自动写入配置并热应用。", open_serial_done: "已打开串口", close_serial_done: "已关闭串口", reconnect_done: "已触发重连",
       config_saved: "配置已保存", confirm_stop: "确认停止该服务？", confirm_delete_item: "确认删除 {name}？",
       sendfile_progress: "发送进度", sending: "发送中…", send_done: "发送完成", send_failed: "发送失败", protocol_only_raw: "SSH Link 仅支持 raw",
@@ -37,7 +38,7 @@
       upload_title: "上传文件", upload_done: "上传完成", upload_failed: "上传失败", upload_canceled: "已取消上传", md5_ok: "MD5 校验通过", md5_mismatch: "MD5 不一致",
       basic_config: "基础配置", ui_prefs: "界面偏好", schema_config: "完整 Schema 配置", raw_config: "原始 JSON 配置", feedback: "问题反馈",
       system_update: "系统升级", reload_config: "重新加载配置", macros: "宏（JSON 数组）", density: "密度", nav_open: "导航打开方式",
-      compact: "紧凑", comfortable: "舒适", feedback_kind: "类型", feedback_contact: "联系方式（可选）", feedback_text: "反馈内容", submit_feedback: "提交反馈",
+      compact: "紧凑", comfortable: "舒适", feedback_kind: "类型", feedback_contact: "联系方式（可选）", feedback_text: "反馈内容", submit_feedback: "提交反馈", feedback_required: "请填写反馈内容", feedback_too_long: "反馈内容不能超过 1800 个字符", schema_fields_count: "{n} 个字段",
       check_update: "检查更新", force_update: "强制升级", update_channel: "更新通道（可选）", update_force: "强制重新下载安装", update_status: "升级状态",
       config_path: "配置文件路径", work_dir: "工作目录", log_dir: "日志目录", http_port: "HTTP 端口", alias: "别名",
       inbound_ssh: "共享入站 SSH", board_net: "板卡网段", agent_net: "Agent 网段", cidr: "CIDR", host_ip: "本机 IP",
@@ -133,6 +134,7 @@
       locks_remaining: "remaining", unlock_confirm: "Release this Agent lock?", unlocked: "Unlocked", keys_placeholder: "Key tokens, e.g. <enter><ctrl-c>hello",
       once: "Once", duration: "Duration (s)", interval: "Interval (s)", send: "Send", keys_sent: "Key sequence submitted",
       serial_ports_title: "Local serial ports", no_serial_ports: "No serial ports found", use_this: "Use", scan_title: "LAN scan result", scan_running: "Scanning…",
+      expand_side: "Expand sidebar", help_content: "Help content", scan_host_ip: "Host IP", scan_alias: "Alias", scan_http_port: "HTTP port", scan_discovery: "Discovery service", scan_state_running: "Running", scan_state_stopped: "Not running", scan_state_disabled: "Disabled", scan_error_label: "Error", scan_candidates: "Candidate boards", scan_no_candidates: "No candidate boards found", scan_channels: "Channel summary", scan_capabilities: "Capabilities", scan_copy_addr: "Copy address", scan_add_channel: "Add SSH channel", scan_address: "Address", scan_source: "Source", name_required: "Name is required", scan_raw: "Raw JSON", scan_source_local: "Local", scan_source_discovered: "Discovered", scan_discoverable: "Discoverable", scan_buttons: "Buttons", scan_udp_ports: "UDP port",
       add_channel_hint: "Saved to config and hot-applied immediately.", open_serial_done: "Serial opened", close_serial_done: "Serial closed", reconnect_done: "Reconnect triggered",
       config_saved: "Config saved", confirm_stop: "Stop this service?", confirm_delete_item: "Delete {name}?",
       sendfile_progress: "Transfer progress", sending: "Sending…", send_done: "Sent", send_failed: "Send failed", protocol_only_raw: "SSH Link supports raw only",
@@ -140,7 +142,7 @@
       upload_title: "Upload file", upload_done: "Upload complete", upload_failed: "Upload failed", upload_canceled: "Upload canceled", md5_ok: "MD5 verified", md5_mismatch: "MD5 mismatch",
       basic_config: "Basic config", ui_prefs: "UI preferences", schema_config: "Full schema config", raw_config: "Raw JSON config", feedback: "Feedback",
       system_update: "System update", reload_config: "Reload config", macros: "Macros (JSON array)", density: "Density", nav_open: "Navigation open mode",
-      compact: "Compact", comfortable: "Comfortable", feedback_kind: "Kind", feedback_contact: "Contact (optional)", feedback_text: "Feedback", submit_feedback: "Submit feedback",
+      compact: "Compact", comfortable: "Comfortable", feedback_kind: "Kind", feedback_contact: "Contact (optional)", feedback_text: "Feedback", submit_feedback: "Submit feedback", feedback_required: "Please enter feedback", feedback_too_long: "Feedback must be 1800 characters or fewer", schema_fields_count: "{n} fields",
       check_update: "Check update", force_update: "Force update", update_channel: "Update channel (optional)", update_force: "Force re-download/install", update_status: "Update status",
       config_path: "Config file", work_dir: "Work dir", log_dir: "Log dir", http_port: "HTTP port", alias: "Alias",
       inbound_ssh: "Inbound SSH", board_net: "Board network", agent_net: "Agent network", cidr: "CIDR", host_ip: "Host IP",
@@ -629,7 +631,7 @@
       if (state.ui.nav_open === "blank") { a.target = "_blank"; a.rel = "noopener"; } else { a.removeAttribute("target"); }
     });
     var cur = document.body.dataset.page || "dashboard";
-    document.querySelectorAll(".sidenav a").forEach(function (a) { a.classList.toggle("active", a.dataset.page === cur); });
+    document.querySelectorAll(".sidenav a").forEach(function (a) { a.classList.toggle("active", a.dataset.page === cur); a.title = a.textContent.trim(); });
     document.querySelectorAll(".topnav a").forEach(function (a) { a.classList.toggle("active", a.dataset.nav === cur); });
     document.querySelectorAll("[data-title-i18n]").forEach(function (n) { n.title = t(n.getAttribute("data-title-i18n")); n.setAttribute("aria-label", n.title); });
     document.querySelectorAll("[data-aria-i18n]").forEach(function (n) { n.setAttribute("aria-label", t(n.getAttribute("data-aria-i18n"))); });

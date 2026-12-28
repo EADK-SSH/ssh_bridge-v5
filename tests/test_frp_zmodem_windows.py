@@ -294,15 +294,15 @@ allowPorts = [{{ start = 28000, end = 28999 }}, {{ single = {FRP_HTTP_REMOTE} }}
         # WZM-W01 Windows 侧 ZMODEM 协议单测（纯 Go，不依赖 sz.exe）
         # ==================================================================
         def wzm_01_go_protocol():
-            zmodem_src = os.path.join(ROOT, "service", "sendfile", "zmodem.go")
-            sendfile_src = os.path.join(ROOT, "service", "sendfile", "sendfile.go")
+            zmodem_src = os.path.join(ROOT, "peripheral", "xfer", "zmodem.go")
+            sendfile_src = os.path.join(ROOT, "peripheral", "xfer", "sendfile.go")
             assert os.path.isfile(zmodem_src) and os.path.getsize(zmodem_src) > 8000, zmodem_src
             for fp in (zmodem_src, sendfile_src):
                 txt = open(fp, encoding="utf-8").read()
                 assert "sz.exe" not in txt.lower(), f"{fp} 仍引用 sz.exe"
             for name in ("sendfile_zmodem_windows.go", "sendfile_zmodem_other.go"):
-                assert not os.path.exists(os.path.join(ROOT, "service", "sendfile", name)), name
-            r = subprocess.run([GO_EXE, "test", "./service/sendfile", "-run", "TestZmodem", "-count=1", "-v"],
+                assert not os.path.exists(os.path.join(ROOT, "peripheral", "xfer", name)), name
+            r = subprocess.run([GO_EXE, "test", "./peripheral/xfer", "-run", "TestZmodem", "-count=1", "-v"],
                                cwd=ROOT, capture_output=True, text=True, timeout=180)
             assert r.returncode == 0, (r.returncode, r.stdout[-2000:], r.stderr[-1000:])
             assert "PASS" in r.stdout and "FAIL" not in r.stdout, r.stdout[-2000:]

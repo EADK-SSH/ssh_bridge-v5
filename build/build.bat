@@ -59,6 +59,24 @@ if errorlevel 1 goto :fail
 if errorlevel 1 goto :fail
 set "GOOS="
 set "GOARCH="
+rem ---- Windows 原生桌面端（MinGW Win32 C++/C，全静态链接）----
+set "MINGW=C:\msys64\mingw64"
+if defined SBV5_MINGW set "MINGW=%SBV5_MINGW%"
+set "MINGW_MAKE=%MINGW%\bin\mingw32-make.exe"
+if not exist "%MINGW_MAKE%" (
+  echo [build] missing MinGW make: %MINGW_MAKE%  ^(set SBV5_MINGW if installed elsewhere^)
+  goto :fail
+)
+set "PATH=%MINGW%\bin;C:\msys64\usr\bin;%PATH%"
+set "SHX=C:/msys64/usr/bin/sh.exe"
+if not exist "%SHX%" set "SHX=sh"
+if exist "%OUT%\.desktop-build\desktop_version.h" del /q "%OUT%\.desktop-build\desktop_version.h"
+set "OUT_FWD=%OUT:\=/%"
+echo [build] windows desktop %VER%
+"%GOEXE%" run .\tools\genschema
+if errorlevel 1 goto :fail
+"%MINGW_MAKE%" -C desktop -j2 SHELL=%SHX% OUTDIR=%OUT_FWD% SB_DESKTOP_VERSION=%VER%
+if errorlevel 1 goto :fail
 set "STAGE=%OUT%\.stage-win"
 if exist "%STAGE%" rmdir /s /q "%STAGE%"
 mkdir "%STAGE%"
@@ -66,6 +84,7 @@ copy /Y "%OUT%\ssh_bridge_manager.exe" "%STAGE%\" >nul
 copy /Y "%OUT%\ssh_bridge_updater.exe" "%STAGE%\" >nul
 copy /Y "%OUT%\eadk-tunnel.exe" "%STAGE%\" >nul
 copy /Y "%OUT%\eadk-nfsd.exe" "%STAGE%\" >nul
+copy /Y "%OUT%\ssh_bridge_desktop.exe" "%STAGE%\" >nul
 "%GOEXE%" run .\tools\packrelease -dir "%STAGE%" -platform windows -arch x64 -version %VER% -out "%OUT%\ssh_bridge_manager-windows-x64-%VER%.zip"
 if errorlevel 1 goto :fail
 rmdir /s /q "%STAGE%"

@@ -305,13 +305,15 @@
             f.style.display = match ? "" : "none"; if (match) any = true;
           });
           d.style.display = (!q || any) ? "" : "none";
+          if (q && any && !d.open) { d.open = true; d.dataset.qopened = "1"; }
+          else if (!q && d.dataset.qopened === "1") { d.open = false; delete d.dataset.qopened; }
         });
       });
       schemaCard.appendChild(filter);
       var groupsWrap = el("div", { class: "schema-groups" });
       (rs.data.groups || []).forEach(function (g) {
         var details = el("details", { class: "schema-group", open: false });
-        details.appendChild(el("summary", { text: schemaGroupLabel(g) + " · " + (g.fields || []).length + " fields" }));
+        details.appendChild(el("summary", { text: schemaGroupLabel(g) + " · " + t("schema_fields_count", { n: (g.fields || []).length }) }));
         var grid = el("div", { class: "form-grid" });
         (g.fields || []).forEach(function (f) {
           var actualPath = f.path || f.name || "";
@@ -517,7 +519,11 @@
     card.appendChild(el("div", { class: "row" }, [el("button", { class: "btn primary", text: t("submit_feedback"), onclick: function () {
       return SB.exclusive(this, function () {
         SB.clearFormErrors(card);
-        return SB.api("/feedback", { method: "POST", body: { text: ta.value, kind: kind.value, contact: contact.value } }).then(function (r) {
+        var text = ta.value.trim();
+        var showErr = function (m) { msg.textContent = m; msg.style.display = "block"; try { ta.focus(); } catch (e) {} };
+        if (!text) { showErr(t("feedback_required")); return Promise.resolve(); }
+        if (text.length > 1800) { showErr(t("feedback_too_long")); return Promise.resolve(); }
+        return SB.api("/feedback", { method: "POST", body: { text: text, kind: kind.value, contact: contact.value } }).then(function (r) {
           if (r.status === 200) { SB.toast(t("success")); ta.value = ""; } else SB.setFormError(card, r);
         });
       });
@@ -629,7 +635,7 @@
           } });
           var ops = [];
           if (!e.is_dir && !e._parent) ops.push(el("button", { class: "btn small", text: t("download"), onclick: function () { downloadEntry(e); } }));
-          if (!e._parent) {
+          if (!e._parent && !e.is_dir) {
             ops.push(el("button", { class: "btn small", text: t("md5"), onclick: function () {
               SB.api("/tftp/md5?path=" + encodeURIComponent(p)).then(function (r) {
                 if (r.status !== 200) { SB.toast(SB.jerr(r)); return; }

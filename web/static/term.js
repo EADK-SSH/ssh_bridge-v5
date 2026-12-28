@@ -351,8 +351,8 @@
     if (xtermPromise) return xtermPromise;
     if (window.Terminal) { SB.state.xtermReady = true; SB.state.xtermTried = true; return Promise.resolve(true); }
     xtermPromise = Promise.all([
-      loadCssOnce("https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css"),
-      loadScriptOnce("https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.js", 2000)
+      loadCssOnce("/webui/xterm.css"),
+      loadScriptOnce("/webui/xterm.js", 5000)
     ]).then(function () {
       if (!window.Terminal) throw new Error("no Terminal");
       SB.state.xtermReady = true; SB.state.xtermTried = true; return true;
@@ -414,11 +414,12 @@
     if (!mode || mode === this.mode) return;
     this.mode = mode;
     var raw = this.rawBuf;
-    this.reset();
-    this.feed(transformText(raw, mode), true);
+    try { this.term.reset(); this.term.clear(); this.term.write(transformText(raw, mode)); } catch (e) {}
   };
   XtermAdapter.prototype.setFontSize = function (px) {
-    this.fontSize = px; try { this.term.options.fontSize = px; } catch (e) {}
+    this.fontSize = px;
+    var pre = this.host.querySelector(".term"); if (pre) pre.style.fontSize = px + "px";
+    try { this.term.options.fontSize = px; } catch (e) {}
   };
   XtermAdapter.prototype.setSize = function (cols, rows) {
     if (cols) this.cols = cols; if (rows) this.rows = rows;

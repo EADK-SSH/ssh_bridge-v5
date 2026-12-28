@@ -38,9 +38,34 @@ build_win() {
   GOOS=windows GOARCH="$ARCH" "$GO" build -trimpath -ldflags "$LDFLAGS" -o "$OUT/ssh_bridge_updater.exe" ./cmd/ssh_bridge_updater
   GOOS=windows GOARCH="$ARCH" "$GO" build -trimpath -ldflags "$LDFLAGS" -o "$OUT/eadk-tunnel.exe" ./cmd/eadk-tunnel
   GOOS=windows GOARCH="$ARCH" "$GO" build -trimpath -ldflags "$LDFLAGS" -o "$OUT/eadk-nfsd.exe" ./cmd/eadk-nfsd
+  # Windows 原生桌面端（MinGW Win32，全静态）；Windows 发布 zip 必须包含同版本 ssh_bridge_desktop.exe。
+  MINGW="${MINGW:-C:/msys64/mingw64}"
+  if [ -x "$MINGW/bin/mingw32-make.exe" ]; then
+    DESK_MAKE="$MINGW/bin/mingw32-make.exe"
+  elif command -v mingw32-make >/dev/null 2>&1; then
+    DESK_MAKE="$(command -v mingw32-make)"
+  elif command -v x86_64-w64-mingw32-g++ >/dev/null 2>&1; then
+    DESK_MAKE="$(command -v make)"
+    [ -d /usr/x86_64-w64-mingw32/include ] && MINGW=/usr/x86_64-w64-mingw32
+  else
+    echo "[build] 缺少 MinGW 桌面端工具链（需要 mingw32-make 与 Win32 C++ 编译器）；Windows 完整发布请在 Windows 上运行 build\\build.bat win" >&2
+    exit 1
+  fi
+  if [ -x "$MINGW/bin/mingw32-make.exe" ]; then
+    export PATH="$MINGW/bin:/c/msys64/usr/bin:$PATH"
+  fi
+  if [ -f "C:/msys64/usr/bin/sh.exe" ]; then DESK_SHELL="C:/msys64/usr/bin/sh.exe"; else DESK_SHELL="sh"; fi
+  OUT_MAKE="$OUT"
+  if command -v cygpath >/dev/null 2>&1; then OUT_MAKE="$(cygpath -m "$OUT")"; fi
+  rm -f "$OUT/.desktop-build/desktop_version.h"
+  echo "[build] windows desktop $VER"
+  "$GO" run ./tools/genschema
+  "$DESK_MAKE" -C desktop -j2 SHELL="$DESK_SHELL" OUTDIR="$OUT_MAKE" SB_DESKTOP_VERSION="$VER" \
+    MINGW="$MINGW"
   STAGE="$OUT/.stage-windows-$ALABEL"
   rm -rf "$STAGE"; mkdir -p "$STAGE"
-  cp "$OUT/ssh_bridge_manager.exe" "$OUT/ssh_bridge_updater.exe" "$OUT/eadk-tunnel.exe" "$OUT/eadk-nfsd.exe" "$STAGE/"
+  cp "$OUT/ssh_bridge_manager.exe" "$OUT/ssh_bridge_updater.exe" "$OUT/eadk-tunnel.exe" "$OUT/eadk-nfsd.exe" \
+     "$OUT/ssh_bridge_desktop.exe" "$STAGE/"
   "$GO" run ./tools/packrelease -dir "$STAGE" -platform windows -arch "$ALABEL" -version "$VER" \
     -out "$OUT/ssh_bridge_manager-windows-$ALABEL-$VER.zip"
   rm -rf "$STAGE"

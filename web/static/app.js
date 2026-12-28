@@ -140,9 +140,17 @@
   }
   function openDrawer() { document.body.classList.add("drawer-open"); var mk = $("sidebar-mask"); if (mk) mk.hidden = false; }
   function closeDrawer() { document.body.classList.remove("drawer-open"); var mk = $("sidebar-mask"); if (mk) mk.hidden = true; }
+  function syncCollapseBtn() {
+    var b = $("btn-collapse"); if (!b) return;
+    var collapsed = document.body.classList.contains("side-collapsed");
+    var key = collapsed ? "expand_side" : "collapse_side";
+    b.setAttribute("data-title-i18n", key);
+    b.title = t(key); b.setAttribute("aria-label", b.title);
+  }
   function toggleSidebarCollapse() {
     document.body.classList.toggle("side-collapsed");
     localStorage.setItem("sb_side_collapsed", document.body.classList.contains("side-collapsed") ? "1" : "0");
+    syncCollapseBtn();
   }
 
   function bindChrome() {
@@ -151,11 +159,15 @@
       SB.saveUI({ lang: e.target.value }).then(function () {
         if (document.body.dataset.page === "dashboard" && SB.Dash && SB.Dash.reloadForLanguage) SB.Dash.reloadForLanguage();
         else renderPage();
+        refreshStatus();
       });
     });
     $("btn-fullscreen").addEventListener("click", function () {
-      if (document.fullscreenElement) document.exitFullscreen();
-      else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+      try {
+        var p = document.fullscreenElement ? document.exitFullscreen() : (document.documentElement.requestFullscreen && document.documentElement.requestFullscreen());
+        if (p && p.catch) p.catch(function () { SB.toast(t("fullscreen_failed")); });
+        else if (!document.fullscreenElement && !document.documentElement.requestFullscreen) SB.toast(t("fullscreen_failed"));
+      } catch (e) { SB.toast(t("fullscreen_failed")); }
     });
     $("btn-menu").addEventListener("click", function () { if (document.body.classList.contains("drawer-open")) closeDrawer(); else openDrawer(); });
     $("btn-collapse").addEventListener("click", toggleSidebarCollapse);
@@ -192,6 +204,7 @@
     });
     window.addEventListener("beforeunload", function () { if (SB.Dash && SB.Dash.cleanup) SB.Dash.cleanup(); });
     if (localStorage.getItem("sb_side_collapsed") === "1" && window.innerWidth >= 800) document.body.classList.add("side-collapsed");
+    syncCollapseBtn();
   }
 
   function renderPage() {

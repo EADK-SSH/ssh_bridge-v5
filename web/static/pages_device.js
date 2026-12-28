@@ -609,7 +609,7 @@
       el("span", { class: "tool-label", text: t("help_context") }), chSel, btnHtml, btnMd,
       el("button", { class: "btn small", text: t("copy"), onclick: function () { SB.copyText(rawMd); } })
     ])]));
-    var helpCard = SB.card(t("help_title"), [helpBox]);
+    var helpCard = SB.card(t("help_content"), [helpBox]);
     var opsCard = SB.card(t("operations_summary"), [el("div", { class: "muted", text: t("loading") })]);
     var curlCard = SB.card(t("curl_examples"), [el("div", { class: "muted", text: t("loading") })]);
     root.appendChild(helpCard); root.appendChild(opsCard); root.appendChild(curlCard);
@@ -630,7 +630,15 @@
     function renderHelpView() {
       SB.clear(helpBox);
       if (viewMode === "md") helpBox.appendChild(el("pre", { class: "help-md", text: rawMd || t("loading") }));
-      else helpBox.appendChild(el("div", { class: "help-html", html: renderedHtml || ("<div class='muted'>" + t("loading") + "</div>") }));
+      else {
+        var hd = el("div", { class: "help-html", html: renderedHtml || ("<div class='muted'>" + t("loading") + "</div>") });
+        [].forEach.call(hd.querySelectorAll("table"), function (tb) {
+          if (tb.parentNode && tb.parentNode.classList && tb.parentNode.classList.contains("table-wrap")) return;
+          var tw = el("div", { class: "table-wrap" });
+          tb.parentNode.insertBefore(tw, tb); tw.appendChild(tb);
+        });
+        helpBox.appendChild(hd);
+      }
       btnHtml.className = "btn small " + (viewMode === "html" ? "primary" : "");
       btnMd.className = "btn small " + (viewMode === "md" ? "primary" : "");
     }

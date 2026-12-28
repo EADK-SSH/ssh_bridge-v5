@@ -1,0 +1,6 @@
+/* Windows resources for ssh_bridge_desktop.exe */
+#define IDI_APPICON 101
+IDI_APPICON ICON "ssh_bridge_desktop.ico"
+
+/* S43：启用 comctl32 v6（视觉样式 + 深色菜单），配合 uxtheme ForceDark 才有菜单栏/弹窗深色 */
+1 24 "sb_desktop.manifest"

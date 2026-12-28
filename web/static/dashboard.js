@@ -503,7 +503,7 @@
       onOk: function () {
         SB.clearFormErrors(wrap);
         var typ = typSel.value, name = nameInp.value.trim();
-        if (!name) { SB.toast(t("name") + " required"); return false; }
+        if (!name) { SB.toast(t("name_required")); return false; }
         var f = formBox._fields, body = { op: "add", type: typ, name: name };
         if (typ === "board") {
           body.serial_device = f.device.value.trim();
@@ -554,9 +554,76 @@
       SB.clear(bodyBox);
       if (r.status !== 200 || !r.data) { bodyBox.appendChild(el("div", { class: "notice error", text: SB.jerr(r) })); return; }
       var d = r.data;
-      var pre = el("pre", { class: "raw", style: "max-height:320px;overflow:auto", text: JSON.stringify(d, null, 2) });
-      bodyBox.appendChild(el("div", { class: "muted", text: "local=" + ((d.local || []).length) + " · discovered=" + ((d.discovered || d.local || []).length) }));
-      bodyBox.appendChild(pre);
+      var disc = d.discovery || {};
+      var discText;
+      if (disc.enable === false) discText = t("scan_state_disabled");
+      else if (disc.running) discText = t("scan_state_running") + (disc.port ? " · " + t("scan_udp_ports") + " " + disc.port + (disc.sshbm_port ? " / " + disc.sshbm_port : "") : "");
+      else discText = t("scan_state_stopped");
+      bodyBox.appendChild(el("div", { class: "kv-grid" }, [
+        el("span", { class: "muted", text: t("scan_host_ip") }), el("code", { text: String(d.host_ip || "-") }),
+        el("span", { class: "muted", text: t("scan_alias") }), el("span", { text: String(d.alias || "-") }),
+        el("span", { class: "muted", text: t("scan_http_port") }), el("span", { class: "mono", text: String(d.http_port || "-") }),
+        el("span", { class: "muted", text: t("scan_discovery") }), el("span", { text: discText })
+      ]));
+      if (disc.error) bodyBox.appendChild(el("div", { class: "notice error", text: t("scan_error_label") + ": " + disc.error }));
+      var caps = d.capabilities || {};
+      var capBadges = Object.keys(caps).filter(function (k) { return caps[k]; }).map(function (k) { return SB.badge(k, "info"); });
+      bodyBox.appendChild(el("div", { class: "row wrap scan-cap-row" }, [el("span", { class: "muted", text: t("scan_capabilities") + ":" })].concat(capBadges)));
+
+      var cands = Array.isArray(d.candidates) ? d.candidates : [];
+      var candWrap = el("div", { class: "scan-section" }, [el("div", { class: "card-sub", text: t("scan_candidates") + " (" + cands.length + ")" })]);
+      if (!cands.length) candWrap.appendChild(el("div", { class: "muted", text: t("scan_no_candidates") }));
+      else {
+        var tb = el("tbody");
+        cands.forEach(function (c) {
+          var addr = c.host_ip ? (c.host_ip + (c.http_port ? ":" + c.http_port : "")) : "-";
+          var source = c.source === "local" ? t("scan_source_local") : (c.source === "discovered" ? t("scan_source_discovered") : (c.source || "-"));
+          var acts = [el("button", { class: "btn small", text: t("scan_copy_addr"), onclick: function () { SB.copyText(addr); } })];
+          if (c.host_ip) acts.push(el("button", {
+            class: "btn small", text: t("scan_add_channel"), onclick: function () {
+              $("modal").classList.add("hidden");
+              var baseName = String(c.name || c.host_ip || "ssh").replace(/[^A-Za-z0-9_-]/g, "_") + "_ssh";
+              openAddChannelModal({ type: "ssh", name: baseName, target_host: c.host_ip, target_port: 22, auto_open: false });
+            }
+          }));
+          tb.appendChild(el("tr", {}, [
+            el("td", { text: c.name || "-" }), el("td", { text: source }), el("td", { text: c.type || "-" }),
+            el("td", { class: "mono", text: addr }),
+            el("td", {}, [el("div", { class: "row-actions" }, acts)])
+          ]));
+        });
+        candWrap.appendChild(el("div", { class: "table-wrap" }, [el("table", { class: "table" }, [
+          el("thead", {}, [el("tr", {}, [el("th", { text: t("name") }), el("th", { text: t("scan_source") }), el("th", { text: t("type") }), el("th", { text: t("scan_address") }), el("th", { text: t("actions") })])]),
+          tb
+        ])]));
+      }
+      bodyBox.appendChild(candWrap);
+
+      var chs = Array.isArray(d.channels) ? d.channels : [];
+      var chWrap = el("div", { class: "scan-section" }, [el("div", { class: "card-sub", text: t("scan_channels") + " (" + chs.length + ")" })]);
+      if (!chs.length) chWrap.appendChild(el("div", { class: "muted", text: t("none") }));
+      else {
+        var ctb = el("tbody");
+        chs.forEach(function (ch) {
+          var btns = Array.isArray(ch.buttons) ? ch.buttons : [];
+          ctb.appendChild(el("tr", {}, [
+            el("td", { text: ch.name || "-" }), el("td", { text: ch.type || "-" }),
+            el("td", {}, [SB.badge(ch.discoverable === false ? t("disabled") : t("scan_discoverable"), ch.discoverable === false ? "info" : "ok")]),
+            el("td", {}, [btns.length ? el("div", { class: "row wrap" }, btns.map(function (b) {
+              return SB.badge((b.label || b.id || "") + (b.enable === false ? " (" + t("disabled") + ")" : ""), b.enable === false ? "info" : "ok");
+            })) : el("span", { class: "muted", text: t("none") })])
+          ]));
+        });
+        chWrap.appendChild(el("div", { class: "table-wrap" }, [el("table", { class: "table" }, [
+          el("thead", {}, [el("tr", {}, [el("th", { text: t("tool_channel") }), el("th", { text: t("type") }), el("th", { text: t("scan_discoverable") }), el("th", { text: t("scan_buttons") })])]),
+          ctb
+        ])]));
+      }
+      bodyBox.appendChild(chWrap);
+      bodyBox.appendChild(el("details", { class: "raw-details" }, [
+        el("summary", { text: t("scan_raw") }),
+        el("pre", { class: "raw", text: JSON.stringify(d, null, 2) })
+      ]));
     });
   }
 
@@ -725,10 +792,12 @@
     var lock = ch.agent_lock ? t("lock_held") + ":" + ch.agent_lock.session_id : t("no_lock");
     var err = ch.last_shell_error || ch.last_serial_error || "";
     SB.clear(ui.statusBar);
+    var wsKey = S.wsStateKey || "polling";
+    var wsLabel = wsKey === "ready" ? t("ws_ready") : wsKey === "connecting" ? t("connecting") : t("ws_closed");
     var parts = [
-      ch.name || "-", isLink(ch) ? "SSH Link" : "Serial", ch.connected ? t("online") : t("offline"),
+      ch.name || "-", isLink(ch) ? "SSH Link" : t("serial"), ch.connected ? t("online") : t("offline"),
       "RX " + SB.fmtBytes(ch.rx_bytes || 0), "TX " + SB.fmtBytes(ch.tx_bytes || 0),
-      "WS: " + (S.wsState || S.wsStateKey),
+      "WS: " + wsLabel,
       t("encoding") + ":" + (ch.encoding || "utf-8"), "pos:", lock
     ];
     parts.forEach(function (p, i) {

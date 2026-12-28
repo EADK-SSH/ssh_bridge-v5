@@ -54,6 +54,9 @@ func main() {
 		ext = ".exe"
 	}
 	required := []string{"ssh_bridge_manager" + ext, "ssh_bridge_updater" + ext, "eadk-tunnel" + ext, "eadk-nfsd" + ext}
+	if *platform == "windows" {
+		required = append(required, "ssh_bridge_desktop.exe")
+	}
 	for _, n := range required {
 		st, err := os.Stat(filepath.Join(*dir, n))
 		if err != nil || st.IsDir() || st.Size() == 0 {

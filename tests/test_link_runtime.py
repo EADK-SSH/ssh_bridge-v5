@@ -19,19 +19,28 @@ import uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from harness import CaseRunner, Manager, free_port, http_json, tcsession  # noqa: E402
 
-SSH_HOST = "172.16.22.151"
-SSH_PORT = 22
+SSH_HOST = os.environ.get("SBV5_LINK_SSH_HOST", "172.16.22.151")
+SSH_PORT = int(os.environ.get("SBV5_LINK_SSH_PORT", "22"))
 # 专用非 root 账号：测试机 PAM faillock 配置 deny=3 even_deny_root，
 # 故意用错密码测试认证失败时绝不能打锁 root（否则后续正确登录被 PAM 拒绝 60s）。
-SSH_USER = "sbv5test"
-SSH_PASS = "Sbv5Test!2026"
+SSH_USER = os.environ.get("SBV5_LINK_SSH_USER", "sbv5test")
+SSH_PASS = os.environ.get("SBV5_LINK_SSH_PASS", "Sbv5Test!2026")
+SSH_ROOT_PASS = os.environ.get("SBV5_LINK_SSH_ROOT_PASS", "Ncti2023")
 
 
 def reset_faillock():
-    """清掉测试账号的 PAM 失败记录（通过独立 paramiko 会话，使用未受影响的 root）。"""
+    """清掉测试账号的 PAM 失败记录（在 Link 目标机上用独立 root 会话执行）。"""
     try:
-        from remote import Remote, load_remote_config
-        Remote(load_remote_config()).run(f"faillock --user {SSH_USER} --reset")
+        import paramiko
+        c = paramiko.SSHClient()
+        c.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+        c.connect(SSH_HOST, SSH_PORT, "root", SSH_ROOT_PASS, timeout=5)
+        _, out, err = c.exec_command(f"faillock --user {SSH_USER} --reset")
+        out.read()
+        e = err.read().decode("utf-8", "replace").strip()
+        c.close()
+        if e and "not found" not in e.lower():
+            print(f"WARN reset_faillock: {e}")
     except Exception as e:  # noqa: BLE001
         print(f"WARN reset_faillock: {e}")
 
