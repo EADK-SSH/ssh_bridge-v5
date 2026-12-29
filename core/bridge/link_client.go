@@ -978,13 +978,15 @@ func (s *LinkSession) readLoop() {
 				}
 			}
 		case msgReqSuccess, msgReqFail:
+			// 全局请求只有 keepalive 使用：服务端回 Success 或 Failure 都证明连接存活。
+			// 旧 OpenSSH/Dropbear 可能对 keepalive@openssh.com 回 REQUEST_FAILURE，不能据此断链。
 			s.reqMu.Lock()
 			ch := s.replyCh
 			s.replyCh = nil
 			s.reqMu.Unlock()
 			if ch != nil {
 				select {
-				case ch <- pkt[0] == msgReqSuccess:
+				case ch <- true:
 				default:
 				}
 			}

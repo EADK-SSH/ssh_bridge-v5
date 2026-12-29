@@ -225,240 +225,322 @@
     });
   }
 
-  // ---------- Config page ----------
-  function renderConfig(root) {
+// ---------- Config page（选项卡式：一个选项卡=一个配置功能，一屏一个功能） ----------
+  var CONFIG_TABS = [
+    { id: "overview", icon: "◉", label: "总览", type: "custom" },
+    { id: "default", icon: "⚙", label: "基础配置", groups: ["default"] },
+    { id: "boards", icon: "▣", label: "串口通道", groups: ["boards"], inst: "boards" },
+    { id: "ssh", icon: "⇄", label: "SSH Link", groups: ["ssh"], inst: "ssh" },
+    { id: "relays", icon: "⚡", label: "继电器", groups: ["relays"], inst: "relays" },
+    { id: "network", icon: "☍", label: "网络转发", groups: ["board_net", "agent_net", "discovery", "tcp_forward"] },
+    { id: "files", icon: "📁", label: "文件共享", groups: ["tftp", "nfs", "share"] },
+    { id: "access", icon: "⚿", label: "Web/Agent", groups: ["web", "agent", "inbound_ssh"] },
+    { id: "tunnel", icon: "☁", label: "Tunnel", groups: ["tunnel"] },
+    { id: "ui", icon: "🎨", label: "界面偏好", type: "ui" },
+    { id: "raw", icon: "{}", label: "原始 JSON", type: "raw" },
+    { id: "feedback", icon: "✉", label: "反馈", type: "feedback" },
+    { id: "update", icon: "⬆", label: "系统升级", type: "update" }
+  ];
+  var lastConfigTab = "overview";
+  function configTabLabel(tab) {
+    var k = "cfg_tab_" + tab.id;
+    var s = t(k);
+    return (s && s !== k) ? s : tab.label;
+  }
+  function schemaGroupOfData(schema, id) {
+    var list = (schema && schema.groups) || [];
+    for (var i = 0; i < list.length; i++) if (list[i].group === id) return list[i];
+    return { group: id, label: id, fields: [] };
+  }
+  function wildcardSuffix(rawPath, group) {
+    if (!rawPath) return "";
+    var fp = rawPath.indexOf(group + ".") === 0 ? rawPath : group + "." + rawPath;
+    if (fp.indexOf(group + ".*.") === 0) return fp.slice(group.length + 3);
+    return fp;
+  }
+  function renderConfig(root, initialTab) {
+    clearTimers();
     SB.clear(root);
-    root.appendChild(pageHead(t("nav_config"), [refreshBtn(function () { renderConfig(root); })]));
-    var serviceCard = SB.card(t("service_overview"), []);
-    var basicCard = SB.card(t("basic_config"), [el("div", { class: "muted", text: t("loading") })]);
-    var uiCard = SB.card(t("ui_prefs"), []);
-    var schemaCard = SB.card(t("schema_config"), [el("div", { class: "muted", text: t("loading") })]);
-    var rawCard = SB.card(t("raw_config"), [el("div", { class: "muted", text: t("loading") })]);
-    var fbCard = SB.card(t("feedback"), []);
-    var updCard = SB.card(t("system_update"), []);
-    root.appendChild(serviceCard); root.appendChild(basicCard); root.appendChild(uiCard); root.appendChild(schemaCard); root.appendChild(rawCard); root.appendChild(fbCard); root.appendChild(updCard);
+    root.appendChild(pageHead(t("nav_config"), [refreshBtn(function () { renderConfig(root, activeTab); })]));
+    var tabs = CONFIG_TABS.map(function (x) { return x.id; });
+    var activeTab = (initialTab && tabs.indexOf(initialTab) >= 0) ? initialTab : (tabs.indexOf(lastConfigTab) >= 0 ? lastConfigTab : "overview");
+    var schema = null, baseSnap = null, schemaErr = null;
 
-    renderServiceOverview(serviceCard, root);
-    renderUICard(uiCard);
-    renderFeedbackCard(fbCard);
-    renderUpdateCard(updCard);
+    var tabBar = el("div", { class: "config-tabs", role: "tablist", "aria-label": t("nav_config") });
+    var panes = el("div", { class: "config-panes" });
+    root.appendChild(el("div", { class: "config-shell" }, [tabBar, panes]));
 
-    // Basic config
-    SB.api("/config/basic").then(function (r) {
-      SB.clear(basicCard); basicCard.appendChild(el("div", { class: "card-head" }, [el("h2", { text: t("basic_config") })]));
-      if (r.status !== 200 || !r.data) { basicCard.appendChild(notice(t("request_failed") + ": " + SB.jerr(r), "error")); return; }
-      var b = r.data;
-      var ro = el("div", { class: "kv-grid" }, [
-        el("span", { class: "muted", text: t("config_path") }), el("code", { text: b.config_path || "-" }),
-        el("span", { class: "muted", text: t("work_dir") }), el("code", { text: b.work_dir || b.work_dir_cfg || "-" }),
-        el("span", { class: "muted", text: t("log_dir") }), el("code", { text: b.log_dir || b.log_dir_cfg || "-" })
-      ]);
-      var alias = SB.input(b.alias || ""), httpPort = SB.input(b.http_port != null ? b.http_port : "", { type: "number" });
-      var inb = b.inbound_ssh || {};
-      var inbEnable = SB.checkbox(!!inb.enable, t("enable")), inbPort = SB.input(inb.port != null ? inb.port : 2222, { type: "number" });
-      var navSel = SB.select(b.nav_open || S.ui.nav_open || "same", navOptions());
-      var autoDisc = SB.checkbox(!!b.auto_discover_serial, t("auto_discover_serial")), autoFollow = SB.checkbox(!!b.auto_follow_active, t("auto_follow_active"));
-      var bn = b.board_net || {}, an = b.agent_net || {};
-      var bnCidr = SB.input(bn.cidr || ""), bnHost = SB.input(bn.host_ip || "");
-      var anCidr = SB.input(an.cidr || ""), anHost = SB.input(an.host_ip || "");
-      var form = el("div", {}, [
-        ro,
-        el("div", { class: "form-grid" }, [
-          SB.field(t("alias"), alias, { name: "alias" }), SB.field(t("http_port"), httpPort, { name: "http_port" }),
-          SB.field(t("inbound_ssh") + " · " + t("enable"), inbEnable, { name: "inbound_ssh" }), SB.field(t("inbound_ssh") + " · " + t("port"), inbPort, { name: "inbound_ssh.port" }),
-          SB.field(t("nav_open"), navSel, { name: "nav_open" }),
-          SB.field(t("auto_discover_serial"), autoDisc, { name: "auto_discover_serial" }), SB.field(t("auto_follow_active"), autoFollow, { name: "auto_follow_active" }),
-          SB.field(t("board_net") + " · " + t("cidr"), bnCidr, { name: "board_net.cidr" }), SB.field(t("board_net") + " · " + t("host_ip"), bnHost, { name: "board_net.host_ip" }),
-          SB.field(t("agent_net") + " · " + t("cidr"), anCidr, { name: "agent_net.cidr" }), SB.field(t("agent_net") + " · " + t("host_ip"), anHost, { name: "agent_net.host_ip" })
-        ]),
-        SB.formMsg(),
-        el("div", { class: "row" }, [
-          el("button", { class: "btn primary", text: t("save_basic"), onclick: function () {
-            return SB.exclusive(this, function () {
-              SB.clearFormErrors(form);
-              var body = {};
-              if (alias.value !== (b.alias || "")) body.alias = alias.value;
-              if (String(httpPort.value) !== String(b.http_port != null ? b.http_port : "")) body.http_port = parseInt(httpPort.value, 10);
-              var inbObj = { enable: inbEnable.querySelector("input").checked, port: parseInt(inbPort.value, 10) };
-              if (inbObj.enable !== !!inb.enable || inbObj.port !== parseInt(inb.port != null ? inb.port : 2222, 10)) body.inbound_ssh = inbObj;
-              if (navSel.value !== (b.nav_open || "same")) body.nav_open = navSel.value;
-              if (autoDisc.querySelector("input").checked !== !!b.auto_discover_serial) body.auto_discover_serial = autoDisc.querySelector("input").checked;
-              if (autoFollow.querySelector("input").checked !== !!b.auto_follow_active) body.auto_follow_active = autoFollow.querySelector("input").checked;
-              if (bnCidr.value !== (bn.cidr || "") || bnHost.value !== (bn.host_ip || "")) body.board_net = { cidr: bnCidr.value, host_ip: bnHost.value };
-              if (anCidr.value !== (an.cidr || "") || anHost.value !== (an.host_ip || "")) body.agent_net = { cidr: anCidr.value, host_ip: anHost.value };
-              if (!Object.keys(body).length) { SB.toast(t("no_changes")); return; }
-              return SB.api("/config/basic", { method: "POST", body: body }).then(function (rr) {
-                if (rr.status === 200) {
-                  SB.toast(t("config_saved") + (rr.data && rr.data.reload_hint ? " · " + rr.data.reload_hint : ""));
-                  if (body.nav_open) { S.ui.nav_open = body.nav_open; SB.applyUI(); }
-                  renderConfig(root);
-                } else SB.setFormError(form, rr);
-              });
-            });
-          } }),
-          el("button", { class: "btn", text: t("reload_config"), onclick: function () {
-            SB.api("/reload", { method: "POST", body: {} }).then(function (rr) {
-              if (rr.status === 200) {
-                var msg = t("saved") + (rr.data && rr.data.applied ? " · " + rr.data.applied.join(", ") : "") + (rr.data && rr.data.reload_hint ? " · " + rr.data.reload_hint : "");
-                SB.toast(msg, 4000);
-              } else SB.toast(SB.jerr(rr));
-            });
-          } })
-        ])
-      ]);
-      basicCard.appendChild(form);
+    var tabBtns = {}, paneEls = {}, inits = {};
+    CONFIG_TABS.forEach(function (tab) {
+      var btn = el("button", { class: "config-tab", type: "button", role: "tab", id: "cfg-tab-" + tab.id, "aria-controls": "cfg-pane-" + tab.id, "aria-selected": "false", title: configTabLabel(tab) },
+        [el("span", { class: "cfg-tab-ic", text: tab.icon, "aria-hidden": "true" }), el("span", { text: configTabLabel(tab) })]);
+      btn.addEventListener("click", function () { showTab(tab.id); });
+      tabBar.appendChild(btn); tabBtns[tab.id] = btn;
+      var pane = el("div", { class: "config-pane hidden", role: "tabpanel", id: "cfg-pane-" + tab.id, "aria-labelledby": "cfg-tab-" + tab.id, "data-tab": tab.id });
+      panes.appendChild(pane); paneEls[tab.id] = pane;
+      var card = el("div", { class: "card config-card" });
+      var head = el("div", { class: "card-head" }, [el("h2", {}, [el("span", { class: "cfg-head-ic", text: tab.icon, "aria-hidden": "true" }), el("span", { text: configTabLabel(tab) })]), el("span", { class: "spacer" })]);
+      var body = el("div", { class: "config-body" }, [el("div", { class: "muted", text: t("loading") })]);
+      card.appendChild(head); card.appendChild(body); pane.appendChild(card);
+      tab._head = head; tab._body = body;
     });
 
-    // Schema config
-    Promise.all([SB.api("/config/schema"), SB.api("/config/full")]).then(function (ars) {
-      var rs = ars[0], rf = ars[1];
-      SB.clear(schemaCard); schemaCard.appendChild(el("div", { class: "card-head" }, [el("h2", { text: t("schema_config") })]));
-      if (rs.status !== 200 || !rs.data || !rs.data.groups) { schemaCard.appendChild(notice(t("request_failed") + ": " + SB.jerr(rs), "error")); return; }
-      if (rf.status !== 200 || !rf.data) { schemaCard.appendChild(notice(t("request_failed") + ": " + SB.jerr(rf), "error")); return; }
-      S.schema = rs.data;
-      var fullSnap = clone(rf.data);
-      var inputs = {};
-      var formMsg = SB.formMsg();
-      var filter = SB.input("", { placeholder: t("search_fields"), attrs: { "aria-label": t("search_fields") } });
-      filter.addEventListener("input", function () {
-        var q = filter.value.trim().toLowerCase();
-        schemaCard.querySelectorAll(".schema-group").forEach(function (d) {
-          var any = false;
-          d.querySelectorAll(".field").forEach(function (f) {
-            var match = !q || (f.dataset.search || "").indexOf(q) >= 0;
-            f.style.display = match ? "" : "none"; if (match) any = true;
-          });
-          d.style.display = (!q || any) ? "" : "none";
-          if (q && any && !d.open) { d.open = true; d.dataset.qopened = "1"; }
-          else if (!q && d.dataset.qopened === "1") { d.open = false; delete d.dataset.qopened; }
-        });
+    function showTab(id) {
+      activeTab = id; lastConfigTab = id;
+      CONFIG_TABS.forEach(function (tab) {
+        var on = tab.id === id;
+        tabBtns[tab.id].classList.toggle("active", on);
+        tabBtns[tab.id].setAttribute("aria-selected", on ? "true" : "false");
+        tabBtns[tab.id].tabIndex = on ? 0 : -1;
+        paneEls[tab.id].classList.toggle("hidden", !on);
       });
-      schemaCard.appendChild(filter);
-      var groupsWrap = el("div", { class: "schema-groups" });
-      // 字典分组（boards / ssh / relays）的字段 path 使用 "*"；这里按当前配置中的
-      // 每个实例展开为具体路径 <集合>.<实例名>.<字段>，避免把字面量 "*" 写进配置。
-      function expandWildcardFields(g) {
-        var out = [];
-        (g.fields || []).forEach(function (f) {
-          var rawPath = f.path || f.name || "";
-          if (!rawPath) return;
-          if (rawPath.indexOf(".*.") < 0) {
-            var p = rawPath;
-            if (getVal(fullSnap, p) === undefined && g.group && getVal(fullSnap, g.group + "." + p) !== undefined) p = g.group + "." + p;
-            out.push(Object.assign({}, f, { _path: p }));
-            return;
-          }
-          var fp = rawPath.indexOf(g.group + ".") === 0 ? rawPath : g.group + "." + rawPath;
-          var parts = fp.split(".*.");
-          if (parts.length !== 2) return;
-          var coll = fullSnap[parts[0]];
-          if (!coll || typeof coll !== "object" || Array.isArray(coll)) return;
-          var suffix = parts[1];
-          Object.keys(coll).sort().forEach(function (key) {
-            var nf = Object.assign({}, f, { _path: parts[0] + "." + key + "." + suffix, label: (f.label || suffix) + " · " + key });
-            if (suffix === "name") nf._readonly = true;
-            out.push(nf);
-          });
-        });
-        return out;
-      }
-      (rs.data.groups || []).forEach(function (g) {
-        var expandedFields = expandWildcardFields(g);
-        var details = el("details", { class: "schema-group", open: false });
-        details.appendChild(el("summary", { text: schemaGroupLabel(g) + " · " + t("schema_fields_count", { n: expandedFields.length }) }));
-        var grid = el("div", { class: "form-grid" });
-        expandedFields.forEach(function (f) {
-          var actualPath = f._path || f.path || f.name || "";
-          if (!actualPath) return;
-          var cur = getVal(fullSnap, actualPath);
-          var typ = String(f.type || "str").toLowerCase();
-          var control = null, kind = "str", inner = null, sensitive = !!f.sensitive;
-          var dv = cur !== undefined ? cur : f.default;
-          if (f._readonly) {
-            kind = "ro"; control = el("div", { class: "code-preview", text: String(cur != null ? cur : "—") });
-          } else if (typ === "bool" || typ === "boolean") {
-            kind = "bool"; control = SB.checkbox(!!dv, ""); inner = control.querySelector("input");
-          } else if (Array.isArray(f.enum) && f.enum.length) {
-            kind = "enum"; control = SB.select(dv != null ? String(dv) : (f.enum[0] != null ? String(f.enum[0]) : ""), f.enum.map(function (v) { return { value: String(v), label: schemaEnumLabel(f, actualPath, String(v)) }; })); inner = control;
-          } else if (isBaudPath(actualPath)) {
-            kind = "num"; control = SB.baudSelect(dv != null ? dv : 115200); inner = control;
-          } else if (isDatabitsPath(actualPath)) {
-            kind = "num"; control = SB.intSelect(dv != null ? dv : 8, 5, 8, function (n) { return t("bits_n", { n: n }); }); inner = control;
-          } else if (isRelayChannelsPath(actualPath)) {
-            kind = "num"; control = SB.intSelect(dv != null ? dv : 1, 1, 16); inner = control;
-          } else if (isSerialPortPath(actualPath) && (typ === "str" || typ === "string")) {
-            kind = "str"; control = SB.serialPortSelect(dv != null ? String(dv) : "", { optional: /^relays\./.test(actualPath), blankLabel: /(^|\.)(linux_port|windows_port)$/.test(actualPath) ? t("port_fallback") : t("port_optional") }); inner = control;
-          } else if (typ === "int" || typ === "integer" || typ === "number" || typ === "float") {
-            kind = "num"; control = SB.input(dv != null ? dv : "", { type: "number" }); inner = control;
-          } else if (typ === "str" || typ === "string" || typ === "secret" || typ === "password") {
-            kind = "str"; control = SB.input(dv != null ? String(dv) : "", { type: sensitive ? "password" : "text" }); inner = control;
-            if (sensitive) {
-              var eye = el("button", { class: "btn small", type: "button", text: t("show"), onclick: function () { var show = inner.type === "password"; inner.type = show ? "text" : "password"; eye.textContent = show ? t("hide") : t("show"); } });
-              control = el("div", { class: "inline-control" }, [inner, eye]);
-            }
-          } else {
-            // 复杂类型在原始 JSON 中编辑，这里展示当前值
-            var preview = dv === undefined ? "" : (typeof dv === "object" ? JSON.stringify(dv) : String(dv));
-            control = el("div", {}, [el("div", { class: "code-preview", text: preview.length > 120 ? preview.slice(0, 120) + "…" : preview }), el("div", { class: "muted small", text: t("complex_edit_raw") })]);
-          }
-          var fieldLabel = schemaFieldLabel(f, actualPath) + (f.unit ? " (" + f.unit + ")" : "");
-          var fieldHelp = schemaHelpText(f);
-          var fEl = SB.field(fieldLabel, control, { name: actualPath, help: fieldHelp });
-          fEl.dataset.search = ((actualPath || "") + " " + (f.label || "") + " " + fieldLabel + " " + (f.help || "") + " " + fieldHelp + " " + (g.group || "") + " " + (g.label || "")).toLowerCase();
-          grid.appendChild(fEl);
-          if (inner) inputs[actualPath] = { kind: kind, inp: inner, orig: cur, sensitive: sensitive, def: dv };
-        });
-        details.appendChild(grid);
-        groupsWrap.appendChild(details);
+      if (inits[id]) { var fn = inits[id]; delete inits[id]; fn(); }
+    }
+    tabBar.addEventListener("keydown", function (ev) {
+      if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight") return;
+      var i = tabs.indexOf(activeTab), n = tabs.length;
+      var ni = ev.key === "ArrowRight" ? (i + 1) % n : (i - 1 + n) % n;
+      showTab(tabs[ni]); tabBtns[tabs[ni]].focus(); ev.preventDefault();
+    });
+
+    // ---------- 自定义选项卡（按需加载） ----------
+    var TH = function (tab, right) {
+      var h = tab._head; var old = h.querySelector(".cfg-head-extra"); if (old) h.removeChild(old);
+      if (right) { var box = el("div", { class: "cfg-head-extra row wrap" }, right); h.appendChild(box); }
+    };
+    function loadOverview(tab) {
+      SB.clear(tab._body);
+      renderServiceOverview(tab._body, root);
+      var info = el("div", { class: "config-info" });
+      SB.api("/config/basic").then(function (r) {
+        if (r.status !== 200 || !r.data) return;
+        var b = r.data;
+        info.appendChild(el("div", { class: "kv-grid" }, [
+          el("span", { class: "muted", text: t("config_path") }), el("code", { text: b.config_path || "-" }),
+          el("span", { class: "muted", text: t("work_dir") }), el("code", { text: b.work_dir || b.work_dir_cfg || "-" }),
+          el("span", { class: "muted", text: t("log_dir") }), el("code", { text: b.log_dir || b.log_dir_cfg || "-" })
+        ]));
       });
-      schemaCard.appendChild(groupsWrap);
-      schemaCard.appendChild(formMsg);
-      schemaCard.appendChild(el("div", { class: "row" }, [
-        el("button", { class: "btn primary", text: t("save_schema"), onclick: function () {
+      tab._body.appendChild(info);
+    }
+    function loadUI(tab) {
+      SB.clear(tab._body); renderUICard(tab._body);
+    }
+    function loadFeedback(tab) {
+      SB.clear(tab._body); renderFeedbackCard(tab._body);
+    }
+    function loadUpdate(tab) {
+      SB.clear(tab._body); renderUpdateCard(tab._body);
+    }
+    function loadRaw(tab) {
+      SB.clear(tab._body);
+      var ta = SB.textarea("", { rows: 18, class: "mono config-raw-ta" });
+      ta.setAttribute("aria-label", t("raw_config"));
+      var msg = SB.formMsg();
+      SB.api("/config/full").then(function (rf) {
+        if (rf.status === 200) ta.value = JSON.stringify(rf.data, null, 2);
+        else { msg.textContent = SB.jerr(rf); msg.style.display = "block"; }
+      });
+      tab._body.appendChild(ta); tab._body.appendChild(msg);
+      tab._body.appendChild(el("div", { class: "row config-actions" }, [
+        el("button", { class: "btn primary", text: t("save_full"), onclick: function () {
           return SB.exclusive(this, function () {
-            SB.clearFormErrors(schemaCard);
-            var out = clone(fullSnap), changed = 0;
-            Object.keys(inputs).forEach(function (path) {
-              var it = inputs[path], val;
-              if (it.kind === "bool") val = it.inp.checked;
-              else if (it.kind === "num") { var rawNum = SB.controlValue(it.inp); if (rawNum === "") return; val = Number(rawNum); if (isNaN(val)) val = rawNum; }
-              else val = SB.controlValue(it.inp);
-              if (it.sensitive && it.orig !== undefined && val === String(it.orig)) return;
-              var origCmp = it.orig === undefined ? it.def : it.orig;
-              if (JSON.stringify(val) !== JSON.stringify(origCmp)) { SB.setPath(out, path, val); changed++; }
-            });
-            if (!changed) { SB.toast(t("no_changes")); return; }
-            return SB.api("/config/full", { method: "POST", body: out }).then(function (rr) {
-              if (rr.status === 200) { SB.toast(t("config_saved")); renderConfig(root); }
-              else SB.setFormError(schemaCard, rr);
+            var obj; try { obj = JSON.parse(ta.value); } catch (e) { msg.textContent = t("json_syntax_error", { err: e.message }); msg.style.display = "block"; return; }
+            msg.style.display = "none";
+            return SB.api("/config/full", { method: "POST", body: obj }).then(function (rr) {
+              if (rr.status === 200) { SB.toast(t("config_saved")); renderConfig(root, "raw"); }
+              else { msg.textContent = SB.jerr(rr); msg.style.display = "block"; }
             });
           });
         } }),
-        el("button", { class: "btn", text: t("refresh"), onclick: function () { renderConfig(root); } })
+        el("button", { class: "btn", text: t("load_full"), onclick: function () {
+          SB.api("/config/full").then(function (rr) { if (rr.status === 200) { ta.value = JSON.stringify(rr.data, null, 2); msg.style.display = "none"; msg.textContent = ""; } else { msg.textContent = SB.jerr(rr); msg.style.display = "block"; } });
+        } }),
+        el("button", { class: "btn", text: t("refresh"), onclick: function () { renderConfig(root, "raw"); } })
       ]));
+    }
+    inits.overview = function () { loadOverview(CONFIG_TABS[0]); };
+    inits.ui = function () { loadUI(CONFIG_TABS[9]); };
+    inits.raw = function () { loadRaw(CONFIG_TABS[10]); };
+    inits.feedback = function () { loadFeedback(CONFIG_TABS[11]); };
+    inits.update = function () { loadUpdate(CONFIG_TABS[12]); };
+    inits._schemaPending = true;
+
+    // ---------- Schema 字段面板 ----------
+    function makeFieldControl(f, actualPath, cur) {
+      var typ = String(f.type || "str").toLowerCase();
+      var dv = cur !== undefined ? cur : f.default;
+      var sensitive = !!f.sensitive;
+      var ctx = { kind: "str", inp: null, orig: cur, sensitive: sensitive, def: dv, complex: false };
+      var control = null;
+      if (f._readonly) {
+        ctx.kind = "ro"; control = el("div", { class: "code-preview", text: String(dv != null ? dv : "—") });
+      } else if (typ === "bool" || typ === "boolean") {
+        ctx.kind = "bool"; var cb = SB.checkbox(!!dv, ""); ctx.inp = cb.querySelector("input"); control = cb;
+      } else if (Array.isArray(f.enum) && f.enum.length) {
+        ctx.kind = "enum";
+        control = SB.select(dv != null ? String(dv) : (f.enum[0] != null ? String(f.enum[0]) : ""), f.enum.map(function (v) { return { value: String(v), label: schemaEnumLabel(f, actualPath, String(v)) }; }));
+        ctx.inp = control;
+      } else if (isBaudPath(actualPath)) {
+        ctx.kind = "num"; control = SB.baudSelect(dv != null ? dv : 115200); ctx.inp = control;
+      } else if (isDatabitsPath(actualPath)) {
+        ctx.kind = "num"; control = SB.intSelect(dv != null ? dv : 8, 5, 8, function (n) { return t("bits_n", { n: n }); }); ctx.inp = control;
+      } else if (isRelayChannelsPath(actualPath)) {
+        ctx.kind = "num"; control = SB.intSelect(dv != null ? dv : 1, 1, 16); ctx.inp = control;
+      } else if (isSerialPortPath(actualPath) && (typ === "str" || typ === "string")) {
+        ctx.kind = "str";
+        control = SB.serialPortSelect(dv != null ? String(dv) : "", { optional: /^relays\./.test(actualPath), blankLabel: /(^|\.)(linux_port|windows_port)$/.test(actualPath) ? t("port_fallback") : t("port_optional") });
+        ctx.inp = control;
+      } else if (typ === "int" || typ === "integer" || typ === "number" || typ === "float" || typ === "double") {
+        ctx.kind = "num"; control = SB.input(dv != null ? dv : "", { type: "number", step: (typ === "float" || typ === "double") ? "any" : "1" }); ctx.inp = control;
+      } else if (typ === "str" || typ === "string" || typ === "path" || typ === "secret" || typ === "password") {
+        ctx.kind = "str"; ctx.inp = SB.input(dv != null ? String(dv) : "", { type: sensitive ? "password" : "text" });
+        if (sensitive) {
+          var inner = ctx.inp;
+          var eye = el("button", { class: "btn small", type: "button", text: t("show"), onclick: function () { var show = inner.type === "password"; inner.type = show ? "text" : "password"; eye.textContent = show ? t("hide") : t("show"); } });
+          control = el("div", { class: "inline-control" }, [inner, eye]);
+        } else control = ctx.inp;
+      } else {
+        // 复杂类型（数组/对象/任意 JSON）：直接在本页 JSON 文本框中完整编辑，不要求去原始 JSON 页
+        ctx.kind = "json"; ctx.complex = true;
+        var txt = (dv === undefined || dv === null) ? "" : JSON.stringify(dv, null, 2);
+        ctx.inp = SB.textarea(txt, { rows: txt.length > 120 ? 4 : 2, class: "mono json-field" });
+        control = ctx.inp;
+      }
+      return { control: control, ctx: ctx };
+    }
+    function drawGroupFields(grid, g, paneCtx, inst) {
+      (g.fields || []).forEach(function (f) {
+        var rawPath = f.path || f.name || "";
+        if (!rawPath) return;
+        var suffix = inst ? wildcardSuffix(rawPath, g.group) : null;
+        var actualPath;
+        if (inst) {
+          if (suffix === null) return;
+          actualPath = g.group + "." + inst + "." + suffix;
+        } else {
+          actualPath = rawPath;
+          if (getVal(baseSnap, actualPath) === undefined && g.group && getVal(baseSnap, g.group + "." + rawPath) !== undefined) actualPath = g.group + "." + rawPath;
+        }
+        var ff = f;
+        if (inst && suffix === "name") ff = Object.assign({}, f, { _readonly: true });
+        var cur = getVal(baseSnap, actualPath);
+        if (inst && suffix === "name") cur = inst;
+        var made = makeFieldControl(ff, actualPath, cur);
+        var fieldLabel = (inst ? schemaFieldLabel(f, actualPath) : schemaFieldLabel(f, actualPath)) + (ff.unit ? " (" + ff.unit + ")" : "");
+        var fieldHelp = schemaHelpText(ff) + (made.ctx.complex ? " · JSON" : "");
+        // 默认串口参数组里重复的“旧平铺串口参数”前缀去掉，只保留真正有信息量的说明，保证一屏放下。
+        fieldHelp = fieldHelp.replace(/^旧平铺串口参数[，,·]?\s*/, "");
+        if (fieldHelp === " · JSON") fieldHelp = "JSON";
+        var fEl = SB.field(fieldLabel, made.control, { name: actualPath, help: fieldHelp });
+        if (made.ctx.complex) fEl.classList.add("wide");
+        fEl.dataset.search = ((actualPath || "") + " " + (ff.label || "") + " " + fieldLabel + " " + (ff.help || "") + " " + fieldHelp + " " + (g.group || "") + " " + (g.label || "")).toLowerCase();
+        grid.appendChild(fEl);
+        if (made.ctx.kind !== "ro") paneCtx.inputs.push(Object.assign({ path: actualPath, fieldEl: fEl }, made.ctx));
+      });
+    }
+    function buildSchemaPane(tab) {
+      var groups = (tab.groups || []).map(function (id) { return schemaGroupOfData(schema, id); });
+      var body = tab._body;
+      var paneCtx = { inputs: [] };
+      function renderBody(inst) {
+        SB.clear(body); paneCtx.inputs = [];
+        groups.forEach(function (g) {
+          var gLabel = schemaGroupLabel(g);
+          if (tab.groups.length > 1) body.appendChild(el("div", { class: "config-subhead" }, [el("span", { text: gLabel })]));
+          if (tab.inst) {
+            if (!inst) return;
+          }
+          var grid = el("div", { class: "form-grid config-grid" });
+          drawGroupFields(grid, g, paneCtx, tab.inst ? inst : null);
+          if (!grid.children.length) grid.appendChild(el("div", { class: "muted pad", text: t("none") }));
+          body.appendChild(grid);
+        });
+        var msg = SB.formMsg();
+        body.appendChild(msg);
+        body.appendChild(el("div", { class: "row config-actions" }, [
+          el("button", { class: "btn primary", text: t("save_schema"), onclick: function () {
+            return SB.exclusive(this, function () {
+              SB.clearFormErrors(body);
+              msg.style.display = "none";
+              var out = clone(baseSnap), changed = 0;
+              for (var i = 0; i < paneCtx.inputs.length; i++) {
+                var it = paneCtx.inputs[i], val, fail = null;
+                if (it.kind === "bool") val = it.inp.checked;
+                else if (it.kind === "num") {
+                  var rawNum = SB.controlValue(it.inp);
+                  if (rawNum === "") continue;
+                  val = Number(rawNum);
+                  if (isNaN(val)) fail = t("invalid_number") || "invalid number";
+                } else if (it.kind === "json") {
+                  var rawJson = SB.controlValue(it.inp).trim();
+                  if (rawJson === "") val = it.def !== undefined ? it.def : null;
+                  else { try { val = JSON.parse(rawJson); } catch (e) { fail = t("json_syntax_error", { err: e.message }); } }
+                } else val = SB.controlValue(it.inp);
+                if (fail) {
+                  it.fieldEl.classList.add("has-error");
+                  var inpEl = (it.inp && it.inp.querySelector) ? (it.inp.querySelector("input,textarea,select") || it.inp) : it.inp;
+                  try { inpEl.focus(); } catch (e) {}
+                  msg.textContent = fail; msg.style.display = "block"; return;
+                }
+                if (it.sensitive && it.orig !== undefined && val === String(it.orig)) continue;
+                var origCmp = it.orig === undefined ? it.def : it.orig;
+                if (JSON.stringify(val) !== JSON.stringify(origCmp)) { SB.setPath(out, it.path, val); changed++; }
+              }
+              if (!changed) { SB.toast(t("no_changes")); return; }
+              return SB.api("/config/full", { method: "POST", body: out }).then(function (rr) {
+                if (rr.status === 200) {
+                  var hint = rr.data && rr.data.reload_hint ? " · " + rr.data.reload_hint : "";
+                  SB.toast(t("config_saved") + hint);
+                  renderConfig(root, tab.id);
+                } else SB.setFormError(body, rr);
+              });
+            });
+          } }),
+          el("button", { class: "btn", text: t("refresh"), onclick: function () { renderConfig(root, tab.id); } })
+        ]));
+      }
+      if (tab.inst) {
+        var coll = (baseSnap && baseSnap[tab.inst] && typeof baseSnap[tab.inst] === "object" && !Array.isArray(baseSnap[tab.inst])) ? baseSnap[tab.inst] : {};
+        var names = Object.keys(coll).sort();
+        var sel = SB.select(names.length ? names[0] : "", names.map(function (n) { return { value: n, label: n }; }));
+        sel.setAttribute("aria-label", t("instance") || "实例");
+        if (!names.length) {
+          TH(tab, []);
+          SB.clear(body);
+          body.appendChild(el("div", { class: "muted pad", text: t("no_instances") || "暂无实例" }));
+          body.appendChild(el("div", { class: "row" }, [el("a", { class: "btn small", href: "/", text: t("nav_dashboard") })]));
+          return;
+        }
+        TH(tab, [el("span", { class: "tool-label", text: t("instance") || "实例" }), sel]);
+        sel.addEventListener("change", function () { renderBody(sel.value); });
+        renderBody(sel.value);
+      } else {
+        TH(tab, []);
+        renderBody(null);
+      }
+    }
+
+    // 先加载 schema + full，填满所有 schema 选项卡
+    Promise.all([SB.api("/config/schema"), SB.api("/config/full")]).then(function (ars) {
+      var rs = ars[0], rf = ars[1];
+      if (rs.status !== 200 || !rs.data || !rs.data.groups) { schemaErr = t("request_failed") + ": " + SB.jerr(rs); }
+      else if (rf.status !== 200 || !rf.data) { schemaErr = t("request_failed") + ": " + SB.jerr(rf); }
+      if (!schemaErr) { schema = rs.data; baseSnap = clone(rf.data); S.schema = schema; }
+      CONFIG_TABS.forEach(function (tab) {
+        if (tab.type) return;
+        if (schemaErr) {
+          SB.clear(tab._body);
+          tab._body.appendChild(notice(schemaErr, "error"));
+          tab._body.appendChild(el("div", { class: "row" }, [el("button", { class: "btn small", text: t("retry"), onclick: function () { renderConfig(root, tab.id); } })]));
+          return;
+        }
+        buildSchemaPane(tab);
+      });
+      delete inits._schemaPending;
     });
 
-    // Raw full config
-    var rawTa = SB.textarea("", { rows: 16, class: "mono" }); rawTa.setAttribute("aria-label", t("raw_config"));
-    var rawMsg = SB.formMsg();
-    var saveFullBtn = el("button", { class: "btn primary", text: t("save_full"), onclick: function () {
-      return SB.exclusive(this, function () {
-        var obj; try { obj = JSON.parse(rawTa.value); } catch (e) { rawMsg.textContent = t("json_syntax_error", { err: e.message }); rawMsg.style.display = "block"; return; }
-        rawMsg.style.display = "none";
-        return SB.api("/config/full", { method: "POST", body: obj }).then(function (rr) {
-          if (rr.status === 200) { SB.toast(t("config_saved")); } else { rawMsg.textContent = SB.jerr(rr); rawMsg.style.display = "block"; }
-        });
-      });
-    } });
-    var loadFullBtn = el("button", { class: "btn", text: t("load_full"), onclick: function () {
-      SB.api("/config/full").then(function (rr) { if (rr.status === 200) rawTa.value = JSON.stringify(rr.data, null, 2); else { rawMsg.textContent = SB.jerr(rr); rawMsg.style.display = "block"; } });
-    } });
-    SB.api("/config/full").then(function (rf) {
-      SB.clear(rawCard); rawCard.appendChild(el("div", { class: "card-head" }, [el("h2", { text: t("raw_config") })]));
-      if (rf.status === 200) rawTa.value = JSON.stringify(rf.data, null, 2); else { rawMsg.textContent = SB.jerr(rf); rawMsg.style.display = "block"; }
-      rawCard.appendChild(rawTa); rawCard.appendChild(rawMsg);
-      rawCard.appendChild(el("div", { class: "row" }, [saveFullBtn, loadFullBtn]));
-    });
+    showTab(activeTab);
   }
   function serviceSetEnable(key, enable) {
     var map = { tftp: "/tftp/config", nfs: "/nfs/config", tcp: "/tcp_forward/config", tunnel: "/tunnel/config" };

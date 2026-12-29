@@ -704,6 +704,16 @@
           var tw = el("div", { class: "table-wrap" });
           tb.parentNode.insertBefore(tw, tb); tw.appendChild(tb);
         });
+        var heads = [].slice.call(hd.querySelectorAll("h2"));
+        if (heads.length) {
+          var toc = el("div", { class: "help-toc", "aria-label": t("help_toc") || "目录" });
+          heads.forEach(function (h, i) {
+            h.id = "help-sec-" + i;
+            var txt = (h.textContent || "").trim();
+            toc.appendChild(el("a", { href: "#help-sec-" + i, text: txt.length > 34 ? txt.slice(0, 33) + "…" : txt, onclick: function (ev) { ev.preventDefault(); try { h.scrollIntoView({ block: "start" }); } catch (e) { h.scrollIntoView(); } } }));
+          });
+          helpBox.appendChild(toc);
+        }
         helpBox.appendChild(hd);
       }
       btnHtml.className = "btn small " + (viewMode === "html" ? "primary" : "");

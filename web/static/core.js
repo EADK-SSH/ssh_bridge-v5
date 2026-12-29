@@ -13,7 +13,11 @@
       choose_file: "选择文件", total: "总计", yes: "是", no: "否", none: "无", details: "详情", confirm_title: "确认操作",
       nav_dashboard: "控制台", nav_config: "配置中心", nav_help: "Agent 手册", nav_tftp: "TFTP / Share", nav_share: "Share 浏览",
       nav_nfs: "NFS", nav_tcp: "TCP 转发", nav_tunnel: "Tunnel", nav_relay: "继电器", nav_actions: "板卡按钮", nav_script: "按钮脚本",
-      channels: "通道", lock_panel: "Agent 锁面板", pages: "页面", theme: "主题", language: "语言", fullscreen: "全屏",
+      pages_menu: "菜单", channels: "通道", lock_panel: "Agent 锁面板", pages: "页面", theme: "主题", language: "语言", fullscreen: "全屏",
+      help_toc: "目录",
+      cfg_tab_overview: "总览", cfg_tab_default: "基础配置", cfg_tab_boards: "串口通道", cfg_tab_ssh: "SSH Link", cfg_tab_relays: "继电器",
+      cfg_tab_network: "网络转发", cfg_tab_files: "文件共享", cfg_tab_access: "Web/Agent", cfg_tab_tunnel: "Tunnel", cfg_tab_ui: "界面偏好",
+      cfg_tab_raw: "原始 JSON", cfg_tab_feedback: "反馈", cfg_tab_update: "系统升级", instance: "实例", no_instances: "暂无实例", retry: "重试", invalid_number: "请输入有效数字",
       settings: "设置", current_channel: "当前通道", bound_current: "已绑定", no_channels: "暂无通道", search_channels: "搜索通道…", no_channel: "请选择左侧通道开始",
       add_channel: "添加通道", scan_serial: "串口扫描", lan_scan: "局域网扫描", collapse_side: "折叠侧栏", serial_group: "串口通道",
       ssh_group: "SSH Link", serial: "串口", add_serial: "串口通道", add_ssh: "SSH Link", name: "名称", device: "设备", target: "目标",
@@ -50,7 +54,7 @@
       config_path: "配置文件路径", work_dir: "工作目录", log_dir: "日志目录", http_port: "HTTP 端口", alias: "别名",
       inbound_ssh: "共享入站 SSH", board_net: "板卡网段", agent_net: "Agent 网段", cidr: "CIDR", host_ip: "本机 IP",
       auto_discover_serial: "自动发现串口", auto_follow_active: "自动跟随活动通道", save_basic: "保存基础配置", save_ui: "保存界面偏好",
-      save_schema: "保存 Schema 配置", load_full: "重新读取完整配置", save_full: "保存完整配置",
+      save_schema: "保存本页配置", load_full: "重新读取完整配置", save_full: "保存完整配置",
       tftp_title: "TFTP / Share 管理", tftp_status: "TFTP 状态", tftp_config: "TFTP 配置", tftp_files: "共享文件",
       tftp_running: "运行中", tftp_stopped: "未运行", port: "端口", root: "共享根目录", bind_ip: "监听地址", allow_write: "允许写入",
       create_board_dirs: "自动创建板卡目录", ips: "本机地址", recommended_ip: "推荐 IP", last_xfer: "最近传输", blksize: "块大小", listening: "监听中", ports: "端口数",
@@ -117,7 +121,7 @@
       paste: "粘贴", stty_shell_only_title: "仅 shell 状态可用（当前探测状态: {state}）", stty_shell_only: "仅 shell 状态可发送 stty sane",
       tool_channel: "通道", tool_log: "日志", tool_view: "视图", term_wrap_title: "终端（流式输入）：键盘按键即时发送，Enter 发送回车",
       cmd_empty: "命令不能为空", cmd_locked: "通道被 Agent 锁占用：{sid}，剩余 {ms}",
-      search_fields: "搜索字段…", json_syntax_error: "JSON 语法错误: {err}", macros_help: "JSON 数组", macros_invalid_json: "macros 不是合法 JSON",
+      search_fields: "搜索字段…", json_syntax_error: "JSON 语法错误: {err}", macros_help: "JSON 数组", macros_invalid_json: "宏配置不是合法 JSON，需要数组格式",
       feedback_kind_msg: "消息", feedback_kind_advice: "建议", feedback_kind_bug: "问题", feedback_kind_feature: "功能",
       update_phase: "阶段", update_current_version: "当前版本", update_latest_version: "线上版本", update_notes: "更新说明",
       lua_header_required: "Lua 脚本首行必须为 --lua 或 #!lua", menu: "菜单", main_nav: "主导航", conn_status: "连接状态",
@@ -133,7 +137,11 @@
       choose_file: "Choose file", total: "Total", yes: "Yes", no: "No", none: "None", details: "Details", confirm_title: "Confirm",
       nav_dashboard: "Dashboard", nav_config: "Config", nav_help: "Agent Help", nav_tftp: "TFTP / Share", nav_share: "Share Browser",
       nav_nfs: "NFS", nav_tcp: "TCP Forward", nav_tunnel: "Tunnel", nav_relay: "Relays", nav_actions: "Board Actions", nav_script: "Button Scripts",
-      channels: "Channels", lock_panel: "Agent Locks", pages: "Pages", theme: "Theme", language: "Language", fullscreen: "Fullscreen",
+      pages_menu: "Menu", channels: "Channels", lock_panel: "Agent Locks", pages: "Pages", theme: "Theme", language: "Language", fullscreen: "Fullscreen",
+      help_toc: "Contents",
+      cfg_tab_overview: "Overview", cfg_tab_default: "Basic", cfg_tab_boards: "Serial", cfg_tab_ssh: "SSH Link", cfg_tab_relays: "Relays",
+      cfg_tab_network: "Network", cfg_tab_files: "File Sharing", cfg_tab_access: "Web/Agent", cfg_tab_tunnel: "Tunnel", cfg_tab_ui: "UI Prefs",
+      cfg_tab_raw: "Raw JSON", cfg_tab_feedback: "Feedback", cfg_tab_update: "System Update", instance: "Instance", no_instances: "No instances", retry: "Retry", invalid_number: "Enter a valid number",
       settings: "Settings", current_channel: "Current channel", bound_current: "Bound", no_channels: "No channels", search_channels: "Search channels…", no_channel: "Select a channel to start",
       add_channel: "Add channel", scan_serial: "Scan serial", lan_scan: "LAN scan", collapse_side: "Collapse sidebar", serial_group: "Serial channels",
       ssh_group: "SSH Link", serial: "Serial", add_serial: "Serial channel", add_ssh: "SSH Link", name: "Name", device: "Device", target: "Target",
@@ -170,7 +178,7 @@
       config_path: "Config file", work_dir: "Work dir", log_dir: "Log dir", http_port: "HTTP port", alias: "Alias",
       inbound_ssh: "Inbound SSH", board_net: "Board network", agent_net: "Agent network", cidr: "CIDR", host_ip: "Host IP",
       auto_discover_serial: "Auto discover serial", auto_follow_active: "Auto follow active", save_basic: "Save basic config", save_ui: "Save UI preferences",
-      save_schema: "Save schema config", load_full: "Reload full config", save_full: "Save full config",
+      save_schema: "Save this tab", load_full: "Reload full config", save_full: "Save full config",
       tftp_title: "TFTP / Share management", tftp_status: "TFTP status", tftp_config: "TFTP config", tftp_files: "Shared files",
       tftp_running: "Running", tftp_stopped: "Stopped", port: "Port", root: "Share root", bind_ip: "Bind IP", allow_write: "Allow write",
       create_board_dirs: "Create board dirs", ips: "Local addresses", recommended_ip: "Recommended IP", last_xfer: "Last transfer", blksize: "Block size", listening: "Listening", ports: "Ports",
@@ -237,7 +245,7 @@
       paste: "Paste", stty_shell_only_title: "Shell state only (current probe state: {state})", stty_shell_only: "stty sane is allowed only in shell state",
       tool_channel: "Channel", tool_log: "Log", tool_view: "View", term_wrap_title: "Terminal (live stream): each key is sent immediately; Enter sends CR",
       cmd_empty: "Command cannot be empty", cmd_locked: "Channel locked by Agent: {sid}, remaining {ms}",
-      search_fields: "Search fields…", json_syntax_error: "JSON syntax error: {err}", macros_help: "JSON array", macros_invalid_json: "macros is not valid JSON",
+      search_fields: "Search fields…", json_syntax_error: "JSON syntax error: {err}", macros_help: "JSON array", macros_invalid_json: "Macro config is not valid JSON; an array is required",
       feedback_kind_msg: "Message", feedback_kind_advice: "Suggestion", feedback_kind_bug: "Bug", feedback_kind_feature: "Feature",
       update_phase: "Phase", update_current_version: "Current version", update_latest_version: "Latest version", update_notes: "Release notes",
       lua_header_required: "Lua scripts must start with --lua or #!lua", menu: "Menu", main_nav: "Main navigation", conn_status: "Connection status",
@@ -939,8 +947,10 @@
       if (state.ui.nav_open === "blank") { a.target = "_blank"; a.rel = "noopener"; } else { a.removeAttribute("target"); }
     });
     var cur = document.body.dataset.page || "dashboard";
-    document.querySelectorAll(".sidenav a").forEach(function (a) { a.classList.toggle("active", a.dataset.page === cur); a.title = a.textContent.trim(); });
-    document.querySelectorAll(".topnav a").forEach(function (a) { a.classList.toggle("active", a.dataset.nav === cur); });
+    var navKey = { dashboard: "nav_dashboard", config: "nav_config", tftp: "nav_tftp", share: "nav_share", nfs: "nav_nfs", "tcp-forward": "nav_tcp", tunnel: "nav_tunnel", relay: "nav_relay", "board-actions": "nav_actions", "button-script": "nav_script", "agent-help": "nav_help" };
+    document.querySelectorAll(".pages-menu a").forEach(function (a) { a.classList.toggle("active", a.dataset.page === cur); a.setAttribute("aria-current", a.dataset.page === cur ? "page" : "false"); });
+    var pc = $("page-current"); if (pc) pc.textContent = t(navKey[cur] || "nav_dashboard");
+    if (t("pages_menu") && $("btn-pages-menu")) { var pms = $("btn-pages-menu").querySelector("[data-i18n='pages_menu']"); if (pms) pms.textContent = t("pages_menu"); }
     document.querySelectorAll("[data-title-i18n]").forEach(function (n) { n.title = t(n.getAttribute("data-title-i18n")); n.setAttribute("aria-label", n.title); });
     document.querySelectorAll("[data-aria-i18n]").forEach(function (n) { n.setAttribute("aria-label", t(n.getAttribute("data-aria-i18n"))); });
     var cq = $("channel-quick"); if (cq) {

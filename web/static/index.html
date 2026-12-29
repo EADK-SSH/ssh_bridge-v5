@@ -17,11 +17,25 @@
     <span class="brand-name">SSH Bridge</span>
     <span class="ver" id="ver">v5</span>
   </a>
-  <nav class="topnav" data-aria-i18n="main_nav" aria-label="Main navigation">
-    <a href="/" data-nav="dashboard" data-i18n="nav_dashboard">控制台</a>
-    <a href="/config" data-nav="config" data-i18n="nav_config">配置中心</a>
-    <a href="/agent-help" data-nav="agent-help" data-i18n="nav_help">Agent 手册</a>
-  </nav>
+  <details class="pages-menu-wrap" id="pages-menu-wrap">
+    <summary class="pages-menu-btn" id="btn-pages-menu" data-title-i18n="pages_menu" aria-haspopup="menu">
+      <span aria-hidden="true">☰</span><span data-i18n="pages_menu">菜单</span><span class="caret" aria-hidden="true">▾</span>
+    </summary>
+    <nav class="pages-menu" id="pages-menu" data-aria-i18n="main_nav" aria-label="Main navigation" role="menu">
+      <a href="/" data-page="dashboard" role="menuitem"><span class="nav-ic">▣</span><span data-i18n="nav_dashboard">控制台</span></a>
+      <a href="/config" data-page="config" role="menuitem"><span class="nav-ic">⚙</span><span data-i18n="nav_config">配置中心</span></a>
+      <a href="/tftp" data-page="tftp" role="menuitem"><span class="nav-ic">⇅</span><span data-i18n="nav_tftp">TFTP / Share</span></a>
+      <a href="/share" data-page="share" role="menuitem"><span class="nav-ic">📁</span><span data-i18n="nav_share">Share 浏览</span></a>
+      <a href="/nfs" data-page="nfs" role="menuitem"><span class="nav-ic">⛁</span><span data-i18n="nav_nfs">NFS</span></a>
+      <a href="/tcp-forward" data-page="tcp-forward" role="menuitem"><span class="nav-ic">⇄</span><span data-i18n="nav_tcp">TCP 转发</span></a>
+      <a href="/tunnel" data-page="tunnel" role="menuitem"><span class="nav-ic">☁</span><span data-i18n="nav_tunnel">Tunnel</span></a>
+      <a href="/relay" data-page="relay" role="menuitem"><span class="nav-ic">⚡</span><span data-i18n="nav_relay">继电器</span></a>
+      <a href="/board-actions" data-page="board-actions" role="menuitem"><span class="nav-ic">▤</span><span data-i18n="nav_actions">板卡按钮</span></a>
+      <a href="/button-script" data-page="button-script" role="menuitem"><span class="nav-ic">✎</span><span data-i18n="nav_script">按钮脚本</span></a>
+      <a href="/agent-help" data-page="agent-help" role="menuitem"><span class="nav-ic">?</span><span data-i18n="nav_help">Agent 手册</span></a>
+    </nav>
+  </details>
+  <span class="page-current" id="page-current"></span>
   <div class="topactions">
     <span class="conn-dot" id="conn-dot" data-title-i18n="conn_status" aria-label="Connection status"></span>
     <select id="channel-quick" class="top-select" data-title-i18n="current_channel" aria-label="Current channel"></select>
@@ -46,24 +60,6 @@
     </div>
     <div id="sidebar-controls" class="side-controls"></div>
     <div id="channel-list" class="channel-list"></div>
-    <div class="side-head">
-      <span class="side-title" data-i18n="lock_panel">Agent 锁面板</span>
-    </div>
-    <div id="lock-panel" class="lock-panel"></div>
-    <div class="side-head"><span class="side-title" data-i18n="pages">页面</span></div>
-    <nav class="sidenav">
-      <a href="/" data-page="dashboard"><span class="nav-ic">▣</span><span data-i18n="nav_dashboard">Dashboard</span></a>
-      <a href="/config" data-page="config"><span class="nav-ic">⚙</span><span data-i18n="nav_config">配置中心</span></a>
-      <a href="/tftp" data-page="tftp"><span class="nav-ic">⇅</span><span data-i18n="nav_tftp">TFTP / Share</span></a>
-      <a href="/share" data-page="share"><span class="nav-ic">📁</span><span data-i18n="nav_share">Share 浏览</span></a>
-      <a href="/nfs" data-page="nfs"><span class="nav-ic">⛁</span><span data-i18n="nav_nfs">NFS</span></a>
-      <a href="/tcp-forward" data-page="tcp-forward"><span class="nav-ic">⇄</span><span data-i18n="nav_tcp">TCP 转发</span></a>
-      <a href="/tunnel" data-page="tunnel"><span class="nav-ic">☁</span><span data-i18n="nav_tunnel">Tunnel</span></a>
-      <a href="/relay" data-page="relay"><span class="nav-ic">⚡</span><span data-i18n="nav_relay">继电器</span></a>
-      <a href="/board-actions" data-page="board-actions"><span class="nav-ic">▤</span><span data-i18n="nav_actions">板卡按钮</span></a>
-      <a href="/button-script" data-page="button-script"><span class="nav-ic">✎</span><span data-i18n="nav_script">按钮脚本</span></a>
-      <a href="/agent-help" data-page="agent-help"><span class="nav-ic">?</span><span data-i18n="nav_help">Agent 手册</span></a>
-    </nav>
   </aside>
   <main class="main" id="main">
     <div id="expire-banner"></div>

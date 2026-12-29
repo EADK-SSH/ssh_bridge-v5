@@ -131,9 +131,9 @@ func All(env Env) []Group {
 		{
 			Group: "web", Label: "Web 页面",
 			Fields: []Field{
-				fBool("web.enable", true, false, false, "启用 Web 页面", "false 时只关闭页面与静态资源，HTTP API 与 /ws/log 仍服务"),
-				fBool("web.require_token", false, false, false, "要求访问令牌", "true 时除 /health、/version 与页面静态资源外均需 Bearer Token"),
-				fSecret("web.token", "", false, "访问令牌", "require_token=true 时必须非空（去首尾空白后）"),
+				fBool("web.enable", true, false, false, "启用 Web 页面", "关闭时仅停用页面与静态资源，HTTP API 与 /ws/log 仍服务"),
+				fBool("web.require_token", false, false, false, "要求访问令牌", "开启后除 /health、/version 与页面静态资源外均需 Bearer Token"),
+				fSecret("web.token", "", false, "访问令牌", "开启「要求访问令牌」时必须非空（去首尾空白后）"),
 				fInt("web.port", DefaultHTTPPort, 1, 65535, true, false, "Web 端口", "与 default.http_port 同步"),
 			},
 		},
@@ -141,7 +141,7 @@ func All(env Env) []Group {
 			Group: "agent", Label: "Agent 接入",
 			Fields: []Field{
 				fBool("agent.enable", true, false, false, "启用 Agent 接入", "保留扩展能力与凭据展示；当前版本不另起独立监听端口"),
-				fInt("agent.port", DefaultAgentPort, 1, 65535, false, false, "Agent 保留端口", "保留端口 18096，不监听"),
+				fInt("agent.port", DefaultAgentPort, 1, 65535, false, false, "Agent 保留端口", "仅保留不监听，默认 18096"),
 				fSecret("agent.token", "", false, "Agent 凭据", "保留凭据，供展示与后续扩展"),
 			},
 		},
@@ -156,11 +156,11 @@ func All(env Env) []Group {
 			Group: "tftp", Label: "TFTP 文件服务",
 			Fields: []Field{
 				fBool("tftp.enable", false, false, false, "启用 TFTP", "UDP 69 端口 TFTP 服务"),
-				fInt("tftp.port", DefaultTFTPPort, 1, 65535, true, false, "TFTP 端口", "0 非法"),
+				fInt("tftp.port", DefaultTFTPPort, 1, 65535, true, false, "TFTP 端口", "端口范围 1–65535，0 非法"),
 				fPath("tftp.root", DefaultShareRoot, true, "TFTP 根目录", "相对工作目录或绝对路径，必须在工作目录内"),
 				fStr("tftp.bind_ip", "", true, false, "TFTP 绑定 IP", "空表示全部地址，或回退板网 IP"),
 				fBool("tftp.create_board_dirs", true, false, false, "自动创建板卡目录", "上传到未指定板卡目录时自动创建"),
-				fBool("tftp.allow_write", true, false, false, "允许写入", "false 时只读"),
+				fBool("tftp.allow_write", true, false, false, "允许写入", "关闭时只读"),
 			},
 		},
 		{

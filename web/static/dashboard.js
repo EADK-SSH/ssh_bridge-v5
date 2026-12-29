@@ -190,12 +190,12 @@
         if (seq !== loadSeq || !S.term) { resolve(); return; }
         var end = Math.min(total, i + size);
         var chunk = u8 ? decodeTermBytes(u8.subarray(i, end)) : text.slice(i, end);
-        if (chunk) S.term.feed(chunk);
+        if (chunk) S.term.feed(chunk, false, true);
         i = end;
         if (i < total) { setTimeout(step, 0); } else {
           if (flush && u8 && termDecoder) {
             var tail = termDecoder.reset();
-            if (tail && S.term) S.term.feed(tail);
+            if (tail && S.term) S.term.feed(tail, false, true);
           }
           resolve();
         }
@@ -449,7 +449,7 @@
       cols: 80, rows: 24, fontSize: S.fontSize, mode: S.displayMode, onInput: handleTermInput, onScroll: updateAutoScroll, onCursor: updateCursor
     });
     S.term.setMode(oldMode);
-    S.term.feed(raw, true);
+    S.term.feed(raw, true, true);
     setTermSizes();
     S.term.scrollBottom();
   }
@@ -750,85 +750,6 @@
       ])]));
     });
   }
-  function openLanScan() {
-    var bodyBox = el("div", { class: "form-box" }, [el("div", { class: "muted", text: t("scan_running") })]);
-    SB.openModal({ title: t("scan_title"), body: bodyBox, hideOk: true, okText: t("close"), wide: true });
-    SB.api("/agent/scan").then(function (r) {
-      SB.clear(bodyBox);
-      if (r.status !== 200 || !r.data) { bodyBox.appendChild(el("div", { class: "notice error", text: SB.jerr(r) })); return; }
-      var d = r.data;
-      var disc = d.discovery || {};
-      var discText;
-      if (disc.enable === false) discText = t("scan_state_disabled");
-      else if (disc.running) discText = t("scan_state_running") + (disc.port ? " · " + t("scan_udp_ports") + " " + disc.port + (disc.sshbm_port ? " / " + disc.sshbm_port : "") : "");
-      else discText = t("scan_state_stopped");
-      bodyBox.appendChild(el("div", { class: "kv-grid" }, [
-        el("span", { class: "muted", text: t("scan_host_ip") }), el("code", { text: String(d.host_ip || "-") }),
-        el("span", { class: "muted", text: t("scan_alias") }), el("span", { text: String(d.alias || "-") }),
-        el("span", { class: "muted", text: t("scan_http_port") }), el("span", { class: "mono", text: String(d.http_port || "-") }),
-        el("span", { class: "muted", text: t("scan_discovery") }), el("span", { text: discText })
-      ]));
-      if (disc.error) bodyBox.appendChild(el("div", { class: "notice error", text: t("scan_error_label") + ": " + disc.error }));
-      var caps = d.capabilities || {};
-      var capBadges = Object.keys(caps).filter(function (k) { return caps[k]; }).map(function (k) { return SB.badge(k, "info"); });
-      bodyBox.appendChild(el("div", { class: "row wrap scan-cap-row" }, [el("span", { class: "muted", text: t("scan_capabilities") + ":" })].concat(capBadges)));
-
-      var cands = Array.isArray(d.candidates) ? d.candidates : [];
-      var candWrap = el("div", { class: "scan-section" }, [el("div", { class: "card-sub", text: t("scan_candidates") + " (" + cands.length + ")" })]);
-      if (!cands.length) candWrap.appendChild(el("div", { class: "muted", text: t("scan_no_candidates") }));
-      else {
-        var tb = el("tbody");
-        cands.forEach(function (c) {
-          var addr = c.host_ip ? (c.host_ip + (c.http_port ? ":" + c.http_port : "")) : "-";
-          var source = c.source === "local" ? t("scan_source_local") : (c.source === "discovered" ? t("scan_source_discovered") : (c.source || "-"));
-          var acts = [el("button", { class: "btn small", text: t("scan_copy_addr"), onclick: function () { SB.copyText(addr); } })];
-          if (c.host_ip) acts.push(el("button", {
-            class: "btn small", text: t("scan_add_channel"), onclick: function () {
-              $("modal").classList.add("hidden");
-              var baseName = String(c.name || c.host_ip || "ssh").replace(/[^A-Za-z0-9_-]/g, "_") + "_ssh";
-              openAddChannelModal({ type: "ssh", name: baseName, target_host: c.host_ip, target_port: 22, auto_open: false });
-            }
-          }));
-          tb.appendChild(el("tr", {}, [
-            el("td", { text: c.name || "-" }), el("td", { text: source }), el("td", { text: c.type || "-" }),
-            el("td", { class: "mono", text: addr }),
-            el("td", {}, [el("div", { class: "row-actions" }, acts)])
-          ]));
-        });
-        candWrap.appendChild(el("div", { class: "table-wrap" }, [el("table", { class: "table" }, [
-          el("thead", {}, [el("tr", {}, [el("th", { text: t("name") }), el("th", { text: t("scan_source") }), el("th", { text: t("type") }), el("th", { text: t("scan_address") }), el("th", { text: t("actions") })])]),
-          tb
-        ])]));
-      }
-      bodyBox.appendChild(candWrap);
-
-      var chs = Array.isArray(d.channels) ? d.channels : [];
-      var chWrap = el("div", { class: "scan-section" }, [el("div", { class: "card-sub", text: t("scan_channels") + " (" + chs.length + ")" })]);
-      if (!chs.length) chWrap.appendChild(el("div", { class: "muted", text: t("none") }));
-      else {
-        var ctb = el("tbody");
-        chs.forEach(function (ch) {
-          var btns = Array.isArray(ch.buttons) ? ch.buttons : [];
-          ctb.appendChild(el("tr", {}, [
-            el("td", { text: ch.name || "-" }), el("td", { text: ch.type || "-" }),
-            el("td", {}, [SB.badge(ch.discoverable === false ? t("disabled") : t("scan_discoverable"), ch.discoverable === false ? "info" : "ok")]),
-            el("td", {}, [btns.length ? el("div", { class: "row wrap" }, btns.map(function (b) {
-              return SB.badge((b.label || b.id || "") + (b.enable === false ? " (" + t("disabled") + ")" : ""), b.enable === false ? "info" : "ok");
-            })) : el("span", { class: "muted", text: t("none") })])
-          ]));
-        });
-        chWrap.appendChild(el("div", { class: "table-wrap" }, [el("table", { class: "table" }, [
-          el("thead", {}, [el("tr", {}, [el("th", { text: t("tool_channel") }), el("th", { text: t("type") }), el("th", { text: t("scan_discoverable") }), el("th", { text: t("scan_buttons") })])]),
-          ctb
-        ])]));
-      }
-      bodyBox.appendChild(chWrap);
-      bodyBox.appendChild(el("details", { class: "raw-details" }, [
-        el("summary", { text: t("scan_raw") }),
-        el("pre", { class: "raw", text: JSON.stringify(d, null, 2) })
-      ]));
-    });
-  }
 
   // ---------- File / keys / edit actions ----------
   function startSendFile() {
@@ -1085,11 +1006,13 @@
     var btnBreakQuick = el("button", { class: "btn small", id: "btn-serial-break", type: "button", text: t("send_break"), title: t("send_break_title"), onclick: function () { sendSerialBreak(this); } });
     ui.breakBtn = btnBreakQuick;
     function moreSec(title, nodes) { return el("div", { class: "more-section" }, [el("div", { class: "more-title", text: title }), el("div", { class: "more-grid" }, nodes)]); }
+    var lockBox = el("div", { id: "lock-panel", class: "lock-panel" });
     var moreMenu = el("div", { class: "dash-more-menu hidden", id: "dash-more-menu", role: "menu" }, [
       moreSec(t("tool_log"), [btnReload, btnFull, btnClearLocal, btnClearServer, btnDl, btnDlRaw]),
       moreSec(t("tool_file"), [el("div", { class: "more-inline" }, [ui.protoSel, ui.sendBtn]), btnKeys, btnUpload]),
       moreSec(t("tool_view"), [btnFind, btnCopy, btnFontDec, btnFontInc, el("div", { class: "more-inline" }, [modeSel]), btnFs, ui.sttyBtn]),
       moreSec(t("tool_serial"), [btnBreakQuick]),
+      el("div", { class: "more-section" }, [el("div", { class: "more-title", text: t("lock_panel") }), lockBox]),
       moreSec(t("tool_channel"), [btnDelete])
     ]);
     moreMenu.addEventListener("click", function (ev) { var tg = ev.target; if (tg && tg.closest && tg.closest("button")) closeMore(); });
@@ -1122,6 +1045,7 @@
     var dash = el("div", { class: "dash" }, [bar, termShell, foot, moreMenu]);
     root.appendChild(dash);
     buildQuickControls();
+    if (SB.App && SB.App.renderLocks) SB.App.renderLocks();
 
     // Terminal events
     attachTerminal(ui.wrap, true);
@@ -1185,7 +1109,7 @@
   SB.Dash = {
     render: render, cleanup: cleanup, selectChannel: selectChannel, onStatus: onStatus, refreshAgentState: refreshAgentState,
     onVisibility: onVisibility, upgradeToXterm: upgradeToXterm, applyTermTheme: applyTermTheme, reloadForLanguage: reloadForLanguage,
-    openAddChannelModal: openAddChannelModal, openScanSerial: openScanSerial, openLanScan: openLanScan, clearDone: function () {},
+    openAddChannelModal: openAddChannelModal, openScanSerial: openScanSerial, clearDone: function () {},
     updateCursor: updateCursor
   };
 })();

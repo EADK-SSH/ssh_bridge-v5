@@ -9,8 +9,15 @@
       (c >= 0xff01 && c <= 0xff60) || (c >= 0x1f300 && c <= 0x1faff);
   }
 
+  function normalizeDisplay(text) {
+    // 某些板卡 /etc/profile 的 resize 查询只发 ESC7+999;999H+DSR 而漏发 ESC8，
+    // 会让光标停在末行末列导致登录后首个提示符首字符被拆到上一行右侧。补上恢复光标。
+    return text.replace(/\x1b7\x1b\[r\x1b\[999;999H\x1b\[6n(?!\x1b8)/g, "$&\x1b8");
+  }
+
   function transformText(text, mode) {
-    if (!text || mode === "raw" || !mode) return text;
+    if (!text) return text;
+    if (mode === "raw" || !mode) return normalizeDisplay(text);
     if (mode === "ascii") return text.replace(/[^\x09\x0a\x0d\x20-\x7e]/g, ".");
     if (mode === "mixed") {
       return text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, function (ch) {
@@ -237,10 +244,14 @@
       case "E": this.row = Math.min(this.lines.length - 1, this.row + a(0, 1)); this.col = 0; break;
       case "F": this.row = Math.max(0, this.row - a(0, 1)); this.col = 0; break;
       case "G": this.col = Math.min(this.cols - 1, a(0, 1) - 1); break;
-      case "H": case "f":
-        this.row = Math.min(this.lines.length - 1, Math.max(0, a(0, 1) - 1));
-        while (this.row >= this.lines.length) this.lines.push("");
-        this.col = Math.min(this.cols - 1, Math.max(0, a(1, 1) - 1)); break;
+      case "H": case "f": {
+        var tr = a(0, 1), tc = a(1, 1);
+        if (tr > this.rows || tc > this.cols) break;
+        while (this.lines.length < tr) this.lines.push("");
+        this.row = tr - 1;
+        this.col = tc - 1;
+        break;
+      }
       case "d": this.row = Math.min(Math.max(0, a(0, 1) - 1), Math.max(this.lines.length - 1, a(0, 1) - 1)); while (this.row >= this.lines.length) this.lines.push(""); break;
       case "J":
         var jm = p[0] || 0;
@@ -361,13 +372,10 @@
     if (window.Terminal) { SB.state.xtermReady = true; SB.state.xtermTried = true; return Promise.resolve(true); }
     xtermPromise = Promise.all([
       loadCssOnce("/webui/xterm.css"),
-      loadScriptOnce("/webui/xterm.js", 5000)
+      loadScriptOnce("/webui/xterm.js", 10000)
     ]).then(function () {
       if (!window.Terminal) throw new Error("no Terminal");
-      return rafAvailable().then(function (ok) {
-        if (!ok) throw new Error("no rAF");
-        SB.state.xtermReady = true; SB.state.xtermTried = true; return true;
-      });
+      SB.state.xtermReady = true; SB.state.xtermTried = true; return true;
     }).catch(function () {
       SB.state.xtermReady = false; SB.state.xtermTried = true; return false;
     });
@@ -399,7 +407,11 @@
       requestAnimationFrame(function () { self._rafOk = true; });
       setTimeout(function () { if (!self._rafOk) { self._forceRefresh = true; if (self.rawBuf) self.scheduleForceRefresh(); } }, 150);
     } catch (e) {}
-    this.dataDisp = this.term.onData(function (data) { if (self.opts.onInput) self.opts.onInput(data); });
+    this._suppressDepth = 0;
+    this.dataDisp = this.term.onData(function (data) {
+      if (self._suppressDepth > 0) return;
+      if (self.opts.onInput) self.opts.onInput(data);
+    });
     this.scrollDisp = this.term.onScroll(function () {
       var b = self.term.buffer.active;
       var near = !b || b.viewportY >= b.baseY;
@@ -420,11 +432,21 @@
   XtermAdapter.prototype.reset = function () {
     this.rawBuf = ""; try { this.term.reset(); this.term.clear(); } catch (e) {}
   };
-  XtermAdapter.prototype.feed = function (text, noCapture) {
+  XtermAdapter.prototype.feed = function (text, noCapture, suppressInput) {
     if (!text) return;
     if (!noCapture) this.appendRaw(text);
     var out = transformText(text, this.mode);
-    try { this.term.write(out); } catch (e) {}
+    var self = this;
+    if (suppressInput) {
+      this._suppressDepth++;
+      try {
+        this.term.write(out, function () { if (self._suppressDepth > 0) self._suppressDepth--; });
+      } catch (e) {
+        if (this._suppressDepth > 0) this._suppressDepth--;
+      }
+    } else {
+      try { this.term.write(out); } catch (e) {}
+    }
     if (this._forceRefresh) this.scheduleForceRefresh();
     if (this.autoScroll) this.scrollBottom();
   };
@@ -441,7 +463,14 @@
     if (!mode || mode === this.mode) return;
     this.mode = mode;
     var raw = this.rawBuf;
-    try { this.term.reset(); this.term.clear(); this.term.write(transformText(raw, mode)); } catch (e) {}
+    var self = this;
+    this._suppressDepth++;
+    try {
+      this.term.reset(); this.term.clear();
+      this.term.write(transformText(raw, mode), function () { if (self._suppressDepth > 0) self._suppressDepth--; });
+    } catch (e) {
+      if (this._suppressDepth > 0) this._suppressDepth--;
+    }
   };
   XtermAdapter.prototype.setFontSize = function (px) {
     this.fontSize = px;
