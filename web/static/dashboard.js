@@ -373,7 +373,16 @@
       var out = (S.term && S.term.bracketedPaste) ? "\x1b[200~" + norm + "\x1b[201~" : norm;
       S.term && (S.term.autoScroll = true);
       S.term && S.term.scrollBottom();
-      for (var i = 0; i < out.length; i += 65536) sendText(out.slice(i, i + 65536));
+      for (var i = 0; i < out.length; ) {
+        var end = Math.min(i + 65536, out.length);
+        if (end < out.length) {
+          var c = out.charCodeAt(end - 1);
+          if (c >= 0xD800 && c <= 0xDBFF) end--;
+        }
+        if (end <= i) end = Math.min(i + 1, out.length);
+        sendText(out.slice(i, end));
+        i = end;
+      }
     };
     if (/[\r\n]/.test(txt)) SB.modalConfirm(t("confirm_title"), t("paste_multi_confirm", { n: txt.length }), go);
     else go();
