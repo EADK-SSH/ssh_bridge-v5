@@ -884,16 +884,18 @@ func (s *Server) handleTCPMap(w http.ResponseWriter, r *http.Request) {
 // ---------- 预置板卡 CLI 工具（/share/tools/*） ----------
 
 func (s *Server) handleCLIWrapDoc(w http.ResponseWriter, r *http.Request) {
+	md, _ := BoardCLIAssets()
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	_, _ = io.WriteString(w, boardCLIHelp)
+	_, _ = io.WriteString(w, md)
 }
 
 func (s *Server) handleCLIWrapPy(w http.ResponseWriter, r *http.Request) {
+	_, py := BoardCLIAssets()
 	w.Header().Set("Content-Type", "text/x-python; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="eadk_board.py"`)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	_, _ = io.WriteString(w, boardCLIPy)
+	_, _ = io.WriteString(w, py)
 }
 
 // ---------- 发现 / agent scan ----------

@@ -19,6 +19,7 @@ import (
 
 	"ssh-bridge-v5/api/schema"
 	"ssh-bridge-v5/core/version"
+	"ssh-bridge-v5/peripheral/share"
 )
 
 var webPages = []struct{ Path, Page, Title string }{
@@ -289,7 +290,7 @@ func syncUILang(out map[string]any) map[string]any {
 
 func validUILang(s string) bool {
 	switch s {
-	case "zh-CN", "zh", "en", "en-US":
+	case "auto", "zh-CN", "zh", "zh-Hans", "zh-TW", "zh-Hant", "en", "en-US":
 		return true
 	}
 	return false
@@ -509,101 +510,13 @@ const buttonScriptHelp = `# 按钮脚本语法（button_script.md）
     eadk.wait("=>", 3000)
 `
 
-const boardCLIHelp = `# eadk_board.py 板卡 CLI 说明（eadk_board.md）
-
-零依赖 Python 3 脚本，通过 HTTP 调用 ssh-bridge-v5。
-直接下载脚本（附响应文件名）：
-
-    curl -OJ http://127.0.0.1:18081/share/tools/eadk_board.py
-
-或指定保存名：
-
-    curl -fsS -o eadk_board.py http://127.0.0.1:18081/share/tools/eadk_board.py
-
-通道命令示例：
-
-    python eadk_board.py --url http://127.0.0.1:18081 status
-    python eadk_board.py --url http://127.0.0.1:18081 ports
-    python eadk_board.py --url http://127.0.0.1:18081 --board SER_A log --chars 4096
-    python eadk_board.py --url http://127.0.0.1:18081 --board SER_A command "uname -a"
-    python eadk_board.py --url http://127.0.0.1:18081 --board SER_A write "ls\\r"
-    python eadk_board.py --url http://127.0.0.1:18081 --board SER_A probe
-    python eadk_board.py --url http://127.0.0.1:18081 --session agent-1 --board SER_A lock --ttl 60000
-    python eadk_board.py --url http://127.0.0.1:18081 --session agent-1 --board SER_A unlock
-
-鉴权：require_token=true 时每个请求都需携带令牌，HTTP 头 Authorization: Bearer <token>
-（脚本用 --token 传入），也可以 URL 参数 ?token=<token>。
-Agent 独占锁通过 --session 传入 X-Agent-Session 会话标识。
-`
-
-// BoardCLIAssets 返回预置板卡 CLI 的说明与脚本内容，供发布打包写入 share/tools/。
-func BoardCLIAssets() (md, py string) { return boardCLIHelp, boardCLIPy }
-
-const boardCLIPy = `#!/usr/bin/env python3
-"""eadk_board.py — ssh-bridge-v5 零依赖板卡 CLI（仅标准库）。"""
-import argparse, json, sys, urllib.request, urllib.error
-
-def call(args, method, path, body=None, headers=None):
-    url = args.url.rstrip("/") + path
-    h = dict(headers or {})
-    if args.token:
-        h["Authorization"] = "Bearer " + args.token
-    data = None
-    if body is not None:
-        data = json.dumps(body).encode("utf-8")
-        h["Content-Type"] = "application/json"
-    req = urllib.request.Request(url, data=data, method=method, headers=h)
-    try:
-        with urllib.request.urlopen(req, timeout=args.timeout) as r:
-            return r.status, r.read()
-    except urllib.error.HTTPError as e:
-        return e.code, e.read()
-
-def main():
-    p = argparse.ArgumentParser(description="ssh-bridge-v5 board CLI")
-    p.add_argument("--url", default="http://127.0.0.1:18081")
-    p.add_argument("--token", default="")
-    p.add_argument("--session", default="")
-    p.add_argument("--board", default="")
-    p.add_argument("--timeout", type=float, default=30.0)
-    sub = p.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("status")
-    sub.add_parser("ports")
-    for name in ("log", "write", "command", "lock", "unlock", "probe"):
-        sp = sub.add_parser(name)
-        if name == "log":
-            sp.add_argument("--chars", type=int, default=4096)
-        if name in ("write", "command"):
-            sp.add_argument("text")
-        if name == "lock":
-            sp.add_argument("--ttl", type=int, default=60000)
-    a = p.parse_args()
-    headers = {}
-    if a.session:
-        headers["X-Agent-Session"] = a.session
-    if a.cmd in ("status", "ports", "log", "probe") or (a.cmd in ("lock", "unlock") and not a.board):
-        r = call(a, "GET", "/" + ("serial/ports" if a.cmd == "ports" else ("agent/probe" if a.cmd == "probe" else ("log?board=" + a.board + "&chars=" + str(getattr(a, "chars", 4096)) if a.cmd == "log" else a.cmd))), headers=headers)
-    elif a.cmd in ("lock", "unlock"):
-        body = {"board": a.board, "session_id": a.session or "cli"}
-        if a.cmd == "lock":
-            body["ttl_ms"] = a.ttl
-        r = call(a, "POST", "/" + a.cmd, body, headers)
-    else:
-        path = "/write" if a.cmd == "write" else "/command"
-        key = "data" if a.cmd == "write" else "command"
-        body = {"board": a.board, key: a.text}
-        if a.session:
-            body["session_id"] = a.session
-        r = call(a, "POST", path, body, headers)
-    sys.stdout.write(r[1].decode("utf-8", "replace"))
-    if r[0] >= 400:
-        if r[0] == 403 and b"api_disabled" in r[1]:
-            sys.exit(2)
-        sys.exit(1)
-
-if __name__ == "__main__":
-    main()
-`
+// BoardCLIAssets 返回随包预置板卡 CLI 的说明与脚本内容（来自 peripheral/share 内嵌资源）。
+// 这两个文件同时由 Manager 首次启动补齐到 share/tools/，发布打包也写入同一份内容。
+func BoardCLIAssets() (md, py string) {
+	mdB, _ := share.BundleRead("tools/eadk_board.md")
+	pyB, _ := share.BundleRead("tools/eadk_board.py")
+	return string(mdB), string(pyB)
+}
 
 func (s *Server) baseURL(r *http.Request) string {
 	host := r.Host
@@ -729,15 +642,17 @@ func (s *Server) handleHelpDynamic(w http.ResponseWriter, r *http.Request, prefi
 		_, _ = io.WriteString(w, buttonScriptHelp)
 		return
 	case "eadk_board.md":
+		md, _ := BoardCLIAssets()
 		w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		_, _ = io.WriteString(w, boardCLIHelp)
+		_, _ = io.WriteString(w, md)
 		return
 	case "eadk_board.py":
+		_, py := BoardCLIAssets()
 		w.Header().Set("Content-Type", "text/x-python; charset=utf-8")
 		w.Header().Set("Content-Disposition", `attachment; filename="eadk_board.py"`)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		_, _ = io.WriteString(w, boardCLIPy)
+		_, _ = io.WriteString(w, py)
 		return
 	}
 	if name == "" || strings.ContainsAny(name, "/\\") || strings.Contains(name, "..") || strings.ContainsRune(name, '\x00') {

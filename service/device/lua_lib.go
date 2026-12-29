@@ -823,24 +823,30 @@ func installChannelLib(st *luaState) {
 	ch := newLuaTable()
 	ch.set("mark", luaGF(func(st *luaState, args []any) ([]any, error) {
 		m := st.env.mark()
-		t := newLuaTable()
-		t.set("epoch", float64(m.Epoch))
-		t.set("seen", float64(m.Seen))
-		return []any{t}, nil
+		// V4 兼容：channel.mark() 返回当前日志字节游标（number）。
+		return []any{float64(m.Seen)}, nil
 	}))
 	parseMark := func(args []any) (scriptMark, error) {
-		t, ok := argAt(args, 0).(*luaTable)
-		if !ok {
-			return scriptMark{}, fmt.Errorf("bad argument #1 (mark table expected)")
+		// 兼容两种形态：V4 数字游标；以及旧 V5 的 {epoch,seen} 表（保持向后兼容）。
+		switch v := argAt(args, 0).(type) {
+		case float64:
+			m := st.env.mark()
+			if v < 0 {
+				v = 0
+			}
+			m.Seen = uint64(v)
+			return m, nil
+		case *luaTable:
+			var m scriptMark
+			if e, ok := v.get("epoch").(float64); ok {
+				m.Epoch = uint32(e)
+			}
+			if s, ok := v.get("seen").(float64); ok {
+				m.Seen = uint64(s)
+			}
+			return m, nil
 		}
-		var m scriptMark
-		if e, ok := t.get("epoch").(float64); ok {
-			m.Epoch = uint32(e)
-		}
-		if s, ok := t.get("seen").(float64); ok {
-			m.Seen = uint64(s)
-		}
-		return m, nil
+		return scriptMark{}, fmt.Errorf("bad argument #1 (mark number expected)")
 	}
 	ch.set("read_since", luaGF(func(st *luaState, args []any) ([]any, error) {
 		m, err := parseMark(args)

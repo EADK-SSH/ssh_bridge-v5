@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	httpapi "ssh-bridge-v5/api/http"
+	"ssh-bridge-v5/peripheral/share"
 )
 
 func fail(format string, a ...any) {
@@ -83,10 +83,9 @@ func main() {
 	}
 	sort.Strings(rels)
 
-	md, py := httpapi.BoardCLIAssets()
-	assets := map[string]string{
-		"share/tools/eadk_board.md": md,
-		"share/tools/eadk_board.py": py,
+	assets := map[string]string{}
+	for _, f := range share.BundleFiles() {
+		assets["share/"+f.Rel] = string(f.Data)
 	}
 	for name := range assets {
 		found := false

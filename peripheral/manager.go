@@ -147,6 +147,8 @@ func (m *Manager) Apply() {
 		m.rootErr = err.Error()
 	} else {
 		m.rootErr = ""
+		// V4 兼容：首次启动只在缺失时补齐预置 tools/skills，绝不覆盖用户已有文件。
+		share.SeedBundle(fs.AbsRoot())
 	}
 	m.mu.Unlock()
 	_ = oldFS
@@ -416,15 +418,16 @@ func (m *Manager) Scan() map[string]any {
 		ipList = append(ipList, it["ip"].(string))
 	}
 	return map[string]any{
-		"host_ip":          m.HostIP(),
-		"alias":            alias,
-		"http_port":        m.httpPort(),
-		"local_ips":        ipList,
-		"interfaces":       ips,
-		"channels":         local,
-		"candidates":       discover,
-		"login_candidates": loginCands,
-		"discovery":        m.disc.Status(),
+		"host_ip":           m.HostIP(),
+		"alias":             alias,
+		"http_port":         m.httpPort(),
+		"local_ips":         ipList,
+		"interfaces":        ips,
+		"channels":          local,
+		"candidates":        discover,
+		"login_candidates":  loginCands,
+		"login_credentials": loginCands, // V4 兼容字段（eadk_board.py ensure/login 读取）
+		"discovery":         m.disc.Status(),
 		"capabilities": map[string]any{
 			"share": true, "tftp": true, "nfs": true, "tcp_forward": true,
 			"discovery": true, "actions": true, "inbound_ssh": true, "serial": true,

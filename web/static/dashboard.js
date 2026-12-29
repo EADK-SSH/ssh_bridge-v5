@@ -7,6 +7,11 @@
     settingsPanel: null, settingsBody: null, settingsSummary: null, settingsStrip: null, settingsForm: null };
   var actionsSeq = 0, settingsOpen = false;
   var sendBusy = false, termDecoder = null, protoByChannel = {};
+  // V4 兼容：串口热插拔自动发现 + 空闲自动跟随有新输出的通道（规则与 V4 一致：15s 空闲 / 4s 冷却 / 30s 窗口）。
+  var autoDiscoverSerial = false, autoFollowActive = false, knownSerialPorts = null, serialDiscoverBusy = false;
+  var boardLastIo = Object.create(null), lastAutoFollowAt = 0, lastUserActionAt = Date.now(), followPickAt = 0;
+  var autoWatchStarted = false, activityBusy = false, activityBase = Object.create(null);
+  var AUTO_FOLLOW_IDLE_MS = 15000, AUTO_FOLLOW_COOLDOWN_MS = 4000;
 
   function chOf(name) { return SB.App.channelOf(name || S.current); }
   function isLink(ch) { return !!(ch && (ch.channel_type === "link" || ch.type === "ssh")); }
@@ -25,6 +30,91 @@
     var h = {}; if (S.sid) h["X-Agent-Session"] = S.sid; return h;
   }
   function withSid(body) { body.session_id = S.sid; return body; }
+
+  // ---------- V4 兼容：自动发现串口 / 自动跟随活动通道 ----------
+  function noteBoardIo(name) { if (name) boardLastIo[name] = Date.now(); }
+  function noteUserAction() { lastUserActionAt = Date.now(); }
+  function refreshAutoFlags() {
+    if (document.body.dataset.page !== "dashboard") return;
+    SB.api("/config/basic").then(function (r) {
+      if (r.status !== 200 || !r.data) return;
+      var wasDisc = autoDiscoverSerial;
+      autoDiscoverSerial = !!r.data.auto_discover_serial;
+      autoFollowActive = !!r.data.auto_follow_active;
+      if (!wasDisc && autoDiscoverSerial) knownSerialPorts = null;
+    }).catch(function () {});
+  }
+  function pollSerialHotplug() {
+    if (!autoDiscoverSerial || serialDiscoverBusy || document.hidden) return;
+    if (document.body.dataset.page !== "dashboard") return;
+    var modal = $("modal");
+    if (modal && !modal.classList.contains("hidden")) return;
+    serialDiscoverBusy = true;
+    SB.api("/serial/ports").then(function (r) {
+      if (r.status !== 200) return;
+      var list = Array.isArray(r.data) ? r.data : ((r.data && r.data.ports) || []);
+      var ports = list.map(function (p) { return p && (p.path || p.device || String(p)); }).filter(Boolean);
+      if (knownSerialPorts === null) { knownSerialPorts = ports; return; }
+      var neu = null;
+      for (var i = 0; i < ports.length; i++) if (knownSerialPorts.indexOf(ports[i]) < 0) { neu = ports[i]; break; }
+      knownSerialPorts = ports;
+      if (!neu) return;
+      SB.toast(t("serial_discovered", { dev: neu }), 3500);
+      var safe = String(neu).replace(/[^A-Za-z0-9._-]/g, "");
+      openAddChannelModal({ type: "board", device: neu, name: safe ? ("board-" + safe) : "board-" });
+    }).catch(function () {}).then(function () { serialDiscoverBusy = false; });
+  }
+  function refreshActivity() {
+    if (!autoFollowActive || activityBusy || document.hidden) return;
+    if (document.body.dataset.page !== "dashboard") return;
+    var bs = (S.status && S.status.bridges) || [];
+    if (!bs.length) return;
+    activityBusy = true;
+    var jobs = bs.map(function (ch) {
+      if (!ch || !ch.name) return null;
+      var q = (ch.channel_type === "link" || ch.type === "ssh" ? "link=" : "board=") + encodeURIComponent(ch.name);
+      return SB.api("/channel/stats?" + q).then(function (r) {
+        if (r.status !== 200 || !r.data) return;
+        var cur = Number(r.data.rx_bytes || 0);
+        var prev = activityBase[ch.name];
+        if (prev !== undefined && cur !== prev) noteBoardIo(ch.name);
+        activityBase[ch.name] = cur;
+      }).catch(function () {});
+    }).filter(Boolean);
+    Promise.all(jobs).then(function () { activityBusy = false; });
+  }
+  function tickAutoFollow() {
+    if (!autoFollowActive || !S.current || document.body.dataset.page !== "dashboard") return;
+    var bs = (S.status && S.status.bridges) || [];
+    if (!bs.length || document.hidden) return;
+    var now = Date.now();
+    if (now - lastAutoFollowAt < AUTO_FOLLOW_COOLDOWN_MS) return;
+    if (now - lastUserActionAt < AUTO_FOLLOW_IDLE_MS) return;
+    var curT = boardLastIo[S.current] || 0;
+    if (now - curT < AUTO_FOLLOW_IDLE_MS) return;
+    var best = null, bestT = 0;
+    for (var i = 0; i < bs.length; i++) {
+      var n = bs[i] && bs[i].name;
+      if (!n || n === S.current) continue;
+      var tt = boardLastIo[n] || 0;
+      if (tt <= curT) continue;
+      if (followPickAt && tt <= followPickAt) continue;
+      if (now - tt > 30000) continue;
+      if (tt > bestT) { best = n; bestT = tt; }
+    }
+    if (!best) return;
+    lastAutoFollowAt = now;
+    selectChannel(best, { auto: true });
+  }
+  function startAutoWatch() {
+    if (autoWatchStarted) return;
+    autoWatchStarted = true;
+    refreshAutoFlags();
+    setInterval(refreshAutoFlags, 15000);
+    setInterval(pollSerialHotplug, 2500);
+    setInterval(refreshActivity, 1000);
+    setInterval(tickAutoFollow, 500);
+  }
 
   function closeMore() {
     if (ui.moreMenu) ui.moreMenu.classList.add("hidden");
@@ -132,6 +222,11 @@
     SB.api("/log/disk", { method: "POST", body: body, headers: lockedHeaders() }).then(function (r) {
       if (r.status === 200) { SB.toast(want ? t("enabled") : t("disabled")); SB.App.refreshStatus(); } else SB.toast(SB.jerr(r));
     });
+  }
+  function toggleLocalEcho() {
+    S.localEcho = !S.localEcho;
+    localStorage.setItem("sb_local_echo", S.localEcho ? "1" : "0");
+    SB.toast(S.localEcho ? t("echo_on") : t("echo_off"));
   }
 
   // ---------- Terminal stream ----------
@@ -260,6 +355,7 @@
       var ep = parseInt(r.headers.get("X-Log-Epoch") || String(S.epoch), 10);
       if (te === "1" || (!isNaN(ep) && ep !== S.epoch)) { loadHistory(false); return; }
       if (r.bytes && r.bytes.length) {
+        noteBoardIo(S.current);
         var txt = decodeTermBytes(r.bytes);
         if (txt) S.term.feed(txt);
       }
@@ -302,6 +398,7 @@
     };
     ws.onmessage = function (ev) {
       if (S.ws !== ws || !S.term) return;
+      if (ev.data && (typeof ev.data === "string" ? ev.data.length : (ev.data.byteLength || 0))) noteBoardIo(S.current);
       if (typeof ev.data === "string") { S.term.feed(ev.data); }
       else if (ev.data instanceof ArrayBuffer) {
         var txt = decodeTermBytes(new Uint8Array(ev.data));
@@ -369,6 +466,7 @@
     if (!S.current || !txt) return;
     var ch = chOf();
     var go = function () {
+      noteUserAction(); noteBoardIo(S.current);
       var norm = txt.replace(/\r\n/g, "\r").replace(/\n/g, "\r");
       var out = (S.term && S.term.bracketedPaste) ? "\x1b[200~" + norm + "\x1b[201~" : norm;
       S.term && (S.term.autoScroll = true);
@@ -399,7 +497,16 @@
   function handleTermInput(data) {
     if (!S.current) return;
     if (isDeviceAutoResponse(data)) return;
+    noteUserAction(); noteBoardIo(S.current);
     if (S.term) { S.term.autoScroll = true; }
+    // 本地回显默认关闭；开启后仅对单个可打印码点本地写屏，远端回显仍为准。
+    if (S.localEcho && S.term && typeof data === "string") {
+      var cps = Array.from(data);
+      if (cps.length === 1) {
+        var cp = cps[0].codePointAt(0);
+        if (cp >= 0x20 && cp !== 0x7f) S.term.feed(data);
+      }
+    }
     sendText(data);
     updateCursor();
   }
@@ -499,12 +606,14 @@
       updateStatusBar();
     }).catch(function () {});
   }
-  function selectChannel(name) {
+  function selectChannel(name, opts) {
+    opts = opts || {};
     if (SB.App && SB.App.closeDrawer) SB.App.closeDrawer();
     if (name === S.current && S.term && S.ws) return;
     closeStream();
     S.current = name || null;
     localStorage.setItem("sb_board", S.current || "");
+    if (!opts.auto) { noteUserAction(); followPickAt = Date.now(); }
     S.reconnectAttempt = 0; S.epoch = 0; S.total = 0;
     var title = $("term-ch"); if (title) title.textContent = S.current || t("no_channel");
     updateToolbarState();
@@ -975,6 +1084,7 @@
         sep(s);
         add(s, t("ctx_toggle_ts"), function () { toggleCfg("timestamp"); }, { checked: !!(ch && ch.timestamp) });
         add(s, t("ctx_toggle_disk"), function () { toggleDisk(); }, { checked: !!(ch && ch.log_disk_active) });
+        add(s, t("ctx_local_echo"), function () { toggleLocalEcho(); }, { checked: !!S.localEcho });
         sep(s);
         add(s, t("ctx_font_up"), function () { changeFont(1); });
         add(s, t("ctx_font_dn"), function () { changeFont(-1); });
@@ -1376,6 +1486,7 @@
     if (!root) return;
     if (!root.querySelector(".dash")) cleanup();
     ui.root = root;
+    startAutoWatch();
     SB.clear(root);
     var ch = chOf();
 

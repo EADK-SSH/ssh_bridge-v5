@@ -336,7 +336,7 @@ func (e *scriptEnv) findAction(id string) (Button, error) {
 	return Button{}, fmt.Errorf("action '%s' not found", id)
 }
 
-// runAction 执行同通道按钮（脚本内 action()）：禁止嵌套脚本与 host 命令。
+// runAction 执行同通道按钮（脚本内 action()）：禁止嵌套脚本，支持 relay/commands（含 host 命令）。
 func (e *scriptEnv) runAction(id string) error {
 	b, err := e.findAction(id)
 	if err != nil {
@@ -349,7 +349,13 @@ func (e *scriptEnv) runAction(id string) error {
 		return e.svc.Relays.RelayOp(e.svc.RelaysSnapshot(), b.Relay, b.RelayChannel, b.Mode, b.HoldSeconds, b.HasPolarity, b.PolarityInverted)
 	case "commands":
 		if b.Run == "host" {
-			return fmt.Errorf("action host commands not supported in lua")
+			// V4 兼容：action() 可触发 host 命令按钮（禁止嵌套 script，host 命令可被脚本编排）。
+			for _, r := range e.svc.execHostCommands(e.ctx, b) {
+				if !r.OK {
+					return fmt.Errorf("host command failed: %s: %s", r.Cmd, r.Output)
+				}
+			}
+			return nil
 		}
 		delay := b.DelayMs
 		if delay < 0 {

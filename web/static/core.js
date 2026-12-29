@@ -27,7 +27,7 @@
       ctx_group_channel: "通道", ctx_group_serial: "串口控制", ctx_group_log: "日志与文件", ctx_group_lock: "Agent 锁", ctx_group_danger: "危险操作", ctx_group_edit: "编辑", ctx_group_session: "会话与刷新", ctx_group_display: "显示", ctx_group_font: "字号与全屏", ctx_group_send: "发送文件", ctx_group_upload: "上传到共享目录", ctx_group_ssh: "SSH",
       ctx_enable_channel: "启用通道", ctx_disable_channel: "停用通道", ch_enabled_done: "通道已启用", ch_disabled_done: "通道已停用",
       ctx_open_tftp: "打开 TFTP / Share 页", ctx_open_share: "打开 Share 浏览页", ctx_copy_ssh: "复制 SSH 连接命令", ctx_download_raw: "下载原始日志",
-      ctx_flip_dtr: "翻转 DTR", ctx_flip_rts: "翻转 RTS", ctx_toggle_ts: "切换时间戳", ctx_toggle_disk: "切换磁盘日志",
+      ctx_flip_dtr: "翻转 DTR", ctx_flip_rts: "翻转 RTS", ctx_toggle_ts: "切换时间戳", ctx_toggle_disk: "切换磁盘日志", ctx_local_echo: "本地回显", echo_on: "本地回显已开启", echo_off: "本地回显已关闭", serial_discovered: "发现新串口：{dev}",
       ctx_line_set: "{line} → {state}", ctx_line_high: "高", ctx_line_low: "低", ctx_line_failed: "控制线切换失败",
       ctx_copy_sel: "复制选中内容", ctx_no_sel: "（无选中内容）", ctx_copy_all: "复制全部终端文本", ctx_clear_local: "清屏（只清本地显示）",
       ctx_reconnect_log: "重连并补日志", ctx_reload_full: "重新载入完整历史", ctx_clear_server_item: "软清服务端日志…", ctx_sync_size: "同步窗口大小到对端",
@@ -161,6 +161,146 @@
       settings_open_modal: "完整配置弹窗…", settings_summary_prefix: "当前通道设置", settings_refresh_status: "刷新状态", settings_save_apply: "保存并应用", settings_no_channel: "请选择左侧通道后配置",
       settings_expand: "展开配置", settings_collapse: "收起配置"
     },
+    "zh-TW": {
+      "loading": "載入中…", "refresh": "重新整理", "save": "儲存", "cancel": "取消", "confirm": "確認", "ok": "確認", "close": "關閉", "add": "新增", "delete": "刪除", "edit": "編輯", "test": "測試",
+      "run": "執行", "back": "返回", "copy": "複製", "copied": "已複製", "download": "下載", "upload": "上傳", "rename": "重新命名", "mkdir": "新建目錄", "md5": "MD5", "abspath": "絕對路徑",
+      "enable": "啟用", "enabled": "已啟用", "disabled": "已停用", "online": "線上", "offline": "離線", "ready": "就緒", "connecting": "連線中", "ws_ready": "WS 已連線", "ws_closed": "輪詢回退",
+      "unlock": "解鎖", "no_lock": "當前無鎖", "lock_held": "持鎖", "lock": "Agent 鎖", "error": "錯誤", "success": "成功", "saved": "已儲存", "retry": "重試", "cancel_upload": "取消上傳",
+      "progress": "進度", "choose_file": "選擇檔案", "total": "總計", "yes": "是", "no": "否", "none": "無", "details": "詳情", "confirm_title": "確認操作", "nav_dashboard": "控制台",
+      "nav_config": "配置中心", "nav_help": "Agent 手冊", "nav_tftp": "TFTP / Share", "nav_share": "Share 瀏覽", "nav_nfs": "NFS", "nav_tcp": "TCP 轉發", "nav_tunnel": "Tunnel",
+      "nav_relay": "繼電器", "nav_actions": "板卡按鈕", "nav_script": "按鈕指令碼", "pages_menu": "選單", "channels": "通道", "lock_panel": "Agent 鎖面板", "pages": "頁面", "theme": "主題",
+      "language": "語言", "fullscreen": "全屏", "help_toc": "目錄", "cfg_tab_overview": "總覽", "cfg_tab_default": "基礎配置", "cfg_tab_boards": "序列埠通道", "cfg_tab_ssh": "SSH Link",
+      "cfg_tab_relays": "繼電器", "cfg_tab_network": "網路轉發", "cfg_tab_files": "檔案共享", "cfg_tab_access": "Web/Agent", "cfg_tab_tunnel": "Tunnel", "cfg_tab_ui": "介面偏好",
+      "cfg_tab_raw": "原始 JSON", "cfg_tab_feedback": "反饋", "cfg_tab_update": "系統升級", "instance": "例項", "no_instances": "暫無例項", "invalid_number": "請輸入有效數字", "settings": "設定",
+      "current_channel": "當前通道", "bound_current": "已繫結", "no_channels": "暫無通道", "search_channels": "搜尋通道…", "no_channel": "請選擇左側通道開始", "add_channel": "新增通道",
+      "scan_serial": "序列埠掃描", "lan_scan": "區域網掃描", "collapse_side": "摺疊側欄", "serial_group": "序列埠通道", "ch_menu": "更多操作", "ch_open_session": "開啟會話", "ch_edit_channel": "編輯通道引數…",
+      "ch_download_log": "下載通道日誌", "ch_delete": "刪除通道…", "ch_open_serial": "開啟序列埠", "ch_close_serial": "關閉序列埠", "side_menu_title": "通道列表", "ctx_add_serial": "新增序列埠通道…",
+      "ctx_add_ssh": "新增 SSH Link…", "ctx_reload": "重新整理頁面", "ctx_refresh_list": "重新整理通道列表", "ctx_batch_open_serial": "批次：全部開啟序列埠", "ctx_batch_close_serial": "批次：全部關閉序列埠",
+      "ctx_reload_config": "重新載入配置…", "ctx_global_config": "全域性配置…", "ctx_group_channel": "通道", "ctx_group_serial": "序列埠控制", "ctx_group_log": "日誌與檔案", "ctx_group_lock": "Agent 鎖",
+      "ctx_group_danger": "危險操作", "ctx_group_edit": "編輯", "ctx_group_session": "會話與重新整理", "ctx_group_display": "顯示", "ctx_group_font": "字號與全屏", "ctx_group_send": "傳送檔案",
+      "ctx_group_upload": "上傳到共享目錄", "ctx_group_ssh": "SSH", "ctx_enable_channel": "啟用通道", "ctx_disable_channel": "停用通道", "ch_enabled_done": "通道已啟用", "ch_disabled_done": "通道已停用",
+      "ctx_open_tftp": "開啟 TFTP / Share 頁", "ctx_open_share": "開啟 Share 瀏覽頁", "ctx_copy_ssh": "複製 SSH 連線命令", "ctx_download_raw": "下載原始日誌", "ctx_flip_dtr": "翻轉 DTR",
+      "ctx_flip_rts": "翻轉 RTS", "ctx_toggle_ts": "切換時間戳", "ctx_toggle_disk": "切換磁碟日誌", "ctx_local_echo": "本地回顯", "echo_on": "本地回顯已開啟", "echo_off": "本地回顯已關閉",
+      "serial_discovered": "發現新序列埠：{dev}", "ctx_line_set": "{line} → {state}", "ctx_line_high": "高", "ctx_line_low": "低", "ctx_line_failed": "控制線切換失敗", "ctx_copy_sel": "複製選中內容",
+      "ctx_no_sel": "（無選中內容）", "ctx_copy_all": "複製全部終端文本", "ctx_clear_local": "清屏（只清本地顯示）", "ctx_reconnect_log": "重連並補日誌", "ctx_reload_full": "重新載入完整歷史",
+      "ctx_clear_server_item": "軟清服務端日誌…", "ctx_sync_size": "同步視窗大小到對端", "ctx_font_up": "放大字號", "ctx_font_dn": "縮小字號", "ctx_font_reset": "預設字號", "ctx_fullscreen_toggle": "全屏切換",
+      "ctx_find_ellipsis": "查詢…", "ctx_send_xmodem": "傳送檔案 · XMODEM…", "ctx_send_ymodem": "傳送檔案 · YMODEM…", "ctx_send_kermit": "傳送檔案 · Kermit…",
+      "ctx_send_srec": "傳送檔案 · S-Record…", "ctx_send_zmodem": "傳送檔案 · ZMODEM…", "ctx_send_raw": "傳送檔案 · 原始位元組…", "ctx_upload_board": "上傳到板目錄…",
+      "ctx_upload_common": "上傳到 common 目錄…", "ctx_ssh_disabled": "未啟用共享入站 SSH（配置中心 → 入站 SSH）", "ctx_ssh_copied": "已複製 SSH 連線命令", "ctx_edit_undo": "撤銷", "ctx_edit_cut": "剪下",
+      "ctx_edit_copy": "複製", "ctx_edit_paste": "貼上", "ctx_edit_select_all": "全選", "ctx_edit_clear": "清空", "ctx_selected_batch_done": "已完成：{n} 個序列埠",
+      "ctx_batch_none": "沒有可操作的序列埠通道", "ctx_terminal": "會話視窗", "ctx_menu_channel": "通道選單", "ctx_file_open": "開啟", "ctx_file_refresh": "重新整理列表", "ctx_file_parent": "返回上級",
+      "reload_confirm": "熱過載將重新讀取磁碟配置並應用變更，確認繼續？", "reloading": "正在重新載入配置…", "reload_done": "配置已重新載入", "reload_failed": "重新載入配置失敗", "ssh_group": "SSH Link", "serial": "序列埠",
+      "add_serial": "序列埠通道", "add_ssh": "SSH Link", "name": "名稱", "device": "裝置", "target": "目標", "target_host": "目標主機", "target_port": "目標埠", "username": "使用者名稱",
+      "password": "密碼", "baudrate": "波特率", "databits": "資料位", "parity": "校驗", "stopbits": "停止位", "flowcontrol": "流控", "auto_open": "自動開啟", "created": "已建立",
+      "channel_deleted": "通道已刪除", "confirm_delete_channel": "確認刪除通道 {name}？此操作不可恢復。", "open_serial": "開啟序列埠", "close_serial": "關閉序列埠", "reconnect": "重連", "config_channel": "通道配置",
+      "serial_config": "序列埠引數配置", "dtr_initial": "DTR · 開啟初值", "rts_initial": "RTS · 開啟初值", "line_runtime": "執行期控制線", "line_keep": "保持當前", "line_set": "置為有效 (高)",
+      "line_clear": "置為無效 (低)", "apply_lines": "應用控制線", "lines_sent": "控制線已更新", "lines_need_one": "請至少選擇一項控制線（DTR 或 RTS）再應用", "send_break": "傳送 BREAK",
+      "send_break_title": "向當前序列埠傳送 BREAK 訊號", "break_sent": "BREAK 已傳送", "serial_runtime_help": "控制線可選保持當前、置位或復位（只修改選擇的線）；BREAK 立即傳送。", "tool_serial": "序列埠訊號",
+      "link_config": "SSH Link 配置", "timestamp": "時間戳", "disk_log": "磁碟日誌", "encoding": "編碼", "reload_history": "過載歷史", "full_history": "載入完整歷史", "clear_view": "清空顯示",
+      "clear_server": "軟清服務端日誌", "confirm_clear_server": "確認軟清服務端日誌檢視？epoch 將遞增，所有終端會重新載入。", "download_log": "下載日誌", "download_raw": "下載原始日誌", "send_file": "傳送檔案",
+      "protocol": "協議", "send_keys": "傳送按鍵", "upload_common": "上傳到 common", "find": "查詢", "copy_local": "複製終端文本", "font_inc": "增大字號", "font_dec": "減小字號", "display_mode": "顯示模式",
+      "mode_raw": "原文", "mode_ascii": "ASCII", "mode_hex": "HEX", "mode_mixed": "混合", "fullscreen_term": "終端全屏", "exit_fullscreen_term": "退出全屏", "fullscreen_failed": "當前環境無法進入全屏",
+      "more": "更多", "tool_file": "檔案與按鍵", "action_ran": "已執行：{label}", "action_queued": "已入隊，等待通道連線", "action_failed": "執行失敗", "queued": "已入隊", "no_changes": "沒有可儲存的更改",
+      "keys_required": "請填寫要傳送的字元或按鍵序列", "button_id_required": "請填寫按鈕 ID", "baud_invalid": "波特率必須是 300–4000000 之間的整數", "nothing_to_copy": "終端暫無內容可複製", "close_side": "關閉側欄",
+      "open_side": "開啟側欄", "err_serial_control_failed": "序列埠控制失敗：裝置可能不存在或未開啟", "err_char_keys_required": "請填寫要傳送的字元或按鍵序列", "err_ip_required": "請輸入板卡 IP",
+      "err_channel_not_found": "通道不存在", "err_relay_disabled": "繼電器 {name} 未啟用", "err_relay_not_found": "繼電器 {name} 不存在", "device_required": "請填寫序列埠裝置路徑",
+      "host_required": "請填寫目標主機", "port_invalid": "埠必須在 1–65535 之間", "stream_hint": "即時流式：按鍵即發 · Enter 傳送回車", "stty": "stty sane", "stty_confirm": "僅當通道處於 shell 狀態時傳送 stty sane？",
+      "status_bar": "通道名 / 型別 / 線上 / 收發 / WS / 編碼 / 鏈路", "locks_remaining": "剩餘", "unlock_confirm": "確認釋放該 Agent 鎖？", "unlocked": "已解鎖",
+      "keys_placeholder": "按鍵序列，如 <enter><ctrl-c>hello", "once": "僅傳送一次", "duration": "持續秒數", "interval": "間隔秒數", "send": "傳送", "keys_sent": "按鍵序列已提交",
+      "serial_ports_title": "本機序列埠列表", "no_serial_ports": "未發現序列埠", "use_this": "使用", "scan_title": "區域網掃描結果", "scan_running": "掃描中…", "expand_side": "展開側欄",
+      "help_content": "手冊正文", "scan_host_ip": "本機 IP", "scan_alias": "別名", "scan_http_port": "HTTP 埠", "scan_discovery": "發現服務", "scan_state_running": "執行中",
+      "scan_state_stopped": "未執行", "scan_state_disabled": "已關閉", "scan_error_label": "錯誤", "scan_candidates": "候選板卡", "scan_no_candidates": "未發現候選板卡", "scan_channels": "通道摘要",
+      "scan_capabilities": "能力摘要", "scan_copy_addr": "複製地址", "scan_add_channel": "新增 SSH 通道", "scan_address": "地址", "scan_source": "來源", "name_required": "請填寫名稱",
+      "scan_raw": "原始 JSON", "scan_source_local": "本機", "scan_source_discovered": "發現", "scan_discoverable": "可發現", "scan_buttons": "按鈕", "scan_udp_ports": "UDP 埠",
+      "add_channel_hint": "新增後自動寫入配置並熱應用。", "open_serial_done": "已開啟序列埠", "close_serial_done": "已關閉序列埠", "reconnect_done": "已觸發重連", "config_saved": "配置已儲存",
+      "confirm_stop": "確認停止該服務？", "confirm_delete_item": "確認刪除 {name}？", "sendfile_progress": "傳送進度", "sending": "傳送中…", "send_done": "傳送完成", "send_failed": "傳送失敗",
+      "protocol_only_raw": "SSH Link 僅支援 raw", "find_placeholder": "在當前終端中查詢", "find_no_match": "未找到匹配", "find_matches": "匹配 {n} 處", "bottom": "回到底部",
+      "select_channel_first": "請先選擇通道", "upload_title": "上傳檔案", "upload_done": "上傳完成", "upload_failed": "上傳失敗", "upload_canceled": "已取消上傳", "md5_ok": "MD5 校驗通過",
+      "md5_mismatch": "MD5 不一致", "basic_config": "基礎配置", "ui_prefs": "介面偏好", "schema_config": "完整 Schema 配置", "raw_config": "原始 JSON 配置", "feedback": "問題反饋",
+      "system_update": "系統升級", "reload_config": "重新載入配置", "macros": "宏（JSON 陣列）", "density": "密度", "nav_open": "導航開啟方式", "compact": "緊湊", "comfortable": "舒適",
+      "feedback_kind": "型別", "feedback_contact": "聯絡方式（可選）", "feedback_text": "反饋內容", "submit_feedback": "提交反饋", "feedback_required": "請填寫反饋內容",
+      "feedback_too_long": "反饋內容不能超過 1800 位元組（UTF-8，中文約 600 字）", "schema_fields_count": "{n} 個欄位", "check_update": "檢查更新", "force_update": "強制升級", "update_channel": "更新通道（可選）",
+      "update_force": "強制重新下載安裝", "update_status": "升級狀態", "config_path": "配置檔案路徑", "work_dir": "工作目錄", "log_dir": "日誌目錄", "http_port": "HTTP 埠", "alias": "別名",
+      "inbound_ssh": "共享入站 SSH", "board_net": "板卡網段", "agent_net": "Agent 網段", "cidr": "CIDR", "host_ip": "本機 IP", "auto_discover_serial": "自動發現序列埠",
+      "auto_follow_active": "自動跟隨活動通道", "save_basic": "儲存基礎配置", "save_ui": "儲存介面偏好", "save_schema": "儲存本頁配置", "load_full": "重新讀取完整配置", "save_full": "儲存完整配置",
+      "cfg_add_relay": "新建繼電器例項", "cfg_relay_name": "繼電器例項名稱", "cfg_relay_name_help": "僅支援字母、數字、下劃線或連字元，最多 48 個字元；儲存後可在本頁繼續配置序列埠與通道數。",
+      "cfg_relay_invalid_name": "名稱只能包含字母、數字、下劃線或連字元（1–48 個字元）", "cfg_relay_created": "繼電器例項已建立", "cfg_delete_instance": "刪除當前例項",
+      "cfg_delete_relay_confirm": "確認刪除繼電器例項 {name}？此操作會立即儲存配置。", "cfg_empty_boards_title": "還沒有序列埠通道", "cfg_empty_boards_desc": "序列埠通道用於通過本機序列埠連線開發板或序列埠裝置。可以先掃描本機序列埠，或直接新增一個通道。",
+      "cfg_empty_ssh_title": "還沒有 SSH Link", "cfg_empty_ssh_desc": "SSH Link 通過 SSH 連線遠端主機或開發板，在網頁中提供與序列埠一致的會話體驗。", "cfg_empty_relays_title": "還沒有繼電器例項",
+      "cfg_empty_relays_desc": "繼電器例項對應一塊序列埠繼電器板，用於開發板復位、上電與 Maskrom 控制。新建後即可在此配置序列埠、通道數與電平反相。", "cfg_scan_serial": "掃描本機序列埠", "cfg_add_board": "新增序列埠通道",
+      "cfg_add_ssh": "新增 SSH Link", "cfg_manage_page": "管理頁面", "cfg_discard": "放棄修改", "cfg_dirty": "有未儲存的修改", "cfg_restart_need": "需重啟", "cfg_secret_empty": "留空表示未設定",
+      "cfg_field_restart_tip": "修改後需重啟服務生效", "cfg_raw_info": "高階編輯：直接修改完整 JSON 後儲存。密碼與令牌預設以 •••••••• 隱藏，避免在螢幕上明文暴露。", "cfg_raw_show_secret": "顯示敏感值", "cfg_raw_format": "格式化 JSON",
+      "cfg_raw_masked": "敏感值已隱藏；未修改的隱藏值在儲存時會保留原值。", "cfg_raw_visible": "正在顯示敏感值，請注意螢幕隱私。", "cfg_raw_save_hint": "儲存前會按配置規則校驗；格式錯誤會在此處提示。", "cfg_ui_desc": "主題、語言、頁面導航方式與快捷宏設定",
+      "cfg_ui_theme_help": "主題只切換獨立的樣式表 CSS，不會修改配置或資料。", "cfg_ui_nav_help": "從選單或連結開啟子頁面時的預設開啟方式。", "cfg_macros_example": "示例：[{\"name\":\"檢視版本\",\"text\":\"uname -a\\n\"}]",
+      "cfg_macros_help_new": "JSON 陣列；每項包含 name（最多 64 字）與 text（最多 4096 字）或 keys（最多 256 字）。", "cfg_fill_example": "填入示例",
+      "cfg_feedback_desc": "請說明操作步驟、看到的現象和預期結果，便於快速定位問題。內容上限 1800 位元組（約 600 個漢字）。", "cfg_feedback_bytes": "{n} / 1800 位元組", "cfg_feedback_over": "內容超過 1800 位元組上限，請精簡後再提交",
+      "cfg_feedback_contact_ph": "郵箱、微信或其他聯絡方式（可選）", "cfg_update_desc": "檢查並安裝新版本；升級過程不會清除已儲存的配置。", "cfg_update_channel_help": "留空使用預設釋出源；也可以填寫釋出分支或標籤路徑。",
+      "cfg_update_force_help": "即使已是最新版本也重新下載並安裝，通常用於修復安裝。", "cfg_update_refresh": "重新整理狀態", "cfg_update_phase_idle": "空閒", "cfg_update_phase_checking": "檢查中",
+      "cfg_update_phase_downloading": "下載中", "cfg_update_phase_verifying": "校驗中", "cfg_update_phase_installing": "安裝中", "cfg_update_phase_done": "完成",
+      "cfg_update_phase_latest": "已是最新", "cfg_update_phase_error": "失敗", "cfg_overview_desc": "服務執行狀態、啟停與關鍵目錄", "cfg_overview_toggle_on": "啟用", "cfg_overview_toggle_off": "停用",
+      "cfg_overview_info_title": "關鍵目錄", "cfg_overview_health_ok": "服務正常", "cfg_overview_batch_note": "批次啟停逐項應用到各服務配置；Tunnel 仍需在管理頁面手動啟動/停止。", "cfg_overview_no_error": "無錯誤",
+      "cfg_manual_input": "手動輸入…", "cfg_manual_cidr": "手動輸入網段…", "cfg_auto_select": "自動選擇（推薦）", "cfg_auto_select_agent": "自動選擇（優先探測）", "cfg_all_addresses": "全部地址（自動）",
+      "cfg_all_addresses_zero": "全部地址（0.0.0.0）", "cfg_blank_cidr": "留空（暫不配置）", "cfg_blank_cidr_fallback": "留空（沿用板卡網段）", "cfg_not_set": "未設定", "cfg_select_placeholder": "請選擇…",
+      "tftp_title": "TFTP / Share 管理", "tftp_status": "TFTP 狀態", "tftp_config": "TFTP 配置", "tftp_files": "共享檔案", "tftp_running": "執行中", "tftp_stopped": "未執行", "port": "埠",
+      "root": "共享根目錄", "bind_ip": "監聽地址", "allow_write": "允許寫入", "create_board_dirs": "自動建立板卡目錄", "ips": "本機地址", "recommended_ip": "推薦 IP", "last_xfer": "最近傳輸", "blksize": "塊大小",
+      "listening": "監聽中", "ports": "埠數", "path": "路徑", "size": "大小", "mtime": "修改時間", "actions": "操作", "parent_dir": "上級目錄", "upload_chunked": "分片上傳", "upload_multipart": "表單上傳",
+      "share_title": "Share 瀏覽", "share_upload": "上傳到共享目錄", "preset_tools": "預置工具下載", "download_dir_hint": "點選目錄進入，點選檔案下載。", "nfs_title": "NFS 管理", "nfs_status": "NFS 狀態",
+      "nfs_config": "NFS 配置", "export_alias": "匯出別名", "uid": "UID", "gid": "GID", "mount_hint": "掛載命令提示", "clients": "客戶端", "exports": "匯出地址", "restart_count": "重啟次數",
+      "tcp_title": "TCP 轉發管理", "tcp_status": "轉發狀態", "tcp_config": "轉發配置", "rules": "轉發規則", "active_conns": "活動連線", "listen_count": "監聽埠數", "listen_ip": "監聽地址", "port_base": "基埠",
+      "board_cidr": "板卡網段", "rule_cidr": "規則網段", "add_rule": "新增規則", "map_lookup": "對映查詢", "map_ip": "板卡 IP", "lookup": "查詢", "listen_port": "監聽埠", "mapped_target": "目標地址",
+      "rule_count": "規則數", "start_service": "啟用轉發", "enabled_rules": "啟用規則", "tunnel_title": "Tunnel 管理",
+      "tunnel_warning": "公網暴露風險提示：Tunnel 會把本機 HTTP 服務與可選入站 SSH 對映到公網。啟用前請確認已在配置中心開啟 web.require_token 並設定訪問 Token（或為 Tunnel 配置強密碼），避免未授權訪問。",
+      "tunnel_manual_note": "Tunnel 僅手動啟動，重啟後不會自動恢復。", "start_tunnel": "啟動 Tunnel", "stop_tunnel": "停止 Tunnel", "tunnel_status": "Tunnel 執行狀態", "tunnel_config": "Tunnel 配置",
+      "server_addr": "伺服器地址", "server_port": "伺服器埠", "token": "Token", "dashboard_user": "Dashboard 使用者", "dashboard_password": "Dashboard 密碼", "dashboard_port": "Dashboard 埠",
+      "exe_path": "客戶端路徑", "local_host": "本地對映主機", "local_port": "本地對映埠", "http_local_port": "本地健康埠", "remote_port": "公網 HTTP 埠", "proxy_name": "代理名",
+      "inbound_ssh_port": "入站 SSH 公網埠", "map_http": "對映 Manager HTTP", "map_inbound_ssh": "對映共享入站 SSH", "confirm_start_tunnel": "啟動 Tunnel 會把本機服務通過公網隧道暴露到外部，確認繼續？",
+      "confirm_stop_tunnel": "確認停止 Tunnel？", "tunnel_started": "Tunnel 已啟動", "tunnel_stopped": "Tunnel 已停止", "tunnel_config_saved": "Tunnel 配置已儲存", "tunnel_frp": "FRP 連線",
+      "tunnel_url": "公網 HTTP 地址", "tunnel_inbound_url": "入站 SSH 公網地址", "tunnel_remote_ports": "公網埠（HTTP / 入站 SSH）", "tunnel_log": "執行日誌", "relay_title": "繼電器管理",
+      "relay_list": "繼電器列表", "relay_add": "新增繼電器", "relay_edit": "編輯繼電器", "relay_name": "繼電器名稱", "relay_channels": "通道數", "io_inverted": "IO 反相", "post_write_delay": "寫後延時(ms)",
+      "invert_delay": "反相 / 延時", "duplicate_id": "ID 重複：{id}", "invalid_name": "名稱不合法", "effective_port": "實際埠", "actual_baud": "實際波特率", "relay_port": "序列埠裝置（port）",
+      "relay_linux_port": "Linux 埠", "relay_windows_port": "Windows 埠", "relay_test": "動作按鈕測試", "relay_test_choose": "選擇通道並測試該通道已繫結的繼電器按鈕", "select_channel": "選擇通道",
+      "no_relay_actions": "該通道暫無繼電器按鈕", "relay_test_note": "直接測試（不儲存配置，使用當前已儲存的繼電器引數）", "test_channel": "測試通道號", "relay_channel_range": "通道號必須在 1–{n} 之間",
+      "relay_test_ok": "繼電器 {name} · 通道 {ch} · {mode} 已輸出", "polarity_inverted": "脈衝極性反相", "mode": "模式", "mode_pulse": "脈衝", "mode_on": "閉合保持", "mode_off": "斷開保持",
+      "hold_seconds": "保持秒數",
+      "relay_wiring_note": "外部接線語義由使用者配置：工具只輸出 A0 觸點幀，不假設 ON=上電或 pulse=復位。接電源端時 on/off 為上下電；接 RESET 按鍵時 pulse 為按一下復位；MASKROM 常見序列：MASKROM 按鍵 on 保持 → RESET 通道 pulse → MASKROM 按鍵 off。",
+      "actions_title": "板卡按鈕管理", "channel_actions": "通道按鈕", "add_button": "新增按鈕", "edit_button": "編輯按鈕", "preset": "快捷預設", "preset_filled": "已填入預設，請測試後勾選使能再儲存",
+      "button_id": "按鈕 ID", "button_label": "顯示名", "backend": "後端", "backend_commands": "commands（命令）", "backend_relay": "relay（繼電器）", "backend_script": "script（指令碼）",
+      "commands_lines": "命令列表（每行一條）", "run_mode": "執行方式", "run_channel": "channel（同步入隊）", "run_host": "host（本機任務）", "delay_ms": "命令間隔(ms)", "stop_on_error": "失敗停止", "up": "上移",
+      "down": "下移", "test_result": "執行結果", "no_buttons": "暫無按鈕，使用下方按鈕或快捷預設新增。", "button_saved": "按鈕配置已儲存", "script_title": "按鈕指令碼編輯", "script_editor": "指令碼編輯器",
+      "script_id": "指令碼按鈕", "script_new": "新建指令碼按鈕", "script_lua_hint": "Lua 指令碼首行必須為 --lua 或 #!lua；否則按行式 DSL 執行。", "script_too_long": "指令碼長度不能超過 32KiB",
+      "script_required": "請填寫指令碼", "script_mode_lua": "Lua", "script_mode_dsl": "DSL", "script_save_test": "儲存並測試", "script_saved": "指令碼已儲存", "line_numbers": "行號",
+      "insert_preset": "插入預設模板", "docs": "按鈕指令碼文件", "preset_login": "login 登入", "preset_enter_uboot": "enter_uboot 進 U-Boot", "preset_upgrade": "upgrade 升級",
+      "preset_enter_upgrade_mode": "enter_upgrade_mode 進升級模式", "help_title": "Agent 手冊", "help_markdown": "Markdown 原文", "help_rendered": "渲染 HTML", "help_context": "通道上下文",
+      "all_channels": "全部通道", "operations_summary": "全部操作摘要", "operation_count": "共 {n} 條操作", "operation_filtered": "匹配 {n} / {total} 條", "curl_examples": "常用 curl 示例",
+      "copy_curl": "複製 curl", "search_operations": "搜尋操作…", "operation_name": "操作", "method": "方法", "api_path": "路徑", "auth": "鑑權", "description": "說明",
+      "form_has_errors": "請修正表單中的錯誤", "request_failed": "請求失敗", "global_error": "全域性錯誤", "show": "顯示", "hide": "隱藏", "confirm_delete_rule": "確認刪除該規則？",
+      "confirm_delete_relay": "確認刪除繼電器 {name}？", "confirm_delete_button": "確認刪除按鈕 {id}？", "apply_rules": "儲存轉發配置", "tunnel_no_auto": "Tunnel 不自動啟動", "logs_raw": "原始日誌",
+      "logs_view": "檢視日誌", "board_dirs_common": "common", "no_files": "目錄為空", "file_name": "名稱", "type": "型別", "directory": "目錄", "file": "檔案",
+      "drop_hint": "可將一個或多個檔案直接拖拽到此區域上傳到當前目錄", "items_count": "共 {n} 項", "complex_edit_raw": "複雜結構請在下方“原始 JSON 配置”中編輯", "service_overview": "服務總覽與批次啟停", "product": "產品",
+      "version": "版本", "expired": "已過期", "running": "執行中", "stopped": "已停止", "toggle_enable": "切換啟停", "confirm_stop_service": "確認停止服務 {name}？", "service": "服務", "status": "狀態",
+      "batch_enable": "全部啟用", "batch_disable": "全部停用", "batch_partial": "部分失敗：", "confirm_batch_disable": "確認停用全部服務（TFTP / NFS / TCP 轉發 / Tunnel）？",
+      "batch_note": "批次啟停逐個呼叫對應 config 介面；Tunnel 仍需手動啟動/停止，enable 僅代表配置意願。", "confirm_start_update": "確認開始檢查並執行系統升級？升級期間請勿關閉服務。", "confirm_force_update": "確認強制重新下載並安裝升級包？",
+      "upload_hint_choose": "請選擇檔案", "modal_loading": "處理中…", "legacy": "舊相容", "legacy_notice": "檢測到舊 actions/relay_actions（相容只讀，執行時優先於 buttons）；新按鈕請使用上方統一 buttons 列表。",
+      "token_prompt": "需要訪問令牌 (web.token)", "expire_banner": "當前版本（{version}）已超過 {days} 天有效期，業務 API 已停用。請前往配置中心的“系統升級”自助升級，或訪問 {releases} 手動下載完整安裝包。",
+      "log_epoch_reset": "日誌游標已重置，正在過載當前檢視…", "paste_multi_confirm": "檢測到多行貼上，確認傳送？({n} chars)", "clipboard_denied": "無法讀取剪貼簿，請使用 Ctrl+Shift+V / 右鍵貼上",
+      "clipboard_unsupported": "瀏覽器不支援讀取剪貼簿，請使用貼上快捷鍵", "link_use_reconnect": "SSH Link 使用重連線口", "keep_password_placeholder": "留空保持不變", "keep_password_help": "留空不改動已儲存密碼",
+      "serial_device_placeholder": "/dev/ttyUSB0 或 COM3", "serial_device_help": "序列埠裝置路徑", "keys_help": "支援 <enter> <ctrl-c> <up> <tab> <esc> 等 token", "custom_option": "自定義…",
+      "custom_baud": "自定義波特率", "manual_device": "手動輸入裝置路徑…", "current_value_tag": "當前配置", "port_loading": "讀取序列埠中…", "port_none": "未發現可用序列埠，請選擇“手動輸入裝置路徑…”",
+      "port_optional": "留空（不設定）", "port_fallback": "留空（回退 port）", "serial_kind_onboard": "板載序列埠 {n}", "serial_kind_usb": "USB 轉序列埠 {n}", "serial_kind_acm": "USB 虛擬序列埠 {n}",
+      "serial_kind_pts": "偽終端 PTY {n}", "serial_kind_console": "控制台序列埠 {n}", "serial_kind_com": "Windows 序列埠 {n}", "parity_none": "無校驗", "parity_even": "偶校驗", "parity_odd": "奇校驗",
+      "parity_mark": "Mark 校驗", "parity_space": "Space 校驗", "flow_none": "無流控", "flow_rtscts": "RTS/CTS 硬體流控", "flow_xonxoff": "軟體 XON/XOFF", "stop_1": "1 位", "stop_1_5": "1.5 位",
+      "stop_2": "2 位", "bits_n": "{n} 位", "nav_same": "當前視窗", "nav_blank": "新標籤頁", "nav_browser": "瀏覽器視窗", "no_relays": "未配置繼電器，請先到“繼電器”頁新增", "paste": "貼上",
+      "stty_shell_only_title": "僅 shell 狀態可用（當前探測狀態: {state}）", "stty_shell_only": "僅 shell 狀態可傳送 stty sane", "tool_channel": "通道", "tool_log": "日誌", "tool_view": "檢視",
+      "term_wrap_title": "終端（流式輸入）：鍵盤按鍵即時傳送，Enter 傳送回車", "cmd_empty": "命令不能為空", "cmd_locked": "通道被 Agent 鎖佔用：{sid}，剩餘 {ms}", "search_fields": "搜尋欄位…",
+      "json_syntax_error": "JSON 語法錯誤: {err}", "macros_help": "JSON 陣列", "macros_invalid_json": "宏配置不是合法 JSON，需要陣列格式", "feedback_kind_msg": "訊息", "feedback_kind_advice": "建議",
+      "feedback_kind_bug": "問題", "feedback_kind_feature": "功能", "update_phase": "階段", "update_current_version": "當前版本", "update_latest_version": "線上版本", "update_notes": "更新說明",
+      "lua_header_required": "Lua 指令碼首行必須為 --lua 或 #!lua", "menu": "選單", "main_nav": "主導航", "conn_status": "連線狀態", "sidebar": "側欄", "close_modal": "關閉", "quick_controls": "快捷開關",
+      "processing": "處理中…", "upload_files_count": "共 {n} 個檔案", "side_sub_add": "新增通道…", "side_sub_batch": "批次操作…", "ctx_sub_channel": "通道狀態…", "ctx_sub_serial": "序列埠控制…",
+      "ctx_sub_log": "日誌與檔案…", "ctx_sub_more": "鎖與危險操作…", "ctx_sub_display": "顯示與字號…", "ctx_sub_logs": "日誌與快取…", "ctx_sub_send": "傳送與上傳…", "ctx_sub_session": "會話與通道…",
+      "settings_title": "主頁設定與配置", "settings_hint": "常用操作在頂欄直接可用；完整引數、執行控制與鎖資訊在這裡展開配置。", "settings_serial_section": "序列埠引數", "settings_link_section": "SSH Link 引數",
+      "settings_runtime_section": "執行期控制線", "settings_lock_section": "Agent 鎖與通道", "settings_open_modal": "完整配置彈窗…", "settings_summary_prefix": "當前通道設定",
+      "settings_refresh_status": "重新整理狀態", "settings_save_apply": "儲存並應用", "settings_no_channel": "請選擇左側通道後配置", "settings_expand": "展開配置", "settings_collapse": "收起配置"
+    },
     "en": {
       loading: "Loading…", refresh: "Refresh", save: "Save", cancel: "Cancel", confirm: "Confirm", ok: "OK", close: "Close",
       add: "Add", delete: "Delete", edit: "Edit", test: "Test", run: "Run", back: "Back", copy: "Copy", copied: "Copied",
@@ -185,7 +325,7 @@
       ctx_group_channel: "Channel", ctx_group_serial: "Serial control", ctx_group_log: "Logs & files", ctx_group_lock: "Agent lock", ctx_group_danger: "Danger zone", ctx_group_edit: "Edit", ctx_group_session: "Session & refresh", ctx_group_display: "Display", ctx_group_font: "Font & fullscreen", ctx_group_send: "Send file", ctx_group_upload: "Upload to share", ctx_group_ssh: "SSH",
       ctx_enable_channel: "Enable channel", ctx_disable_channel: "Disable channel", ch_enabled_done: "Channel enabled", ch_disabled_done: "Channel disabled",
       ctx_open_tftp: "Open TFTP / Share page", ctx_open_share: "Open Share browser page", ctx_copy_ssh: "Copy SSH connection command", ctx_download_raw: "Download raw log",
-      ctx_flip_dtr: "Toggle DTR", ctx_flip_rts: "Toggle RTS", ctx_toggle_ts: "Toggle timestamp", ctx_toggle_disk: "Toggle disk log",
+      ctx_flip_dtr: "Toggle DTR", ctx_flip_rts: "Toggle RTS", ctx_toggle_ts: "Toggle timestamp", ctx_toggle_disk: "Toggle disk log", ctx_local_echo: "Local echo", echo_on: "Local echo on", echo_off: "Local echo off", serial_discovered: "New serial port: {dev}",
       ctx_line_set: "{line} → {state}", ctx_line_high: "High", ctx_line_low: "Low", ctx_line_failed: "Failed to toggle control line",
       ctx_copy_sel: "Copy selection", ctx_no_sel: "(No selection)", ctx_copy_all: "Copy all terminal text", ctx_clear_local: "Clear view (local only)",
       ctx_reconnect_log: "Reconnect and reload log", ctx_reload_full: "Reload full history", ctx_clear_server_item: "Clear server log view…", ctx_sync_size: "Sync window size to peer",
@@ -328,14 +468,31 @@
     pollTimer: null, reconnectTimer: null, reconnectAttempt: 0, term: null, xtermTried: false, xtermReady: false,
     fontSize: parseInt(localStorage.getItem("sb_font") || "14", 10) || 14,
     displayMode: localStorage.getItem("sb_mode") || "raw",
+    localEcho: localStorage.getItem("sb_local_echo") === "1",
     token: localStorage.getItem("sb_token") || "",
     sid: sessionStorage.getItem("sb_sid") || ("web-" + Math.random().toString(16).slice(2, 10)),
     uploadJobs: {}, modalOnOk: null, modalBusy: false, refreshTimer: null
   };
   sessionStorage.setItem("sb_sid", state.sid);
 
+  function normLang(raw) {
+    var s = String(raw || "").toLowerCase();
+    if (!s || s === "auto") return "auto";
+    if (s === "en" || s.indexOf("en-") === 0) return "en";
+    if (s === "zh-tw" || s === "zh-hk" || s === "zh-mo" || s.indexOf("zh-hant") === 0) return "zh-TW";
+    return "zh-CN";
+  }
+  function effectiveLang() {
+    var p = normLang(state.ui.lang);
+    if (p !== "auto") return p;
+    var n = String(navigator.language || navigator.userLanguage || "zh-CN").toLowerCase();
+    if (n.indexOf("zh-tw") === 0 || n.indexOf("zh-hk") === 0 || n.indexOf("zh-mo") === 0 || n.indexOf("zh-hant") === 0) return "zh-TW";
+    if (n.indexOf("en") === 0) return "en";
+    return "zh-CN";
+  }
   function t(k, vars) {
-    var d = I18N[state.ui.lang] || I18N["zh-CN"];
+    var lang = effectiveLang();
+    var d = I18N[lang] || I18N["zh-CN"];
     var s = d[k] != null ? d[k] : (I18N["zh-CN"][k] != null ? I18N["zh-CN"][k] : k);
     if (vars) Object.keys(vars).forEach(function (v) { s = s.replace(new RegExp("\\{" + v + "\\}", "g"), String(vars[v])); });
     return s;
@@ -991,7 +1148,8 @@
     }
   }
   function applyUI() {
-    document.documentElement.lang = state.ui.lang === "en" ? "en" : "zh-CN";
+    var effLang = effectiveLang();
+    document.documentElement.lang = effLang;
     document.documentElement.dataset.density = state.ui.density || "comfortable";
     applyTheme(state.ui.theme || "aurora");
     var ts = $("theme-select");
@@ -1009,7 +1167,7 @@
       });
     }
     if (ts) ts.value = state.themes.indexOf(state.ui.theme) >= 0 ? state.ui.theme : "aurora";
-    var ls = $("lang-select"); if (ls) ls.value = state.ui.lang === "en" ? "en" : "zh-CN";
+    var ls = $("lang-select"); if (ls) ls.value = normLang(state.ui.lang);
     document.querySelectorAll("[data-i18n]").forEach(function (n) { n.textContent = t(n.getAttribute("data-i18n")); });
     document.querySelectorAll("a[data-open='nav']").forEach(function (a) {
       if (state.ui.nav_open === "blank") { a.target = "_blank"; a.rel = "noopener"; } else { a.removeAttribute("target"); }
@@ -1027,8 +1185,7 @@
       ((state.status && state.status.bridges) || []).forEach(function (b) { cq.appendChild(el("option", { value: b.name, text: b.name })); });
       cq.value = curName || "";
     }
-    var lo = $("lang-select"); if (lo) lo.options[0].textContent = "中文";
-    var langNow = state.ui.lang === "en" ? "en" : "zh-CN";
+    var langNow = effLang;
     if (state._appliedLang && state._appliedLang !== langNow && typeof SB.rebuildSidebar === "function") SB.rebuildSidebar();
     state._appliedLang = langNow;
   }

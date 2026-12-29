@@ -82,10 +82,12 @@ func (c *SerialChannel) linkStatus() map[string]any {
 	}
 	return map[string]any{
 		"name":             c.name,
+		"board_name":       c.name, // V4 兼容别名（老 CLI 通过 /status?link=...&view=agent 读取）
 		"type":             TypeSSH,
 		"channel_type":     ChannelLink,
 		"running":          st.running,
 		"connected":        st.connected,
+		"shell_connected":  st.connected, // V4 兼容别名
 		"want_open":        st.wantOpen,
 		"discoverable":     spec.Discoverable,
 		"target_host":      spec.TargetHost,
@@ -100,6 +102,9 @@ func (c *SerialChannel) linkStatus() map[string]any {
 		"log_disk_path":    diskPath,
 		"log_disk_dropped": diskDropped,
 		"log_bytes":        len(c.ring.ReadView(false)),
+		"rx_bytes":         st.rxBytes,
+		"tx_bytes":         st.txBytes,
+		"last_rx_at":       formatTimeOrNil(st.lastRxAt),
 		"pending_commands": c.q.PendingCommands(),
 		"encoding":         spec.Encoding,
 		"view_abs":         c.ring.ViewAbs(),

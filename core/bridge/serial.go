@@ -1125,6 +1125,7 @@ func (c *SerialChannel) Status() map[string]any {
 	diskActive, diskPath, diskDropped := c.DiskState()
 	return map[string]any{
 		"name":              c.name,
+		"board_name":        c.name, // V4 兼容别名（/status?view=agent 与老 CLI 读取）
 		"type":              TypeSerial,
 		"channel_type":      ChannelBoard,
 		"running":           st.running,
@@ -1143,6 +1144,9 @@ func (c *SerialChannel) Status() map[string]any {
 		"log_disk_path":     diskPath,
 		"log_disk_dropped":  diskDropped,
 		"log_bytes":         len(c.ring.ReadView(false)),
+		"rx_bytes":          st.rxBytes,
+		"tx_bytes":          st.txBytes,
+		"last_rx_at":        formatTimeOrNil(st.lastRxAt),
 		"pending_commands":  c.q.PendingCommands(),
 		"encoding":          spec.Encoding,
 		"view_abs":          c.ring.ViewAbs(),

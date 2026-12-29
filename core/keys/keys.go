@@ -46,15 +46,26 @@ func Parse(s string) ([][]byte, error) {
 }
 
 func resolveNamed(name string) ([]byte, error) {
+	// V4 兼容：同时接受 <ctrl+c>/<control+c>/<ctl+c>、<C-c>/<M-x>、<alt+up> 等写法；
+	// 统一归一化为本包内部的 s-/c-/a- 前缀形式，再走同一解析逻辑。
+	norm, ok := normalizeV4Chord(name)
+	if !ok {
+		return nil, fmt.Errorf("unknown key token: <%s>", name)
+	}
+	name = norm
 	low := strings.ToLower(name)
 	switch low {
-	case "enter":
+	case "enter", "return", "cr":
 		return []byte{'\r'}, nil
-	case "bs":
+	case "lf", "newline":
+		return []byte{'\n'}, nil
+	case "bs", "backspace":
 		return []byte{0x7f}, nil
+	case "delete":
+		return []byte("\x1b[3~"), nil
 	case "tab":
 		return []byte{'\t'}, nil
-	case "esc":
+	case "esc", "escape":
 		return []byte{0x1b}, nil
 	case "space":
 		return []byte{' '}, nil
@@ -124,6 +135,48 @@ func resolveNamed(name string) ([]byte, error) {
 		return b, nil
 	}
 	return nil, fmt.Errorf("unknown key token: <%s>", name)
+}
+
+// normalizeV4Chord 把 V4 支持的多种按键写法归一化为 c-/s-/a- 前缀形式。
+// 返回 false 表示不是可识别的组合键；普通命名键原样返回 true 交给 resolveNamed。
+func normalizeV4Chord(name string) (string, bool) {
+	// Emacs 风格缩写 <C-c>/<M-x>（无 '+'，首段是单个修饰字母）。
+	if !strings.Contains(name, "+") && len(name) >= 3 && name[1] == '-' {
+		rest := name[2:]
+		switch strings.ToLower(name[:1]) {
+		case "c":
+			return "c-" + rest, rest != ""
+		case "m", "a":
+			return "a-" + rest, rest != ""
+		case "s":
+			return "s-" + rest, rest != ""
+		}
+	}
+	if strings.Contains(name, "+") {
+		parts := strings.Split(name, "+")
+		var pre strings.Builder
+		var keyParts []string
+		for _, raw := range parts {
+			p := strings.ToLower(strings.TrimSpace(raw))
+			if p == "" {
+				continue
+			}
+			switch p {
+			case "ctrl", "control", "ctl":
+				pre.WriteString("c-")
+			case "shift":
+				pre.WriteString("s-")
+			case "alt", "meta", "option", "opt":
+				pre.WriteString("a-")
+			default:
+				keyParts = append(keyParts, strings.TrimSpace(raw))
+			}
+		}
+		if pre.Len() > 0 && len(keyParts) > 0 {
+			return pre.String() + strings.Join(keyParts, "+"), true
+		}
+	}
+	return name, true
 }
 
 func resolveModified(name string) ([]byte, bool) {

@@ -13,7 +13,7 @@
 5. 进 Linux shell：先 `GET /agent/probe` 看 `state`（`shell`/`login`/`password`/`uboot`）；**不要**把候选密码当普通 `/command` 连发；写回账密仅用户明确要求持久化时才写配置。
 6. 接口名以本页和 `/operations` 为准：V5 没有旧版别名；不要猜未列出的路径或字段。单发按键一律 `"once":true`，持续轮询才用 `duration` + `interval`。
 
-**优先**用 `eadk_board.py`（说明见同目录 `eadk_board.md`；V5 为轻量 CLI，支持 `status`/`ports`/`log`/`write`/`command`/`probe`/`lock`/`unlock`，其余能力直接 curl HTTP）。
+**优先**用 `eadk_board.py`（说明见同目录 `eadk_board.md`；已合入 V4 完整 CLI：`list/scan/state/ensure/login/agent_exec/command/command_block/send_keys/action/uboot/bootlog/put/ls/mkdir/md5/abspath/rm/feedback/discover/lock/unlock`；`-B` 桥地址、`-b` 通道名，`--session`/`EADK_SESSION` 传 SID，`--token`/`EADK_TOKEN` 传访问令牌）。
 
 注：下载 CLI
 {{CURL}} -s -OJ "{{BASE}}/share/tools/eadk_board.py"

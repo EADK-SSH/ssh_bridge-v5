@@ -696,15 +696,13 @@ func helpSupplementSection(c helpChannelInfo, env helpEnv) string {
 }
 
 func helpCLISection(c helpChannelInfo, env helpEnv) string {
-	if c.Kind != "serial" {
-		return "V5 的 `eadk_board.py` 仅支持串口 `--board`；本通道是 SSH Link，请直接用下方 curl（`link=`）。\n"
-	}
+	// V4 完整板卡 CLI 已合入 V5：串口通道与 SSH Link 均可用（脚本自动探测 board/link 键）。
 	var b strings.Builder
-	b.WriteString("注：下载 CLI（零依赖 Python 3）\n")
+	b.WriteString("注：下载完整板卡 CLI（零依赖 Python 3，V4 兼容：list/scan/ensure/agent_exec/put/uboot/bootlog/actions/feedback 等）\n")
 	fmt.Fprintf(&b, "%s -s -OJ \"%s/share/tools/eadk_board.py\"\n\n", env.Curl, env.Base)
-	b.WriteString("注：CLI 常用（零依赖 Python 3；`--session` 传 Agent SID）\n")
-	fmt.Fprintf(&b, "python eadk_board.py --url %s --board %s status\n\npython eadk_board.py --url %s --board %s probe\n\npython eadk_board.py --url %s --board %s log --chars 8192\n\n", env.Base, c.Name, env.Base, c.Name, env.Base, c.Name)
-	b.WriteString("说明：V5 CLI 覆盖 `status`/`ports`/`log`/`write`/`command`/`probe`/`lock`/`unlock`；阻塞取输出、单发按键、按钮与 `ensure` 类登录流程请用下方 HTTP（能力以 `/operations` 为准）。\n")
+	b.WriteString("注：CLI 常用（`-B` 桥地址、`-b` 通道名；`--session` 或 `EADK_SESSION` 传 Agent SID；开启访问令牌时加 `--token` 或 `EADK_TOKEN`）\n")
+	fmt.Fprintf(&b, "python eadk_board.py -B %s -b %s list\n\npython eadk_board.py -B %s -b %s status\n\npython eadk_board.py -B %s -b %s ensure\n\npython eadk_board.py -B %s -b %s agent_exec 'uname -a'\n\n", env.Base, c.Name, env.Base, c.Name, env.Base, c.Name, env.Base, c.Name)
+	b.WriteString("说明：文件上板优先 `put <本地文件> <share相对路径>`，再在板上用 tftp/wget/nfs 取；`send_keys '<ctrl+c>'`、`uboot`、`bootlog` 等完整用法见 `/share/tools/eadk_board.md`。\n")
 	return b.String()
 }
 
