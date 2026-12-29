@@ -731,6 +731,8 @@
                 startStream();
                 buildQuickControls(); updateToolbarState(); updateStatusBar();
                 setTimeout(focusTerm, 0);
+              } else if (document.body.dataset.page === "config" && SB.App && SB.App.renderPage) {
+                SB.App.renderPage();
               }
             });
           }
