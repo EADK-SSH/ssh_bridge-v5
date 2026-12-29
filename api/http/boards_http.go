@@ -263,7 +263,8 @@ func (s *Server) handleBoards(w http.ResponseWriter, r *http.Request) {
 			WriteError(w, http.StatusNotFound, "channel not found")
 			return
 		}
-		entry["enabled"] = val
+		entry["enable"] = val
+		delete(entry, "enabled")
 		if !save() {
 			return
 		}

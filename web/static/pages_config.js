@@ -747,40 +747,71 @@
 
     function joinPath(name) { return cur ? cur.replace(/\/+$/, "") + "/" + name : name; }
     function parentPath(p) { var parts = p.split("/").filter(Boolean); parts.pop(); return parts.join("/"); }
+    function doUploadChunked() {
+      var inp = el("input", { type: "file", style: "display:none" }); document.body.appendChild(inp);
+      inp.onchange = function () {
+        var f = inp.files && inp.files[0]; if (inp.parentNode) inp.parentNode.removeChild(inp);
+        if (!f) return;
+        uploadWithModal(f, joinPath(f.name), load);
+      };
+      inp.click();
+    }
+    function doUploadMulti() {
+      var inp = el("input", { type: "file", multiple: true, style: "display:none" }); document.body.appendChild(inp);
+      inp.onchange = function () {
+        var fs = inp.files; if (inp.parentNode) inp.parentNode.removeChild(inp);
+        if (!fs || !fs.length) return;
+        uploadMultipartModal(fs, cur, load);
+      };
+      inp.click();
+    }
+    function doMkdir() {
+      var name = SB.input("", { placeholder: "folder" });
+      var box = el("div", {}, [SB.field(t("mkdir"), name, { name: "path" }), SB.formMsg()]);
+      SB.openModal({ title: t("mkdir"), body: box, okText: t("mkdir"), onOk: function () {
+        return SB.api("/tftp/mkdir", { method: "POST", body: { path: joinPath(name.value.trim()) } }).then(function (r) {
+          if (r.status === 200) { SB.toast(t("saved")); load(); } else { SB.setFormError(box, r); return true; }
+        });
+      } });
+    }
+    function doMd5(p, name) {
+      SB.api("/tftp/md5?path=" + encodeURIComponent(p)).then(function (r) {
+        if (r.status !== 200) { SB.toast(SB.jerr(r)); return; }
+        SB.openModal({ title: "MD5 · " + name, body: el("div", { class: "mono", text: r.data.md5 + "\nsize: " + r.data.size }), hideOk: true, okText: t("close") });
+      });
+    }
+    function doAbspath(p) {
+      SB.api("/tftp/abspath?path=" + encodeURIComponent(p)).then(function (r) {
+        if (r.status === 200) SB.copyText(r.data.abspath); else SB.toast(SB.jerr(r));
+      });
+    }
+    function doRename(p, oldName) {
+      var nm = SB.input(oldName);
+      var box = el("div", {}, [SB.field(t("rename"), nm, { name: "to" }), SB.formMsg()]);
+      SB.openModal({ title: t("rename"), body: box, okText: t("save"), onOk: function () {
+        var to = parentPath(p) ? parentPath(p) + "/" + nm.value.trim() : nm.value.trim();
+        return SB.api("/tftp/rename", { method: "POST", body: { from: p, to: to } }).then(function (r) {
+          if (r.status === 200) { SB.toast(t("saved")); load(); } else { SB.setFormError(box, r); return true; }
+        });
+      } });
+    }
+    function doDelete(p, name) {
+      SB.modalConfirm(t("confirm_title"), t("confirm_delete_item", { name: name }), function () {
+        return SB.api("/tftp/delete", { method: "POST", body: { path: p } }).then(function (r) {
+          if (r.status === 200) { SB.toast(t("saved")); load(); } else SB.toast(SB.jerr(r));
+        });
+      }, { danger: true, okText: t("delete") });
+    }
     function load() {
       SB.api("/tftp/files?path=" + encodeURIComponent(cur)).then(function (r) {
         SB.clear(tableBox); SB.clear(pathLabel); SB.clear(toolbar);
         toolbar.appendChild(el("button", { class: "btn small", text: t("refresh"), onclick: load }));
         if (opts.canUpload) {
-          toolbar.appendChild(el("button", { class: "btn small primary", text: t("upload_chunked"), onclick: function () {
-            var inp = el("input", { type: "file", style: "display:none" }); document.body.appendChild(inp);
-            inp.onchange = function () {
-              var f = inp.files && inp.files[0]; if (inp.parentNode) inp.parentNode.removeChild(inp);
-              if (!f) return;
-              uploadWithModal(f, joinPath(f.name), load);
-            };
-            inp.click();
-          } }));
-          toolbar.appendChild(el("button", { class: "btn small", text: t("upload_multipart"), onclick: function () {
-            var inp = el("input", { type: "file", multiple: true, style: "display:none" }); document.body.appendChild(inp);
-            inp.onchange = function () {
-              var fs = inp.files; if (inp.parentNode) inp.parentNode.removeChild(inp);
-              if (!fs || !fs.length) return;
-              uploadMultipartModal(fs, cur, load);
-            };
-            inp.click();
-          } }));
+          toolbar.appendChild(el("button", { class: "btn small primary", text: t("upload_chunked"), onclick: doUploadChunked }));
+          toolbar.appendChild(el("button", { class: "btn small", text: t("upload_multipart"), onclick: doUploadMulti }));
         }
         if (opts.canManage) {
-          toolbar.appendChild(el("button", { class: "btn small", text: t("mkdir"), onclick: function () {
-            var name = SB.input("", { placeholder: "folder" });
-            var box = el("div", {}, [SB.field(t("mkdir"), name, { name: "path" }), SB.formMsg()]);
-            SB.openModal({ title: t("mkdir"), body: box, okText: t("mkdir"), onOk: function () {
-              return SB.api("/tftp/mkdir", { method: "POST", body: { path: joinPath(name.value.trim()) } }).then(function (r) {
-                if (r.status === 200) { SB.toast(t("saved")); load(); } else { SB.setFormError(box, r); return true; }
-              });
-            } });
-          } }));
+          toolbar.appendChild(el("button", { class: "btn small", text: t("mkdir"), onclick: doMkdir }));
         }
         if (r.status !== 200 || !r.data) { tableBox.appendChild(notice(t("request_failed") + ": " + SB.jerr(r), "error")); return; }
         pathLabel.appendChild(el("span", { class: "muted", text: t("path") + ": " }));
@@ -799,50 +830,48 @@
         var tbody = el("tbody");
         entries.forEach(function (e) {
           var p = e._parent ? parentPath(cur) : joinPath(e.name);
-          var nameBtn = el("button", { class: "link-btn", text: e._parent ? ".. (" + t("parent_dir") + ")" : (e.is_dir ? "📁 " + e.name : "📄 " + e.name), onclick: function () {
-            if (e.is_dir) { cur = p; load(); }
-            else downloadEntry(e);
-          } });
+          var openEntry = function () { if (e.is_dir) { cur = p; load(); } else downloadEntry(e); };
+          var nameBtn = el("button", { class: "link-btn", text: e._parent ? ".. (" + t("parent_dir") + ")" : (e.is_dir ? "📁 " + e.name : "📄 " + e.name), onclick: openEntry });
           var ops = [];
           if (!e.is_dir && !e._parent) ops.push(el("button", { class: "btn small", text: t("download"), onclick: function () { downloadEntry(e); } }));
           if (!e._parent && !e.is_dir) {
-            ops.push(el("button", { class: "btn small", text: t("md5"), onclick: function () {
-              SB.api("/tftp/md5?path=" + encodeURIComponent(p)).then(function (r) {
-                if (r.status !== 200) { SB.toast(SB.jerr(r)); return; }
-                SB.openModal({ title: "MD5 · " + e.name, body: el("div", { class: "mono", text: r.data.md5 + "\nsize: " + r.data.size }), hideOk: true, okText: t("close") });
-              });
-            } }));
-            ops.push(el("button", { class: "btn small", text: t("abspath"), onclick: function () {
-              SB.api("/tftp/abspath?path=" + encodeURIComponent(p)).then(function (r) {
-                if (r.status === 200) SB.copyText(r.data.abspath); else SB.toast(SB.jerr(r));
-              });
-            } }));
+            ops.push(el("button", { class: "btn small", text: t("md5"), onclick: function () { doMd5(p, e.name); } }));
+            ops.push(el("button", { class: "btn small", text: t("abspath"), onclick: function () { doAbspath(p); } }));
           }
           if (opts.canManage && !e._parent) {
-            ops.push(el("button", { class: "btn small", text: t("rename"), onclick: function () {
-              var nm = SB.input(e.name);
-              var box = el("div", {}, [SB.field(t("rename"), nm, { name: "to" }), SB.formMsg()]);
-              SB.openModal({ title: t("rename"), body: box, okText: t("save"), onOk: function () {
-                var to = parentPath(p) ? parentPath(p) + "/" + nm.value.trim() : nm.value.trim();
-                return SB.api("/tftp/rename", { method: "POST", body: { from: p, to: to } }).then(function (r) {
-                  if (r.status === 200) { SB.toast(t("saved")); load(); } else { SB.setFormError(box, r); return true; }
-                });
-              } });
-            } }));
-            ops.push(el("button", { class: "btn small danger", text: t("delete"), onclick: function () {
-              SB.modalConfirm(t("confirm_title"), t("confirm_delete_item", { name: e.name }), function () {
-                return SB.api("/tftp/delete", { method: "POST", body: { path: p } }).then(function (r) {
-                  if (r.status === 200) { SB.toast(t("saved")); load(); } else SB.toast(SB.jerr(r));
-                });
-              }, { danger: true, okText: t("delete") });
-            } }));
+            ops.push(el("button", { class: "btn small", text: t("rename"), onclick: function () { doRename(p, e.name); } }));
+            ops.push(el("button", { class: "btn small danger", text: t("delete"), onclick: function () { doDelete(p, e.name); } }));
           }
-          tbody.appendChild(el("tr", {}, [
+          var row = el("tr", {
+            oncontextmenu: function (ev) {
+              ev.preventDefault(); ev.stopPropagation();
+              var cm = document.getElementById("ctx-menu"); if (!cm || !SB.ctxMenu) return;
+              var M = SB.ctxMenu;
+              M.open(cm, function (m) {
+                M.hint(m, e.name);
+                M.add(m, t("ctx_file_open"), openEntry);
+                if (!e.is_dir && !e._parent) {
+                  M.add(m, t("download"), function () { downloadEntry(e); });
+                  M.add(m, t("md5"), function () { doMd5(p, e.name); });
+                  M.add(m, t("abspath"), function () { doAbspath(p); });
+                }
+                if (opts.canManage && !e._parent) {
+                  M.sep(m);
+                  M.add(m, t("rename") + "…", function () { doRename(p, e.name); });
+                  M.add(m, t("delete") + "…", function () { doDelete(p, e.name); }, { danger: true });
+                }
+                M.sep(m);
+                if (cur) M.add(m, t("ctx_file_parent"), function () { cur = parentPath(cur); load(); });
+                M.add(m, t("ctx_file_refresh"), load);
+              }, ev.clientX, ev.clientY);
+            }
+          }, [
             el("td", { class: "file-name-cell" }, [el("span", { class: "badge " + (e.is_dir ? "warn" : "info"), text: e.is_dir ? t("directory") : t("file") }), " ", nameBtn]),
             el("td", { text: e.is_dir ? "-" : SB.fmtBytes(e.size || 0) }),
             el("td", { class: "muted", text: e.mtime || "" }),
             el("td", {}, [el("div", { class: "row-actions" }, ops)])
-          ]));
+          ]);
+          tbody.appendChild(row);
         });
         tableBox.appendChild(el("div", { class: "table-wrap" }, [el("table", { class: "table" }, [
           el("thead", {}, [el("tr", {}, [el("th", { text: t("file_name") }), el("th", { text: t("size") }), el("th", { text: t("mtime") }), el("th", { text: t("actions") })])]),
@@ -850,6 +879,24 @@
         ])]));
       });
     }
+    container.addEventListener("contextmenu", function (ev) {
+      if (ev.defaultPrevented) return;
+      if (ev.target && ev.target.closest && ev.target.closest("tr, .card-head, button, a, input, textarea, select")) return;
+      var cm = document.getElementById("ctx-menu"); if (!cm || !SB.ctxMenu) return;
+      ev.preventDefault();
+      var M = SB.ctxMenu;
+      M.open(cm, function (m) {
+        M.hint(m, "/" + (cur || ""));
+        M.add(m, t("ctx_file_refresh"), load);
+        if (cur) M.add(m, t("ctx_file_parent"), function () { cur = parentPath(cur); load(); });
+        M.sep(m);
+        if (opts.canUpload) {
+          M.add(m, t("upload_chunked") + "…", doUploadChunked);
+          M.add(m, t("upload_multipart") + "…", doUploadMulti);
+        }
+        if (opts.canManage) M.add(m, t("mkdir") + "…", doMkdir);
+      }, ev.clientX, ev.clientY);
+    });
     function downloadEntry(e) {
       var p = e._parent ? parentPath(cur) : joinPath(e.name);
       var url;

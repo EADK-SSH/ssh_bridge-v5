@@ -87,21 +87,39 @@
       });
     });
   }
-  function ctxAdd(cm, label, fn, danger) {
+  function ctxAdd(cm, label, fn, opts) {
+    opts = (opts && typeof opts === "object") ? opts : { danger: !!opts };
+    var hasCheck = opts.checked !== undefined;
     var b = el("button", {
-      class: "ctx-item" + (danger ? " danger" : ""), type: "button", role: "menuitem", text: label,
-      onclick: function () { cm.classList.add("hidden"); fn(); }
-    });
+      class: "ctx-item" + (opts.danger ? " danger" : "") + (hasCheck && opts.checked ? " checked" : ""),
+      type: "button", role: hasCheck ? "menuitemcheckbox" : "menuitem",
+      "aria-checked": hasCheck ? String(!!opts.checked) : null,
+      disabled: !!opts.disabled, title: opts.title || null
+    }, [
+      hasCheck ? el("span", { class: "ctx-tick", text: opts.checked ? "✓" : "", "aria-hidden": "true" }) : null,
+      el("span", { class: "ctx-label", text: label })
+    ]);
+    if (!opts.disabled) b.addEventListener("click", function (ev) { ev.stopPropagation(); cm.classList.add("hidden"); fn(); });
     cm.appendChild(b); return b;
   }
   function ctxSep(cm) { cm.appendChild(el("div", { class: "ctx-sep", role: "separator" })); }
+  function ctxGroup(cm, label) { cm.appendChild(el("div", { class: "ctx-group", role: "presentation", text: label })); }
+  function ctxHint(cm, text) { cm.appendChild(el("div", { class: "ctx-hint", text: text })); }
   function ctxShow(cm, px, py) {
     cm.classList.remove("hidden");
-    var w = cm.offsetWidth || 208, h = cm.offsetHeight || 0;
+    cm.scrollTop = 0;
+    var w = cm.offsetWidth || 224, h = cm.offsetHeight || 0;
     cm.style.left = Math.min(Math.max(6, px), Math.max(6, window.innerWidth - w - 6)) + "px";
     cm.style.top = Math.min(Math.max(6, py), Math.max(6, window.innerHeight - h - 6)) + "px";
-    var first = cm.querySelector(".ctx-item"); if (first) first.focus();
+    var first = cm.querySelector(".ctx-item:not([disabled])"); if (first) first.focus();
   }
+  function openMenu(cm, builder, px, py) {
+    var pmWrap = $("pages-menu-wrap"); if (pmWrap && pmWrap.open) pmWrap.open = false;
+    SB.clear(cm);
+    builder(cm);
+    ctxShow(cm, px, py);
+  }
+  SB.ctxMenu = { open: openMenu, add: ctxAdd, sep: ctxSep, group: ctxGroup, hint: ctxHint, show: ctxShow };
   function reloadConfigFromMenu() {
     SB.modalConfirm(t("confirm_title"), t("reload_confirm"), function () {
       SB.toast(t("reloading"));
@@ -114,44 +132,143 @@
       });
     });
   }
+  function refreshChannelListFromMenu() {
+    refreshStatus();
+    if (document.body.dataset.page === "dashboard") loadAgentState();
+  }
+  function batchSerialFromMenu(closing) {
+    var bs = ((S.status && S.status.bridges) || []).filter(function (b) { return !(b.channel_type === "link" || b.type === "ssh"); });
+    if (!bs.length) { SB.toast(t("ctx_batch_none")); return; }
+    var path = closing ? "/serial/close" : "/serial/open", done = 0;
+    var chain = Promise.resolve();
+    bs.forEach(function (b) {
+      chain = chain.then(function () {
+        return SB.api(path, { method: "POST", body: withSid({ board: b.name }), headers: agentHeaders() }).then(function (r) {
+          if (r.status === 200) done++;
+        });
+      });
+    });
+    chain.then(function () { SB.toast(t("ctx_selected_batch_done", { n: done })); refreshStatus(); });
+  }
+  function setChannelEnabledFromMenu(name, isLink, val) {
+    SB.api("/boards", { method: "POST", body: { op: "enable", name: name, type: isLink ? "ssh" : "board", enabled: val } }).then(function (r) {
+      if (r.status !== 200) { SB.toast(SB.jerr(r)); return; }
+      SB.toast(val ? t("ch_enabled_done") : t("ch_disabled_done"));
+      refreshStatus();
+      loadAgentState();
+    });
+  }
+  function toggleTimestampFromMenu(name, isLink, ch) {
+    var body = isLink ? { link: name, timestamp: !ch.timestamp, persist: true } : { board: name, timestamp: !ch.timestamp, persist: true };
+    SB.api("/channel/configure", { method: "POST", body: withSid(body), headers: agentHeaders() }).then(function (r) {
+      if (r.status === 200) { SB.toast(t("saved")); refreshStatus(); } else SB.toast(SB.jerr(r));
+    });
+  }
+  function toggleDiskLogFromMenu(name, isLink, ch) {
+    var want = !ch.log_disk_active;
+    var body = isLink ? { link: name, enabled: want } : { board: name, enabled: want };
+    SB.api("/log/disk", { method: "POST", body: withSid(body), headers: agentHeaders() }).then(function (r) {
+      if (r.status === 200) { SB.toast(want ? t("enabled") : t("disabled")); refreshStatus(); } else SB.toast(SB.jerr(r));
+    });
+  }
+  var lineState = {};
+  function flipSerialLineFromMenu(name, line) {
+    var cached = lineState[name] && lineState[name][line];
+    var apply = function (cur) {
+      var next = !cur;
+      SB.api("/serial/lines", { method: "POST", body: withSid({ board: name, [line]: next }), headers: agentHeaders() }).then(function (r) {
+        if (r.status !== 200) { SB.toast(t("ctx_line_failed") + ": " + SB.jerr(r)); return; }
+        lineState[name] = lineState[name] || {};
+        lineState[name][line] = next;
+        SB.toast(t("ctx_line_set", { line: line.toUpperCase(), state: next ? t("ctx_line_high") : t("ctx_line_low") }));
+        refreshStatus();
+      });
+    };
+    if (cached !== undefined) { apply(cached); return; }
+    SB.api("/boards?name=" + encodeURIComponent(name)).then(function (r) {
+      var cur = !(r.status === 200 && r.data && r.data[line] === false);
+      apply(cur);
+    });
+  }
+  function copySshCommandFromMenu(name, isLink, ch) {
+    var copy = function (user, port, host) {
+      var cmd = "ssh -p " + port + " " + user + "@" + host;
+      SB.copyText(cmd, t("ctx_ssh_copied") + " · " + cmd);
+    };
+    if (isLink) {
+      copy(ch.target_username || "root", ch.target_port || 22, ch.target_host || "127.0.0.1");
+      return;
+    }
+    SB.api("/config/full").then(function (r) {
+      var inbound = (r.status === 200 && r.data && r.data.inbound_ssh) || {};
+      if (!inbound.enable) { SB.toast(t("ctx_ssh_disabled"), 3600); return; }
+      copy(name, inbound.port || 39222, location.hostname || "127.0.0.1");
+    });
+  }
   function openSidebarMenu(px, py) {
     var cm = $("ctx-menu"); if (!cm) return;
-    var pmWrap = $("pages-menu-wrap"); if (pmWrap && pmWrap.open) pmWrap.open = false;
-    SB.clear(cm);
-    cm.appendChild(el("div", { class: "ctx-hint", text: t("side_menu_title") }));
-    ctxAdd(cm, t("ctx_add_serial"), function () { if (SB.Dash) SB.Dash.openAddChannelModal({ type: "board" }); });
-    ctxAdd(cm, t("ctx_add_ssh"), function () { if (SB.Dash) SB.Dash.openAddChannelModal({ type: "ssh" }); });
-    ctxSep(cm);
-    var collapsed = document.body.classList.contains("side-collapsed");
-    ctxAdd(cm, collapsed ? t("expand_side") : t("collapse_side"), toggleSidebarCollapse);
-    ctxAdd(cm, t("ctx_reload"), reloadConfigFromMenu);
-    ctxShow(cm, px, py);
+    openMenu(cm, function (m) {
+      ctxHint(m, t("side_menu_title"));
+      ctxAdd(m, t("ctx_refresh_list"), refreshChannelListFromMenu);
+      ctxAdd(m, t("ctx_batch_open_serial"), function () { batchSerialFromMenu(false); });
+      ctxAdd(m, t("ctx_batch_close_serial"), function () { batchSerialFromMenu(true); });
+      ctxSep(m);
+      ctxAdd(m, t("ctx_add_serial"), function () { if (SB.Dash) SB.Dash.openAddChannelModal({ type: "board" }); });
+      ctxAdd(m, t("ctx_add_ssh"), function () { if (SB.Dash) SB.Dash.openAddChannelModal({ type: "ssh" }); });
+      ctxSep(m);
+      ctxAdd(m, t("ctx_reload_config"), reloadConfigFromMenu);
+      ctxAdd(m, t("ctx_global_config"), function () { location.href = "/config"; });
+      ctxSep(m);
+      var collapsed = document.body.classList.contains("side-collapsed");
+      ctxAdd(m, collapsed ? t("expand_side") : t("collapse_side"), toggleSidebarCollapse);
+      ctxAdd(m, t("ctx_reload"), function () { location.reload(); });
+    }, px, py);
   }
   function openChannelMenu(name, px, py) {
     var cm = $("ctx-menu"); if (!cm) return;
     var ch = channelOf(name); if (!ch) return;
     var isLink = ch.channel_type === "link" || ch.type === "ssh";
-    var pmWrap = $("pages-menu-wrap"); if (pmWrap && pmWrap.open) pmWrap.open = false;
-    SB.clear(cm);
-    ctxAdd(cm, t("ch_open_session"), function () { onChannelPick(name); });
-    ctxAdd(cm, t("ch_edit_channel"), function () { openChannelConfig(name); });
-    ctxAdd(cm, t("reconnect"), function () { reconnectChannelFromMenu(name, isLink); });
-    if (!isLink) {
-      ctxAdd(cm, ch.want_open ? t("ch_close_serial") : t("ch_open_serial"), function () { toggleSerialFromMenu(name, !!ch.want_open); });
-    }
-    ctxSep(cm);
-    ctxAdd(cm, t("ch_download_log"), function () {
-      var q = (isLink ? "link=" : "board=") + encodeURIComponent(name);
-      SB.downloadAuth("/log/download?" + q + "&view=1", name + "-view.log");
-    });
-    if (!isLink) ctxAdd(cm, t("send_break"), function () { sendBreakFromMenu(name); });
-    if (ch.agent_lock) {
-      ctxSep(cm);
-      ctxAdd(cm, t("unlock"), function () { unlockChannelFromMenu(name, ch.agent_lock, isLink); });
-    }
-    ctxSep(cm);
-    ctxAdd(cm, t("ch_delete"), function () { deleteChannelFromMenu(name, isLink); }, true);
-    ctxShow(cm, px, py);
+    openMenu(cm, function (m) {
+      ctxHint(m, name + " · " + (isLink ? "SSH Link" : t("serial")));
+      ctxAdd(m, t("ch_open_session"), function () { onChannelPick(name); });
+      ctxAdd(m, t("ch_edit_channel"), function () { openChannelConfig(name); });
+      ctxAdd(m, t("reconnect"), function () { reconnectChannelFromMenu(name, isLink); });
+      if (isLink) ctxAdd(m, t("ctx_copy_ssh"), function () { copySshCommandFromMenu(name, true, ch); });
+      ctxSep(m);
+      ctxGroup(m, t("ctx_group_channel"));
+      ctxAdd(m, t("ctx_enable_channel"), function () { setChannelEnabledFromMenu(name, isLink, true); });
+      ctxAdd(m, t("ctx_disable_channel"), function () { setChannelEnabledFromMenu(name, isLink, false); });
+      ctxAdd(m, t("ctx_toggle_ts"), function () { toggleTimestampFromMenu(name, isLink, ch); }, { checked: !!ch.timestamp });
+      ctxAdd(m, t("ctx_toggle_disk"), function () { toggleDiskLogFromMenu(name, isLink, ch); }, { checked: !!ch.log_disk_active });
+      if (!isLink) {
+        ctxSep(m);
+        ctxGroup(m, t("ctx_group_serial"));
+        ctxAdd(m, ch.want_open ? t("ch_close_serial") : t("ch_open_serial"), function () { toggleSerialFromMenu(name, !!ch.want_open); });
+        ctxAdd(m, t("ctx_flip_dtr"), function () { flipSerialLineFromMenu(name, "dtr"); });
+        ctxAdd(m, t("ctx_flip_rts"), function () { flipSerialLineFromMenu(name, "rts"); });
+        ctxAdd(m, t("send_break"), function () { sendBreakFromMenu(name); });
+        ctxAdd(m, t("ctx_copy_ssh"), function () { copySshCommandFromMenu(name, false, ch); });
+      }
+      ctxSep(m);
+      ctxGroup(m, t("ctx_group_log"));
+      ctxAdd(m, t("ch_download_log"), function () {
+        var q = (isLink ? "link=" : "board=") + encodeURIComponent(name);
+        SB.downloadAuth("/log/download?" + q + "&view=1", name + "-view.log");
+      });
+      ctxAdd(m, t("ctx_download_raw"), function () {
+        var q = (isLink ? "link=" : "board=") + encodeURIComponent(name);
+        SB.downloadAuth("/log/download?" + q + "&raw=1", name + "-raw.log");
+      });
+      ctxAdd(m, t("ctx_open_tftp"), function () { location.href = "/tftp"; });
+      ctxAdd(m, t("ctx_open_share"), function () { location.href = "/share"; });
+      if (ch.agent_lock) {
+        ctxSep(m);
+        ctxGroup(m, t("ctx_group_lock"));
+        ctxAdd(m, t("unlock"), function () { unlockChannelFromMenu(name, ch.agent_lock, isLink); });
+      }
+      ctxSep(m);
+      ctxAdd(m, t("ch_delete"), function () { deleteChannelFromMenu(name, isLink); }, { danger: true });
+    }, px, py);
   }
   function renderChannelItem(ch) {
     var locked = ch.agent_lock;
@@ -319,6 +436,48 @@
     syncCollapseBtn();
   }
 
+  function inputEditable(inp) { return !inp.disabled && !inp.readOnly; }
+  function insertInputText(inp, text) {
+    if (!text) return;
+    var start = inp.selectionStart, end = inp.selectionEnd;
+    if (start == null || end == null) { inp.value += text; }
+    else {
+      inp.value = inp.value.slice(0, start) + text + inp.value.slice(end);
+      var pos = start + text.length;
+      try { inp.setSelectionRange(pos, pos); } catch (e) {}
+    }
+    inp.dispatchEvent(new Event("input", { bubbles: true }));
+    inp.focus();
+  }
+  function openInputMenu(inp, px, py) {
+    var cm = $("ctx-menu"); if (!cm) return;
+    openMenu(cm, function (m) {
+      var sel = "";
+      try { sel = inp.value.slice(inp.selectionStart, inp.selectionEnd); } catch (e) {}
+      var editable = inputEditable(inp);
+      ctxAdd(m, t("ctx_edit_undo"), function () { inp.focus(); try { document.execCommand("undo"); } catch (e) {} });
+      ctxSep(m);
+      ctxAdd(m, t("ctx_edit_cut"), function () {
+        if (!sel) return;
+        inp.focus();
+        try { document.execCommand("cut"); } catch (e) { insertInputText(inp, ""); }
+      }, { disabled: !editable || !sel });
+      ctxAdd(m, t("ctx_edit_copy"), function () { if (sel) SB.copyText(sel); }, { disabled: !sel });
+      ctxAdd(m, t("ctx_edit_paste"), function () {
+        if (!editable) return;
+        if (navigator.clipboard && navigator.clipboard.readText) {
+          navigator.clipboard.readText().then(function (txt) { insertInputText(inp, txt); }, function () { SB.toast(t("clipboard_denied")); });
+        } else { inp.focus(); try { document.execCommand("paste"); } catch (e) { SB.toast(t("clipboard_unsupported")); } }
+      }, { disabled: !editable });
+      ctxSep(m);
+      ctxAdd(m, t("ctx_edit_select_all"), function () { inp.focus(); try { inp.select(); } catch (e) {} });
+      ctxAdd(m, t("ctx_edit_clear"), function () {
+        if (!editable) return;
+        inp.value = ""; inp.dispatchEvent(new Event("input", { bubbles: true })); inp.focus();
+      }, { disabled: !editable || !inp.value });
+    }, px, py);
+  }
+
   function bindChrome() {
     $("theme-select").addEventListener("change", function (e) { SB.saveUI({ theme: e.target.value }); if (SB.Dash && SB.Dash.applyTermTheme) SB.Dash.applyTermTheme(); });
     $("lang-select").addEventListener("change", function (e) {
@@ -382,6 +541,15 @@
     });
     document.addEventListener("mousedown", function (ev) {
       var cm = $("ctx-menu"); if (cm && !cm.contains(ev.target)) cm.classList.add("hidden");
+    });
+    document.addEventListener("contextmenu", function (ev) {
+      if (ev.defaultPrevented) return;
+      var tg = ev.target;
+      if (!tg || (tg.closest && tg.closest("#term-wrap, #ctx-menu, .dash"))) return;
+      if (tg.tagName === "TEXTAREA" || (tg.tagName === "INPUT" && ["text", "search", "password", "url", "tel", "email", "number"].indexOf((tg.type || "text").toLowerCase()) >= 0)) {
+        ev.preventDefault();
+        openInputMenu(tg, ev.clientX, ev.clientY);
+      }
     });
     document.addEventListener("visibilitychange", function () {
       if (SB.Dash && SB.Dash.onVisibility) SB.Dash.onVisibility();
@@ -473,6 +641,7 @@
   SB.rebuildSidebar = buildSidebarControls;
   SB.App = {
     channelOf: channelOf, probeOf: probeOf, refreshStatus: refreshStatus, renderPage: renderPage, loadAgentState: loadAgentState, closeDrawer: closeDrawer,
-    onChannelPick: onChannelPick, openDrawer: openDrawer, closeDrawer: closeDrawer, renderLocks: renderLockPanel
+    onChannelPick: onChannelPick, openDrawer: openDrawer, closeDrawer: closeDrawer, renderLocks: renderLockPanel,
+    copySshCommand: copySshCommandFromMenu
   };
 })();

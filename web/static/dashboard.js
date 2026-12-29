@@ -764,13 +764,15 @@
   }
 
   // ---------- File / keys / edit actions ----------
-  function startSendFile() {
+  function startSendFile(protoOverride) {
     if (!S.current) { SB.toast(t("select_channel_first")); return; }
     if (sendBusy) return;
     var ch = chOf();
     var protos = isLink(ch) ? ["raw"] : ["xmodem", "ymodem", "kermit", "srec", "zmodem", "raw"];
-    var proto = ui.protoSel ? ui.protoSel.value : "raw";
+    var proto = protoOverride || (ui.protoSel ? ui.protoSel.value : "raw");
     if (protos.indexOf(proto) < 0) proto = "raw";
+    if (S.current) protoByChannel[S.current] = proto;
+    if (ui.protoSel) { try { ui.protoSel.value = proto; } catch (e) {} }
     var inp = el("input", { type: "file", style: "display:none" });
     document.body.appendChild(inp);
     inp.onchange = function () {
@@ -864,32 +866,146 @@
     if (ui.btnFs) ui.btnFs.textContent = on ? t("exit_fullscreen_term") : t("fullscreen_term");
     setTimeout(function () { setTermSizes(); focusTerm(); }, 80);
   }
-  function uploadCommon() {
+  function uploadTo(dir) {
     if (!S.current) { SB.toast(t("select_channel_first")); return; }
+    var base = dir === "common" ? "common" : S.current;
     var inp = el("input", { type: "file", style: "display:none" }); document.body.appendChild(inp);
     inp.onchange = function () {
       var f = inp.files && inp.files[0]; if (inp.parentNode) inp.parentNode.removeChild(inp);
       if (!f) return;
-      if (SB.Pages && SB.Pages.uploadChunkedModal) SB.Pages.uploadChunkedModal(f, "common/" + f.name);
+      if (SB.Pages && SB.Pages.uploadChunkedModal) SB.Pages.uploadChunkedModal(f, base + "/" + f.name);
     };
     inp.click();
+  }
+  function uploadBoard() { uploadTo("board"); }
+  function uploadCommon() { uploadTo("common"); }
+  function termSelectionText() {
+    var sel = (window.getSelection && window.getSelection().toString()) || "";
+    if (sel) return sel;
+    if (S.term && S.term.isXterm && S.term.term) {
+      try { return S.term.term.getSelection() || ""; } catch (e) {}
+    }
+    return "";
+  }
+  function termAllText() {
+    if (!S.term) return "";
+    if (S.term.isXterm && S.term.term) {
+      try {
+        S.term.term.selectAll();
+        var all = S.term.term.getSelection() || "";
+        S.term.term.clearSelection();
+        return all;
+      } catch (e) {}
+    }
+    if (S.term.lines && S.term.lines.join) return S.term.lines.join("\n").replace(/\s+$/gm, "");
+    return S.term.copyText ? S.term.copyText() : "";
+  }
+  function copySelection() {
+    var sel = termSelectionText();
+    if (sel) SB.copyText(sel); else SB.toast(t("nothing_to_copy"));
+  }
+  function copyAllText() {
+    var all = termAllText();
+    if (all) SB.copyText(all); else SB.toast(t("nothing_to_copy"));
+  }
+  function reconnectAndReload() {
+    if (!S.current) return;
+    SB.toast(t("connecting"));
+    loadHistory(false).then(function () { if (S.current) { openWS(); focusTerm(); } });
+    if (SB.App && SB.App.refreshStatus) SB.App.refreshStatus();
+  }
+  function clearServerLogView() {
+    if (!S.current) return;
+    SB.modalConfirm(t("confirm_title"), t("confirm_clear_server"), function () {
+      return SB.api("/log/clear", { method: "POST", body: withSid(addrBody(S.current)), headers: lockedHeaders() }).then(function (r) {
+        if (r.status === 200) { SB.toast(t("saved")); loadHistory(false).then(function () { if (S.current) openWS(); }); }
+        else SB.toast(SB.jerr(r));
+      });
+    }, { danger: true });
+  }
+  function syncTermSize() {
+    if (!S.current || !S.term) return;
+    var ch = chOf(); if (!isLink(ch)) { SB.toast(t("ctx_sync_size") + " · " + t("link_config")); return; }
+    var cols = S.term.isXterm ? (S.term.term && S.term.term.cols) : S.term.cols;
+    var rows = S.term.isXterm ? (S.term.term && S.term.term.rows) : S.term.rows;
+    SB.api("/resize", { method: "POST", body: withSid(addrBody(S.current, { cols: cols || 80, rows: rows || 24 })), headers: lockedHeaders() }).then(function (r) {
+      if (r.status === 200 || r.status === 503) { SB.toast(t("ctx_sync_size") + " · " + (cols || 80) + "×" + (rows || 24)); SB.App.refreshStatus(); }
+      else SB.toast(SB.jerr(r));
+    });
+  }
+  function resetFont() {
+    var delta = 14 - S.fontSize;
+    if (delta) changeFont(delta); else { if (S.term) S.term.setFontSize(14); setTermSizes(); }
   }
   function showContextMenu(ev) {
     ev.preventDefault();
     if (!S.current) return;
-    var cm = $("ctx-menu"); if (!cm) return;
-    SB.clear(cm);
-    var items = [
-      [t("copy_local"), copyLocal], [t("paste"), pasteFromClipboard], [t("find"), openFind],
-      [t("clear_view"), function () { if (S.term) { S.term.reset(); measureSizes(); } }],
-      [t("send_file"), startSendFile], [t("send_keys"), openSendKeys], [t("fullscreen_term"), termFullscreen]
-    ];
-    items.forEach(function (it) {
-      cm.appendChild(el("button", { class: "ctx-item", role: "menuitem", text: it[0], onclick: function () { cm.classList.add("hidden"); it[1](); } }));
-    });
-    cm.style.left = Math.min(window.innerWidth - 210, ev.clientX) + "px";
-    cm.style.top = Math.min(window.innerHeight - 240, ev.clientY) + "px";
-    cm.classList.remove("hidden");
+    var cm = $("ctx-menu"); if (!cm || !SB.ctxMenu) return;
+    var ch = chOf(), link = isLink(ch);
+    var probe = S.current ? SB.App.probeOf(S.current) : null;
+    var isShell = !!(probe && probe.state === "shell");
+    var M = SB.ctxMenu;
+    var add = M.add, sep = M.sep, group = M.group;
+    M.open(cm, function (m) {
+      var sel = termSelectionText();
+      M.hint(m, (S.current || "") + " · " + t("ctx_terminal"));
+      group(m, t("ctx_group_edit"));
+      add(m, t("ctx_copy_sel") + (sel ? "" : " " + t("ctx_no_sel")), copySelection, { disabled: !sel });
+      add(m, t("ctx_copy_all"), copyAllText);
+      add(m, t("paste"), pasteFromClipboard);
+      add(m, t("ctx_find_ellipsis"), openFind);
+      add(m, t("ctx_clear_local"), function () { if (S.term) { S.term.reset(); measureSizes(); focusTerm(); } });
+      sep(m);
+      group(m, t("ctx_group_session"));
+      add(m, t("ctx_reconnect_log"), reconnectAndReload);
+      add(m, t("ctx_reload_full"), function () { loadHistory(true); });
+      add(m, t("stty"), function () {
+        SB.modalConfirm("stty sane", t("stty_confirm"), function () { runCommand("stty sane"); });
+      }, { disabled: !isShell, title: isShell ? t("stty_confirm") : t("stty_shell_only_title", { state: (probe && probe.state) || "unknown" }) });
+      if (link) add(m, t("ctx_sync_size"), syncTermSize);
+      add(m, t("ctx_clear_server_item"), clearServerLogView);
+      sep(m);
+      group(m, t("ctx_group_display"));
+      [["raw", t("mode_raw")], ["ascii", t("mode_ascii")], ["hex", t("mode_hex")], ["mixed", t("mode_mixed")]].forEach(function (x) {
+        add(m, x[1], function () { setDisplayMode(x[0]); }, { checked: S.displayMode === x[0] });
+      });
+      add(m, t("ctx_toggle_ts"), function () { toggleCfg("timestamp"); }, { checked: !!(ch && ch.timestamp) });
+      add(m, t("ctx_toggle_disk"), function () { toggleDisk(); }, { checked: !!(ch && ch.log_disk_active) });
+      sep(m);
+      group(m, t("ctx_group_font"));
+      add(m, t("ctx_font_up"), function () { changeFont(1); });
+      add(m, t("ctx_font_dn"), function () { changeFont(-1); });
+      add(m, t("ctx_font_reset"), resetFont);
+      add(m, t("ctx_fullscreen_toggle") + (document.body.classList.contains("term-focus") ? " · " + t("exit_fullscreen_term") : ""), termFullscreen);
+      sep(m);
+      group(m, t("ctx_group_log"));
+      add(m, t("download_log"), function () { if (!S.current) return; SB.downloadAuth("/log/download?" + addrQuery(S.current, "view=1"), S.current + "-view.log"); });
+      add(m, t("download_raw"), function () { if (!S.current) return; SB.downloadAuth("/log/download?" + addrQuery(S.current, "raw=1"), S.current + "-raw.log"); });
+      sep(m);
+      group(m, t("ctx_group_send"));
+      if (link) {
+        add(m, t("ctx_send_raw"), function () { startSendFile("raw"); });
+      } else {
+        [["xmodem", t("ctx_send_xmodem")], ["ymodem", t("ctx_send_ymodem")], ["kermit", t("ctx_send_kermit")],
+         ["srec", t("ctx_send_srec")], ["zmodem", t("ctx_send_zmodem")], ["raw", t("ctx_send_raw")]].forEach(function (x) {
+          add(m, x[1], function () { startSendFile(x[0]); });
+        });
+      }
+      add(m, t("send_keys"), openSendKeys);
+      sep(m);
+      group(m, t("ctx_group_upload"));
+      add(m, t("ctx_upload_board"), uploadBoard);
+      add(m, t("ctx_upload_common"), uploadCommon);
+      if (!link) {
+        sep(m);
+        group(m, t("ctx_group_serial"));
+        add(m, ch.want_open ? t("ch_close_serial") : t("ch_open_serial"), openOrCloseSerial);
+        add(m, t("send_break"), function () { return sendSerialBreak(null, S.current); });
+      }
+      sep(m);
+      group(m, t("ctx_group_ssh"));
+      add(m, t("ctx_copy_ssh"), function () { if (SB.App && SB.App.copySshCommand) SB.App.copySshCommand(S.current, link, ch); });
+    }, ev.clientX, ev.clientY);
   }
 
   // ---------- Render ----------
@@ -996,6 +1112,7 @@
     ui.sendStatus = el("div", { id: "send-file-status", class: "send-status muted" });
     var btnKeys = el("button", { class: "btn small", type: "button", text: t("send_keys"), onclick: openSendKeys });
     var btnUpload = el("button", { class: "btn small", type: "button", text: t("upload_common"), onclick: uploadCommon });
+    var btnUploadBoard = el("button", { class: "btn small", type: "button", text: t("ctx_upload_board"), onclick: uploadBoard });
     var btnFind = el("button", { class: "btn small", type: "button", text: t("find"), onclick: openFind });
     var btnCopy = el("button", { class: "btn small", type: "button", text: t("copy_local"), onclick: copyLocal });
     var btnFontDec = el("button", { class: "btn small", type: "button", text: "A−", title: t("font_dec"), "aria-label": t("font_dec"), onclick: function () { changeFont(-1); } });
@@ -1023,7 +1140,7 @@
     var moreMenu = el("div", { class: "dash-more-menu hidden", id: "dash-more-menu", role: "menu" }, [
       moreSec(t("tool_view"), [btnFind, btnFontDec, btnFontInc, btnDl, btnFs, btnCopy, el("div", { class: "more-inline" }, [modeSel]), ui.sttyBtn]),
       moreSec(t("tool_log"), [btnReload, btnFull, btnClearLocal, btnClearServer, btnDlRaw]),
-      moreSec(t("tool_file"), [el("div", { class: "more-inline" }, [ui.protoSel, ui.sendBtn]), btnKeys, btnUpload]),
+      moreSec(t("tool_file"), [el("div", { class: "more-inline" }, [ui.protoSel, ui.sendBtn]), btnKeys, btnUploadBoard, btnUpload]),
       moreSec(t("tool_serial"), [btnBreakQuick]),
       el("div", { class: "more-section" }, [el("div", { class: "more-title", text: t("lock_panel") }), lockBox]),
       moreSec(t("tool_channel"), [btnDelete])
