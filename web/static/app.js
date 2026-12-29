@@ -87,43 +87,71 @@
       });
     });
   }
+  function ctxAdd(cm, label, fn, danger) {
+    var b = el("button", {
+      class: "ctx-item" + (danger ? " danger" : ""), type: "button", role: "menuitem", text: label,
+      onclick: function () { cm.classList.add("hidden"); fn(); }
+    });
+    cm.appendChild(b); return b;
+  }
+  function ctxSep(cm) { cm.appendChild(el("div", { class: "ctx-sep", role: "separator" })); }
+  function ctxShow(cm, px, py) {
+    cm.classList.remove("hidden");
+    var w = cm.offsetWidth || 208, h = cm.offsetHeight || 0;
+    cm.style.left = Math.min(Math.max(6, px), Math.max(6, window.innerWidth - w - 6)) + "px";
+    cm.style.top = Math.min(Math.max(6, py), Math.max(6, window.innerHeight - h - 6)) + "px";
+    var first = cm.querySelector(".ctx-item"); if (first) first.focus();
+  }
+  function reloadConfigFromMenu() {
+    SB.modalConfirm(t("confirm_title"), t("reload_confirm"), function () {
+      SB.toast(t("reloading"));
+      return SB.api("/reload", { method: "POST" }).then(function (r) {
+        if (r.status !== 200) { SB.toast(t("reload_failed") + ": " + SB.jerr(r)); return; }
+        SB.toast(t("reload_done"));
+        return refreshStatus().then(function () {
+          if (document.body.dataset.page !== "dashboard") renderPage();
+        });
+      });
+    });
+  }
+  function openSidebarMenu(px, py) {
+    var cm = $("ctx-menu"); if (!cm) return;
+    var pmWrap = $("pages-menu-wrap"); if (pmWrap && pmWrap.open) pmWrap.open = false;
+    SB.clear(cm);
+    cm.appendChild(el("div", { class: "ctx-hint", text: t("side_menu_title") }));
+    ctxAdd(cm, t("ctx_add_serial"), function () { if (SB.Dash) SB.Dash.openAddChannelModal({ type: "board" }); });
+    ctxAdd(cm, t("ctx_add_ssh"), function () { if (SB.Dash) SB.Dash.openAddChannelModal({ type: "ssh" }); });
+    ctxSep(cm);
+    var collapsed = document.body.classList.contains("side-collapsed");
+    ctxAdd(cm, collapsed ? t("expand_side") : t("collapse_side"), toggleSidebarCollapse);
+    ctxAdd(cm, t("ctx_reload"), reloadConfigFromMenu);
+    ctxShow(cm, px, py);
+  }
   function openChannelMenu(name, px, py) {
     var cm = $("ctx-menu"); if (!cm) return;
     var ch = channelOf(name); if (!ch) return;
     var isLink = ch.channel_type === "link" || ch.type === "ssh";
     var pmWrap = $("pages-menu-wrap"); if (pmWrap && pmWrap.open) pmWrap.open = false;
     SB.clear(cm);
-    function add(label, fn, danger) {
-      var b = el("button", {
-        class: "ctx-item" + (danger ? " danger" : ""), type: "button", role: "menuitem", text: label,
-        onclick: function () { cm.classList.add("hidden"); fn(); }
-      });
-      cm.appendChild(b); return b;
-    }
-    function sep() { cm.appendChild(el("div", { class: "ctx-sep", role: "separator" })); }
-    add(t("ch_open_session"), function () { onChannelPick(name); });
-    add(t("ch_edit_channel"), function () { openChannelConfig(name); });
-    add(t("reconnect"), function () { reconnectChannelFromMenu(name, isLink); });
+    ctxAdd(cm, t("ch_open_session"), function () { onChannelPick(name); });
+    ctxAdd(cm, t("ch_edit_channel"), function () { openChannelConfig(name); });
+    ctxAdd(cm, t("reconnect"), function () { reconnectChannelFromMenu(name, isLink); });
     if (!isLink) {
-      add(ch.want_open ? t("ch_close_serial") : t("ch_open_serial"), function () { toggleSerialFromMenu(name, !!ch.want_open); });
+      ctxAdd(cm, ch.want_open ? t("ch_close_serial") : t("ch_open_serial"), function () { toggleSerialFromMenu(name, !!ch.want_open); });
     }
-    sep();
-    add(t("ch_download_log"), function () {
+    ctxSep(cm);
+    ctxAdd(cm, t("ch_download_log"), function () {
       var q = (isLink ? "link=" : "board=") + encodeURIComponent(name);
       SB.downloadAuth("/log/download?" + q + "&view=1", name + "-view.log");
     });
-    if (!isLink) add(t("send_break"), function () { sendBreakFromMenu(name); });
+    if (!isLink) ctxAdd(cm, t("send_break"), function () { sendBreakFromMenu(name); });
     if (ch.agent_lock) {
-      sep();
-      add(t("unlock"), function () { unlockChannelFromMenu(name, ch.agent_lock, isLink); });
+      ctxSep(cm);
+      ctxAdd(cm, t("unlock"), function () { unlockChannelFromMenu(name, ch.agent_lock, isLink); });
     }
-    sep();
-    add(t("ch_delete"), function () { deleteChannelFromMenu(name, isLink); }, true);
-    cm.classList.remove("hidden");
-    var w = cm.offsetWidth || 208, h = cm.offsetHeight || 0;
-    cm.style.left = Math.min(Math.max(6, px), Math.max(6, window.innerWidth - w - 6)) + "px";
-    cm.style.top = Math.min(Math.max(6, py), Math.max(6, window.innerHeight - h - 6)) + "px";
-    var first = cm.querySelector(".ctx-item"); if (first) first.focus();
+    ctxSep(cm);
+    ctxAdd(cm, t("ch_delete"), function () { deleteChannelFromMenu(name, isLink); }, true);
+    ctxShow(cm, px, py);
   }
   function renderChannelItem(ch) {
     var locked = ch.agent_lock;
@@ -309,6 +337,13 @@
     });
     $("btn-menu").addEventListener("click", function () { if (document.body.classList.contains("drawer-open")) closeDrawer(); else openDrawer(); });
     $("btn-collapse").addEventListener("click", toggleSidebarCollapse);
+    var side = $("sidebar");
+    if (side) side.addEventListener("contextmenu", function (ev) {
+      // 参考 V4：侧栏空白区域右键打开侧栏级菜单；通道卡片和搜索/操作控件保留各自交互。
+      if (ev.target && ev.target.closest && ev.target.closest(".ch-row, .side-controls")) return;
+      ev.preventDefault();
+      openSidebarMenu(ev.clientX, ev.clientY);
+    });
     var mask = $("sidebar-mask"); if (mask) mask.addEventListener("click", closeDrawer);
     document.addEventListener("click", function (ev) {
       if (isDrawerMode() && document.body.classList.contains("drawer-open") && ev.target && ev.target.closest && ev.target.closest(".sidenav a, .ch-item")) closeDrawer();

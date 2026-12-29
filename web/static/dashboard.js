@@ -691,8 +691,9 @@
       formBox
     ]);
     renderFields();
+    var addTitle = preset.type === "ssh" ? t("ctx_add_ssh").replace(/…$/, "") : preset.type === "board" ? t("ctx_add_serial").replace(/…$/, "") : t("add_channel");
     SB.openModal({
-      title: t("add_channel"), body: wrap, okText: t("add"),
+      title: addTitle, body: wrap, okText: t("add"),
       onOk: function () {
         SB.clearFormErrors(wrap);
         var typ = typSel.value, name = nameInp.value.trim();
