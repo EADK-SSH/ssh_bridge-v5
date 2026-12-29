@@ -169,27 +169,27 @@ enum CfgGroupId {
     X(CFG_G_DEFAULT_TPL, "connect_timeout", CFG_T_DBL, CFG_UI_EDIT, CFG_F_NONE, "15", 0.1, 3600, NULL, "默认连接超时", "旧平铺串口参数，秒") \
     X(CFG_G_DEFAULT_TPL, "keepalive", CFG_T_INT, CFG_UI_EDIT, CFG_F_NONE, "30", 0, 86400, NULL, "默认心跳", "旧平铺串口参数，秒，0 为关闭") \
     /* ===== web ===== */ \
-    X(CFG_G_WEB, "enable", CFG_T_BOOL, CFG_UI_CHECK, CFG_F_NONE, "true", 0, 0, NULL, "启用 Web 页面", "false 时只关闭页面与静态资源，HTTP API 与 /ws/log 仍服务") \
-    X(CFG_G_WEB, "require_token", CFG_T_BOOL, CFG_UI_CHECK, CFG_F_NONE, "false", 0, 0, NULL, "要求访问令牌", "true 时除 /health、/version 与页面静态资源外均需 Bearer Token") \
-    X(CFG_G_WEB, "token", CFG_T_SECRET, CFG_UI_PASS, CFG_F_NONE, "", 0, 0, NULL, "访问令牌", "require_token=true 时必须非空（去首尾空白后）") \
+    X(CFG_G_WEB, "enable", CFG_T_BOOL, CFG_UI_CHECK, CFG_F_NONE, "true", 0, 0, NULL, "启用 Web 页面", "关闭时仅停用页面与静态资源，HTTP API 与 /ws/log 仍服务") \
+    X(CFG_G_WEB, "require_token", CFG_T_BOOL, CFG_UI_CHECK, CFG_F_NONE, "false", 0, 0, NULL, "要求访问令牌", "开启后除 /health、/version 与页面静态资源外均需 Bearer Token") \
+    X(CFG_G_WEB, "token", CFG_T_SECRET, CFG_UI_PASS, CFG_F_NONE, "", 0, 0, NULL, "访问令牌", "开启「要求访问令牌」时必须非空（去首尾空白后）") \
     X(CFG_G_WEB, "port", CFG_T_INT, CFG_UI_EDIT, CFG_F_NONE, "18081", 1, 65535, NULL, "Web 端口", "与 default.http_port 同步") \
     /* ===== agent ===== */ \
     X(CFG_G_AGENT, "enable", CFG_T_BOOL, CFG_UI_CHECK, CFG_F_NONE, "true", 0, 0, NULL, "启用 Agent 接入", "保留扩展能力与凭据展示；当前版本不另起独立监听端口") \
-    X(CFG_G_AGENT, "port", CFG_T_INT, CFG_UI_EDIT, CFG_F_NONE, "18096", 1, 65535, NULL, "Agent 保留端口", "保留端口 18096，不监听") \
+    X(CFG_G_AGENT, "port", CFG_T_INT, CFG_UI_EDIT, CFG_F_NONE, "18096", 1, 65535, NULL, "Agent 保留端口", "仅保留不监听，默认 18096") \
     X(CFG_G_AGENT, "token", CFG_T_SECRET, CFG_UI_PASS, CFG_F_NONE, "", 0, 0, NULL, "Agent 凭据", "保留凭据，供展示与后续扩展") \
     /* ===== inbound_ssh ===== */ \
     X(CFG_G_INBOUND, "enable", CFG_T_BOOL, CFG_UI_CHECK, CFG_F_NONE, "true", 0, 0, NULL, "启用入站 SSH 网关", "单端口共享全部通道，用户名=通道名") \
     X(CFG_G_INBOUND, "port", CFG_T_INT, CFG_UI_EDIT, CFG_F_NONE, "2222", 1, 65535, NULL, "入站 SSH 端口", "修改后需重启 Manager 生效") \
     /* ===== tftp ===== */ \
     X(CFG_G_TFTP, "enable", CFG_T_BOOL, CFG_UI_CHECK, CFG_F_NONE, "false", 0, 0, NULL, "启用 TFTP", "UDP 69 端口 TFTP 服务") \
-    X(CFG_G_TFTP, "port", CFG_T_INT, CFG_UI_EDIT, CFG_F_NONE, "69", 1, 65535, NULL, "TFTP 端口", "0 非法") \
-    X(CFG_G_TFTP, "root", CFG_T_PATH, CFG_UI_EDIT, CFG_F_NONE, "share", 0, 0, NULL, "TFTP 根目录", "相对工作目录或绝对路径，必须在工作目录内") \
+    X(CFG_G_TFTP, "port", CFG_T_INT, CFG_UI_EDIT, CFG_F_NONE, "69", 1, 65535, NULL, "TFTP 端口", "端口范围 1–65535，0 非法") \
+    X(CFG_G_TFTP, "root", CFG_T_PATH, CFG_UI_EDIT, CFG_F_NONE, "share", 0, 0, NULL, "TFTP 根目录", "相对工作目录或绝对路径，必须在工作目录内且不含 ..") \
     X(CFG_G_TFTP, "bind_ip", CFG_T_STR, CFG_UI_EDIT, CFG_F_IPV4, "", 0, 0, NULL, "TFTP 绑定 IP", "空表示全部地址，或回退板网 IP") \
     X(CFG_G_TFTP, "create_board_dirs", CFG_T_BOOL, CFG_UI_CHECK, CFG_F_NONE, "true", 0, 0, NULL, "自动创建板卡目录", "上传到未指定板卡目录时自动创建") \
-    X(CFG_G_TFTP, "allow_write", CFG_T_BOOL, CFG_UI_CHECK, CFG_F_NONE, "true", 0, 0, NULL, "允许写入", "false 时只读") \
+    X(CFG_G_TFTP, "allow_write", CFG_T_BOOL, CFG_UI_CHECK, CFG_F_NONE, "true", 0, 0, NULL, "允许写入", "关闭时只读") \
     /* ===== nfs ===== */ \
     X(CFG_G_NFS, "enable", CFG_T_BOOL, CFG_UI_CHECK, CFG_F_NONE, "false", 0, 0, NULL, "启用 NFS", "内置 NFSv3 服务") \
-    X(CFG_G_NFS, "root", CFG_T_PATH, CFG_UI_EDIT, CFG_F_NONE, "share", 0, 0, NULL, "NFS 根目录", "导出目录") \
+    X(CFG_G_NFS, "root", CFG_T_PATH, CFG_UI_EDIT, CFG_F_NONE, "share", 0, 0, NULL, "NFS 根目录", "相对工作目录或绝对路径，必须在工作目录内且不含 ..") \
     X(CFG_G_NFS, "export_alias", CFG_T_STR, CFG_UI_EDIT, CFG_F_NFS_ALIAS, "/share", 0, 0, NULL, "NFS 导出别名", "以 / 开头，不含空格与 ..") \
     X(CFG_G_NFS, "uid", CFG_T_INT, CFG_UI_EDIT, CFG_F_NONE, "0", 0, 2147483647, NULL, "NFS UID", "Windows 忽略") \
     X(CFG_G_NFS, "gid", CFG_T_INT, CFG_UI_EDIT, CFG_F_NONE, "0", 0, 2147483647, NULL, "NFS GID", "Windows 忽略") \
@@ -226,7 +226,7 @@ enum CfgGroupId {
     /* ===== share ===== */ \
     X(CFG_G_SHARE, "enable", CFG_T_BOOL, CFG_UI_CHECK, CFG_F_NONE, "true", 0, 0, NULL, "启用共享目录", "HTTP 文件浏览与下载服务") \
     X(CFG_G_SHARE, "port", CFG_T_INT, CFG_UI_EDIT, CFG_F_NONE, "18082", 1, 65535, NULL, "共享服务端口", "独立文件浏览端口") \
-    X(CFG_G_SHARE, "root", CFG_T_PATH, CFG_UI_EDIT, CFG_F_NONE, "share", 0, 0, NULL, "共享根目录", "相对工作目录或绝对路径") \
+    X(CFG_G_SHARE, "root", CFG_T_PATH, CFG_UI_EDIT, CFG_F_NONE, "share", 0, 0, NULL, "共享根目录", "相对工作目录或绝对路径，必须在工作目录内且不含 ..") \
     /* ===== discovery ===== */ \
     X(CFG_G_DISCOVERY, "enable", CFG_T_BOOL, CFG_UI_CHECK, CFG_F_NONE, "true", 0, 0, NULL, "启用设备发现", "UDP 发现广播") \
     X(CFG_G_DISCOVERY, "port", CFG_T_INT, CFG_UI_EDIT, CFG_F_NONE, "18071", 1, 65535, NULL, "发现端口", "另一族协议固定 UDP 38472") \
