@@ -943,3 +943,51 @@ body.term-focus .dash-settings{display:none!important}
 @media (max-height:560px){
   .settings-body{max-height:min(46vh,280px)}
 }
+
+/* ---------- Agent 手册页：复刻 V4 模板（白卡片 / 920px / 注：蓝条 / 表格滚动） ---------- */
+body[data-page="agent-help"] .main{background:#fafafa;padding:16px}
+body[data-page="agent-help"] #page-root{max-width:none;width:100%}
+.v4-help{max-width:920px;margin:0 auto;background:#fff;border:1px solid #e8e8e8;border-radius:10px;padding:20px 22px;color:#1a1a1a;font:15px/1.55 system-ui,-apple-system,'Segoe UI','Microsoft YaHei',sans-serif;overflow-wrap:anywhere;word-break:break-word}
+.v4-help *{box-sizing:border-box}
+.v4-help-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 0 9px;margin:0 0 10px;border-bottom:1px solid #e5e5e5;color:#666;font-size:12.5px}
+.v4-hlabel{color:#666;font-size:12.5px}
+.v4-hsp{flex:1 1 auto}
+.v4-hsel{max-width:210px;min-height:28px;padding:2px 8px;border:1px solid #ccc;border-radius:6px;background:#fff;color:#1a1a1a;font:13px system-ui,-apple-system,'Segoe UI','Microsoft YaHei',sans-serif}
+.v4-hbtn{padding:3px 9px;border:1px solid #ccc;border-radius:6px;background:#fff;color:#333;font:12.5px system-ui,-apple-system,'Segoe UI','Microsoft YaHei',sans-serif;cursor:pointer}
+.v4-hbtn:hover{border-color:#4a90d9;color:#0b57d0}
+.v4-hbtn.active{background:#e8f1fb;border-color:#4a90d9;color:#0b57d0;font-weight:600}
+.v4-help-body{min-height:120px}
+.v4-help-loading{color:#666;font-size:13px;padding:10px 0}
+.v4-help-md{margin:0;padding:12px 14px;background:#fafafa;border:1px solid #e5e5e5;border-radius:6px;color:#1a1a1a;font:12.5px/1.5 ui-monospace,Consolas,'SFMono-Regular',monospace;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;max-height:none;overflow-x:auto}
+.v4-help-html{color:#1a1a1a;font:15px/1.55 system-ui,-apple-system,'Segoe UI','Microsoft YaHei',sans-serif;overflow-wrap:anywhere;word-break:break-word}
+.v4-help-html .v4-help-meta{color:#666;font-size:13px;margin:0 0 1.2em}
+.v4-help-html h1{font-size:1.75rem;line-height:1.3;color:#1a1a1a;margin:.2em 0 .6em;border-bottom:1px solid #e5e5e5;padding-bottom:.35em}
+.v4-help-html h2{font-size:1.25rem;line-height:1.4;color:#1a1a1a;margin:1.6em 0 .5em;padding-top:.2em;scroll-margin-top:12px}
+.v4-help-html h3{font-size:1.05rem;line-height:1.45;color:#1a1a1a;margin:1.2em 0 .4em}
+.v4-help-html h4{font-size:.98rem;color:#1a1a1a;margin:1em 0 .35em}
+.v4-help-html p{margin:.55em 0;color:#1a1a1a}
+.v4-help-html ul,.v4-help-html ol{margin:.45em 0;padding-left:1.5em;color:#1a1a1a}
+.v4-help-html li{margin:.3em 0}
+.v4-help-html table{display:block;overflow-x:auto;max-width:100%;width:100%;border-collapse:collapse;margin:12px 0;font-size:14px;background:#fff}
+.v4-help-html th,.v4-help-html td{border:1px solid #ddd;padding:7px 10px;text-align:left;vertical-align:top;overflow-wrap:anywhere;word-break:break-word;color:#1a1a1a;font-size:14px}
+.v4-help-html th{background:#f0f0f0;font-weight:600}
+.v4-help-html tr:nth-child(even) td{background:#fcfcfc}
+.v4-help-html pre{background:#1e1e1e;color:#e8e8e8;padding:12px 14px;max-width:100%;overflow-x:auto;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;border-radius:8px;font:13px/1.45 ui-monospace,Consolas,'SFMono-Regular',monospace;margin:10px 0}
+.v4-help-html code{font-family:ui-monospace,Consolas,'SFMono-Regular',monospace;font-size:.92em;background:#f0f2f5;color:#1a1a1a;padding:1px 4px;border-radius:3px;border:0}
+.v4-help-html pre code{background:none;padding:0;color:inherit;font-size:inherit;border:0}
+.v4-help-html a{color:#0b57d0;text-decoration:none;word-break:break-all}
+.v4-help-html a:hover{text-decoration:underline}
+.v4-help-html hr{border:0;border-top:1px solid #e5e5e5;margin:18px 0}
+.v4-help-html .note{color:#333;background:#f5f7fa;border-left:3px solid #4a90d9;padding:6px 10px;margin:10px 0 4px;font-size:13px}
+.v4-help-html blockquote{margin:10px 0;padding:7px 11px;color:#333;background:#f5f7fa;border-left:3px solid #4a90d9}
+.v4-help-toc{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 14px;padding:8px;background:#f5f7fa;border:1px solid #e5e5e5;border-radius:8px}
+.v4-help-toc a{font-size:12px;padding:3px 8px;border-radius:5px;background:#fff;color:#1a1a1a;text-decoration:none;border:1px solid #ddd}
+.v4-help-toc a:hover{border-color:#4a90d9;color:#0b57d0}
+@media (max-width:640px){
+  body[data-page="agent-help"] .main{padding:8px}
+  .v4-help{padding:14px 12px}
+  .v4-help-html{font-size:14px}
+  .v4-help-html h1{font-size:1.45rem}
+  .v4-help-html table{font-size:13px}
+  .v4-help-html th,.v4-help-html td{padding:5px 7px;font-size:13px}
+}

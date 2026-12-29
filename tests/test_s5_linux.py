@@ -189,7 +189,7 @@ def main() -> int:
                 s, h, data = inst.text("GET", "/webui/" + name)
                 assert s == 200 and ct in h.get("Content-Type", "") and len(data) > 100, (name, s, h.get("Content-Type"))
                 etag = h.get("ETag") or h.get("Etag")
-                assert etag and h.get("Cache-Control", "").startswith("public"), h
+                assert etag and "no-cache" in h.get("Cache-Control", ""), h
                 s2, _, data2 = raw_req(host, PORT, "GET", "/webui/" + name, {"If-None-Match": etag})
                 assert s2 == 304 and data2 == b"", (name, s2)
             s, h, data = raw_req(host, PORT, "GET", "/webui/app.js", {"Accept-Encoding": "gzip"})
@@ -204,7 +204,7 @@ def main() -> int:
             assert s == 405, s
             s, _, sc, _ = inst.req("GET", "/config/schema")
             assert s == 200 and sc.get("theme_count") == 154 and len(sc["themes"]) == 154 and len(set(sc["themes"])) == 154, (s, len(sc.get("themes", [])))
-            assert sc["themes"][0] == "aurora" and sc["themes"][-1] == "theme-154" and len(sc["groups"]) == 15, (sc["themes"][:3], len(sc["groups"]))
+            assert sc["themes"][0] == "aurora" and sc["themes"][-1] == "windows-ce" and len(sc["groups"]) == 15, (sc["themes"][:3], len(sc["groups"]))
             # web.enable=false
             s, _, full, _ = inst.req("GET", "/config/full")
             assert s == 200 and isinstance(full, dict), (s, type(full))
@@ -230,21 +230,21 @@ def main() -> int:
             assert s == 200 and ui["theme"] == "aurora" and ui["lang"] == "zh-CN" and ui["locale"] == "zh-CN", ui
             assert ui["nav_open"] == "same" and ui["density"] == "comfortable" and ui["macros"] == [] and ui["updated_at"] == "", ui
             t0 = ui["updated_at"]
-            s, _, ui1, _ = inst.req("POST", "/ui_settings", {"theme": "ocean", "nav_open": "blank", "density": "compact",
+            s, _, ui1, _ = inst.req("POST", "/ui_settings", {"theme": "fluent-light", "nav_open": "blank", "density": "compact",
                                                            "locale": "en", "macros": [{"name": "m1", "text": "hello"}, {"name": "m2", "keys": "<enter>"}]})
-            assert s == 200 and ui1["theme"] == "ocean" and ui1["lang"] == "en" and ui1["locale"] == "en", ui1
+            assert s == 200 and ui1["theme"] == "fluent-light" and ui1["lang"] == "en" and ui1["locale"] == "en", ui1
             assert ui1["nav_open"] == "blank" and ui1["density"] == "compact" and len(ui1["macros"]) == 2, ui1
             assert ui1["updated_at"] > t0 and len(ui1["updated_at"]) == 30, (t0, ui1["updated_at"])
             t1 = ui1["updated_at"]
-            s, _, ui2, _ = inst.req("POST", "/ui_settings", {"theme": "dracula", "lang": "zh-CN"})
-            assert s == 200 and ui2["theme"] == "dracula" and ui2["lang"] == "zh-CN" and ui2["locale"] == "zh-CN" and ui2["updated_at"] > t1, ui2
+            s, _, ui2, _ = inst.req("POST", "/ui_settings", {"theme": "fluent-dark", "lang": "zh-CN"})
+            assert s == 200 and ui2["theme"] == "fluent-dark" and ui2["lang"] == "zh-CN" and ui2["locale"] == "zh-CN" and ui2["updated_at"] > t1, ui2
             s, _, ui3, _ = inst.req("GET", "/ui_settings")
             assert ui3 == ui2, (ui3, ui2)
             _, out, _ = r.run(f"test -f '{REMOTE_RUN}/ui_settings.json' && test -f '{REMOTE_RUN}/ui_settings.json.bak' && cat '{REMOTE_RUN}/ui_settings.json'")
             disk = json.loads(out.split("}", 1)[0] + "}") if False else None
             _, raw, _ = r.run(f"cat '{REMOTE_RUN}/ui_settings.json'")
             disk = json.loads(raw)
-            assert disk["theme"] == "dracula" and disk["lang"] == "zh-CN", disk
+            assert disk["theme"] == "fluent-dark" and disk["lang"] == "zh-CN", disk
             # 非法参数
             bads = [
                 ({"theme": "nope"}, "invalid theme"), ({"theme": 1}, "invalid theme"),
@@ -265,7 +265,7 @@ def main() -> int:
             def worker(i):
                 th = (i % 2) == 0
                 if th:
-                    results.append(inst.req("POST", "/ui_settings", {"theme": "theme-%03d" % (16 + i)})[0])
+                    results.append(inst.req("POST", "/ui_settings", {"theme": "fluent-light" if i % 4 == 0 else "fluent-dark"})[0])
                 else:
                     results.append(inst.req("POST", "/ui_settings", {"nav_open": ["same", "blank", "browser"][i % 3]})[0])
             ts = [threading.Thread(target=worker, args=(i,)) for i in range(12)]
@@ -274,7 +274,7 @@ def main() -> int:
             assert results == [200] * 12, results
             _, raw, _ = r.run(f"cat '{REMOTE_RUN}/ui_settings.json'")
             disk = json.loads(raw)
-            assert 16 <= int(disk["theme"].split("-")[1]) <= 27 if disk["theme"].startswith("theme-") else True, disk
+            assert disk["theme"] in ("fluent-light", "fluent-dark"), disk
             s, _, ui4, _ = inst.req("GET", "/ui_settings")
             assert s == 200 and ui4["updated_at"] > ui2["updated_at"] and len(ui4["updated_at"]) == 30, ui4
             _, cnt, _ = r.run(f"find '{REMOTE_RUN}' -maxdepth 1 -name 'ui_settings.json.tmp' | wc -l")
@@ -317,12 +317,12 @@ def main() -> int:
         # ---------- L04 help/docs ----------
         def t04_help():
             s, h, txt = inst.text("GET", "/agent-help")
-            assert s == 200 and "text/plain" in h.get("Content-Type", "") and "# SSH Bridge v5 Agent 手册" in txt, (s, h.get("Content-Type"))
+            assert s == 200 and "text/plain" in h.get("Content-Type", "") and "# SSH Bridge v5 — Agent 控制手册（HTTP）" in txt, (s, h.get("Content-Type"))
             assert "公开操作总览（79 条）" in txt and all(k in txt for k in ("resize", "ui_settings", "feedback", "/lock", "/boards")), txt[:200]
             s, h, html = inst.text("GET", "/agent-help", headers={"Accept": "text/html"})
-            assert s == 200 and "text/html" in h.get("Content-Type", "") and "<table>" in html and "公开操作总览（79 条）" in html
+            assert s == 200 and "text/html" in h.get("Content-Type", "") and "<table>" in html and "公开操作总览（79 条）" in html and 'class="note"' in html
             s, h, html2 = inst.text("GET", "/agent-help?format=html")
-            assert s == 200 and "text/html" in h.get("Content-Type", "") and "Agent 手册" in html2
+            assert s == 200 and "text/html" in h.get("Content-Type", "") and "Agent 控制手册" in html2
             s, h, txt2 = inst.text("GET", "/agent-help?raw=1", headers={"Accept": "text/html"})
             assert s == 200 and "text/plain" in h.get("Content-Type", "") and txt2.startswith("# SSH Bridge")
             s, _, body3 = inst.text("GET", "/agent-help?format=bogus")
@@ -331,11 +331,11 @@ def main() -> int:
             s, _, ctx = inst.text("GET", "/agent-help?board=WA")
             assert s == 200 and "当前通道上下文：WA" in ctx and "/agent/probe?board=WA" in ctx and "X-Agent-Session: agent-1" in ctx
             s, _, ctx2 = inst.text("GET", "/agent-help?name=WA&format=html")
-            assert s == 200 and "当前通道：WA" in ctx2
+            assert s == 200 and "当前通道上下文：WA" in ctx2 and "<code>WA</code>" in ctx2
             s, _, eb = inst.text("GET", "/agent-help?board=NOPE")
             assert s == 404 and "channel not found" in eb, (s, eb)
             s, _, eb = inst.text("GET", "/agent-help?board=WA&link=X")
-            assert s == 400 and "board or link required" in eb, (s, eb)
+            assert s == 400 and "only one of board" in eb, (s, eb)
             s, _, eb = inst.text("GET", "/agent-help?link=X")
             assert s == 404 and "channel not found" in eb, (s, eb)
             for p in ("/agent-help/WA", "/help/WA", "/docs/WA"):
@@ -346,7 +346,7 @@ def main() -> int:
                 assert s == 404, (p, s)
             for alias in ("/help", "/docs"):
                 s, _, t5 = inst.text("GET", alias)
-                assert s == 200 and t5.startswith("# SSH Bridge v5 Agent 手册"), alias
+                assert s == 200 and t5.startswith("# SSH Bridge v5 — Agent 控制手册（HTTP）"), alias
             # 静态帮助文件
             s, h, b1 = inst.text("GET", "/agent-help/button_script.md")
             assert s == 200 and "text/markdown" in h.get("Content-Type", "") and "按钮脚本语法" in b1, h

@@ -661,113 +661,66 @@
     loadData();
   }
 
-  // ---------- Agent help page ----------
+  // ---------- Agent help page（V4 模板：单张白卡片 + 注：蓝色提示条 + 表格横向滚动） ----------
   function renderHelp(root) {
     SB.clear(root);
-    root.appendChild(P().pageHead(t("help_title"), [P().refreshBtn(function () { renderHelp(root); })]));
-    var chSel = P().channelSelect(function () { loadHelp(); }, true);
     var viewMode = "html";
     var rawMd = "";
-    var helpBox = el("div", { class: "help-content" }, [el("div", { class: "muted", text: t("loading") })]);
-    var btnHtml = el("button", { class: "btn small primary", text: t("help_rendered"), onclick: function () { viewMode = "html"; renderHelpView(); } });
-    var btnMd = el("button", { class: "btn small", text: t("help_markdown"), onclick: function () { viewMode = "md"; renderHelpView(); } });
-    root.appendChild(el("div", { class: "toolbar card pad" }, [el("div", { class: "row wrap" }, [
-      el("span", { class: "tool-label", text: t("help_context") }), chSel, btnHtml, btnMd,
-      el("button", { class: "btn small", text: t("copy"), onclick: function () { SB.copyText(rawMd); } })
-    ])]));
-    var helpCard = SB.card(t("help_content"), [helpBox]);
-    var opsCard = SB.card(t("operations_summary"), [el("div", { class: "muted", text: t("loading") })]);
-    var curlCard = SB.card(t("curl_examples"), [el("div", { class: "muted", text: t("loading") })]);
-    root.appendChild(helpCard); root.appendChild(opsCard); root.appendChild(curlCard);
-
     var renderedHtml = "";
+    var chSel = P().channelSelect(function () { loadHelp(); }, true);
+    chSel.className = "v4-hsel";
+    var btnHtml = el("button", { class: "v4-hbtn active", text: t("help_rendered"), onclick: function () { viewMode = "html"; renderHelpView(); } });
+    var btnMd = el("button", { class: "v4-hbtn", text: t("help_markdown"), onclick: function () { viewMode = "md"; renderHelpView(); } });
+    var btnCopy = el("button", { class: "v4-hbtn", text: t("copy"), onclick: function () { SB.copyText(rawMd, t("copied")); } });
+    var btnRefresh = el("button", { class: "v4-hbtn", text: "↻ " + t("refresh"), onclick: function () { loadHelp(); } });
+    var helpBox = el("div", { class: "v4-help-body" }, [el("div", { class: "v4-help-loading", text: t("loading") })]);
+    var bar = el("div", { class: "v4-help-bar" }, [
+      el("span", { class: "v4-hlabel", text: t("help_context") }), chSel,
+      el("span", { class: "v4-hsp" }), btnHtml, btnMd, btnCopy, btnRefresh
+    ]);
+    var wrap = el("div", { class: "v4-help" }, [bar, helpBox]);
+    root.appendChild(wrap);
+
+    function helpUrl(fmt) {
+      var extra = fmt === "html" ? "&fragment=1" : "";
+      extra += "&noops=1";
+      if (chSel.value) return "/agent-help/" + encodeURIComponent(chSel.value) + "?format=" + fmt + extra;
+      return "/agent-help?format=" + fmt + extra;
+    }
     function loadHelp() {
-      function helpUrl(fmt) {
-        var extra = fmt === "html" ? "&fragment=1" : "";
-        extra += "&noops=1";
-        if (chSel.value) return "/agent-help/" + encodeURIComponent(chSel.value) + "?format=" + fmt + extra;
-        return "/agent-help?format=" + fmt + extra;
-      }
+      SB.clear(helpBox); helpBox.appendChild(el("div", { class: "v4-help-loading", text: t("loading") }));
       SB.api(helpUrl("html")).then(function (r) {
-        if (r.status === 200) renderedHtml = r.text || ""; else renderedHtml = "<pre>" + SB.jerr(r).replace(/[<>&]/g, function (c) { return { "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]; }) + "</pre>";
+        if (r.status === 200) renderedHtml = r.text || ""; else renderedHtml = "";
         if (viewMode === "html") renderHelpView();
       });
-      SB.api(helpUrl("markdown")).then(function (r) { rawMd = r.status === 200 ? (r.text || "") : SB.jerr(r); if (viewMode === "md") renderHelpView(); else if (!renderedHtml) renderHelpView(); });
+      SB.api(helpUrl("markdown")).then(function (r) { rawMd = r.status === 200 ? (r.text || "") : SB.jerr(r); if (viewMode === "md") renderHelpView(); });
     }
     function renderHelpView() {
       SB.clear(helpBox);
-      if (viewMode === "md") helpBox.appendChild(el("pre", { class: "help-md", text: rawMd || t("loading") }));
-      else {
-        var hd = el("div", { class: "help-html", html: renderedHtml || ("<div class='muted'>" + t("loading") + "</div>") });
-        [].forEach.call(hd.querySelectorAll("table"), function (tb) {
-          if (tb.parentNode && tb.parentNode.classList && tb.parentNode.classList.contains("table-wrap")) return;
-          var tw = el("div", { class: "table-wrap" });
-          tb.parentNode.insertBefore(tw, tb); tw.appendChild(tb);
-        });
+      if (viewMode === "md") {
+        helpBox.appendChild(el("pre", { class: "v4-help-md", text: rawMd || t("loading") }));
+      } else if (!renderedHtml) {
+        helpBox.appendChild(el("div", { class: "v4-help-loading", text: t("loading") }));
+      } else {
+        var hd = el("div", { class: "v4-help-html", html: renderedHtml });
+        var metaText = (chSel.value ? "/agent-help/" + encodeURIComponent(chSel.value) : "/agent-help") + " · Markdown 用 ?format=md · JSON 表 /api/help";
+        hd.insertBefore(el("p", { class: "v4-help-meta", text: metaText }), hd.firstChild);
         var heads = [].slice.call(hd.querySelectorAll("h2"));
         if (heads.length) {
-          var toc = el("div", { class: "help-toc", "aria-label": t("help_toc") || "目录" });
+          var toc = el("div", { class: "v4-help-toc", "aria-label": t("help_toc") || "目录" });
           heads.forEach(function (h, i) {
             h.id = "help-sec-" + i;
             var txt = (h.textContent || "").trim();
             toc.appendChild(el("a", { href: "#help-sec-" + i, text: txt.length > 34 ? txt.slice(0, 33) + "…" : txt, onclick: function (ev) { ev.preventDefault(); try { h.scrollIntoView({ block: "start" }); } catch (e) { h.scrollIntoView(); } } }));
           });
-          helpBox.appendChild(toc);
+          var h1 = hd.querySelector("h1");
+          if (h1 && h1.parentNode === hd) hd.insertBefore(toc, h1.nextSibling); else hd.insertBefore(toc, hd.firstChild);
         }
         helpBox.appendChild(hd);
       }
-      btnHtml.className = "btn small " + (viewMode === "html" ? "primary" : "");
-      btnMd.className = "btn small " + (viewMode === "md" ? "primary" : "");
+      btnHtml.className = "v4-hbtn" + (viewMode === "html" ? " active" : "");
+      btnMd.className = "v4-hbtn" + (viewMode === "md" ? " active" : "");
     }
-
-    // operations table
-    var opsData = [];
-    var searchOps = SB.input("", { placeholder: t("search_operations"), attrs: { "aria-label": t("search_operations") } });
-    var opsBox = el("div");
-    SB.api("/operations").then(function (r) {
-      SB.clear(opsCard); opsCard.appendChild(el("div", { class: "card-head" }, [el("h2", { text: t("operations_summary") }), el("span", { class: "spacer" }), el("span", { class: "muted", id: "ops-count" })]));
-      if (r.status !== 200 || !r.data) { opsCard.appendChild(P().notice(SB.jerr(r), "error")); return; }
-      opsData = r.data.operations || [];
-      var countEl = opsCard.querySelector("#ops-count");
-      if (countEl) countEl.textContent = t("operation_count", { n: opsData.length });
-      opsCard.appendChild(searchOps); opsCard.appendChild(opsBox);
-      var renderOps = function () {
-        SB.clear(opsBox);
-        var q = searchOps.value.trim().toLowerCase();
-        var list = opsData.filter(function (o) { return !q || JSON.stringify(o).toLowerCase().indexOf(q) >= 0; });
-        if (countEl) countEl.textContent = q ? t("operation_filtered", { n: list.length, total: opsData.length }) : t("operation_count", { n: opsData.length });
-        if (!list.length) { opsBox.appendChild(el("div", { class: "muted pad", text: t("none") })); return; }
-        var tb = el("tbody");
-        list.forEach(function (o) {
-          tb.appendChild(el("tr", {}, [
-            el("td", { class: "mono", text: o.name || "" }), el("td", { class: "mono", text: o.method || "" }),
-            el("td", { class: "mono", text: o.path || "" }), el("td", { text: o.auth || "" }),
-            el("td", { text: o.description || "" })
-          ]));
-        });
-        opsBox.appendChild(el("div", { class: "table-wrap ops-table" }, [el("table", { class: "table" }, [
-          el("thead", {}, [el("tr", {}, [el("th", { text: t("operation_name") }), el("th", { text: t("method") }), el("th", { text: t("api_path") }), el("th", { text: t("auth") }), el("th", { text: t("description") })])]),
-          tb
-        ])]));
-      };
-      searchOps.addEventListener("input", renderOps); renderOps();
-    });
-    SB.api("/api/help").then(function (r) {
-      SB.clear(curlCard); curlCard.appendChild(el("div", { class: "card-head" }, [el("h2", { text: t("curl_examples") })]));
-      if (r.status !== 200 || !r.data) { curlCard.appendChild(P().notice(SB.jerr(r), "error")); return; }
-      var ex = r.data.examples || [];
-      var preferred = ["status", "command", "wait", "agent_log", "actions", "boards", "tftp_files", "send_file", "log", "config_basic"];
-      var chosen = [];
-      preferred.forEach(function (n) { var hit = ex.filter(function (x) { return x.title === n; })[0]; if (hit) chosen.push(hit); });
-      ex.forEach(function (x) { if (chosen.length < 12 && chosen.indexOf(x) < 0) chosen.push(x); });
-      chosen.forEach(function (x) {
-        var code = el("code", { class: "copy-code", text: x.curl });
-        curlCard.appendChild(el("div", { class: "curl-row" }, [
-          el("div", { class: "row" }, [SB.badge(x.title, "info"), el("span", { class: "spacer" }), el("button", { class: "btn small", text: t("copy_curl"), onclick: function () { SB.copyText(x.curl, t("copied")); } })]),
-          el("pre", { class: "raw", text: x.curl })
-        ]));
-      });
-    });
     loadHelp();
   }
 

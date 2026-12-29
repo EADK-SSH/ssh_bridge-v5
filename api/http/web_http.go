@@ -17,7 +17,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"ssh-bridge-v5/api/help"
 	"ssh-bridge-v5/api/schema"
 	"ssh-bridge-v5/core/version"
 )
@@ -612,81 +611,6 @@ func (s *Server) baseURL(r *http.Request) string {
 		host = fmt.Sprintf("127.0.0.1:%d", s.opts.HTTPPort)
 	}
 	return "http://" + host
-}
-
-func helpMarkdown(ops []help.Operation, channel, base string) string {
-	var b strings.Builder
-	b.WriteString("# SSH Bridge v5 Agent 手册\n\n")
-	b.WriteString("SOFTWARE: ssh-bridge-v5。全部能力通过 HTTP/WebSocket 暴露，无需网页或桌面即可完成串口控制与日志取证。\n\n")
-	b.WriteString("## 核心概念\n\n")
-	b.WriteString("- 通道寻址：`board=<串口名>` 或 `link=<SSH Link 名>`，二选一必须给；响应字段 `board` 回显通道名。\n")
-	b.WriteString("- Agent 租约锁：`POST /lock` 使用 `X-Agent-Session`（或 body `session_id`）获取；持锁后其他 SID 的受锁写入口返回 423（附 `expires_in_ms`）；人类网页/入站 SSH 键入、`/write` 无 SID、`/resize`、`/log/disk`、`/config/*` 等永不被拦。\n")
-	b.WriteString("- 日志游标：`/log` 的 `X-Log-Epoch` + `X-Log-Total` 是绝对坐标；增量读取使用 `?since=&epoch=`；软清递增 epoch。\n")
-	b.WriteString("- 等待与序列：优先用 `/wait`（text/state/idle）与 `/expect` 代替固定 sleep；超时返回 200 且 `timed_out:true`。\n")
-	b.WriteString("- 鉴权：`web.require_token=true` 时业务接口需 `Authorization: Bearer <token>`；`/health`、`/version` 与静态页面无需 Token。\n\n")
-	b.WriteString("## 网络概念对照（三者不要混淆）\n\n")
-	b.WriteString("| 概念 | 方向 | 用途 | Agent 公开操作 |\n|---|---|---|---|\n")
-	b.WriteString("| 共享入站 SSH 网关 | 他人/Agent → 桥 | 外部客户端连到本桥提供的共享 SSH 入口 | 是（`/inbound_ssh/*`） |\n")
-	b.WriteString("| 板网 TCP 转发 | 桥 → 板卡 22 | 桥代替 Agent 连接板卡网段的 TCP 服务 | 是（`/tcp_forward/*`） |\n")
-	b.WriteString("| Tunnel | 桥 → 公网 | 把桥的 HTTP 服务与可选入站 SSH 映射到公网，风险最高 | 否：不列入公开操作，仅由人工在网页/桌面确认后手动启停，重启不自动恢复 |\n\n")
-	if channel != "" {
-		b.WriteString("## 当前通道上下文：" + channel + "\n\n")
-		b.WriteString("```sh\n")
-		b.WriteString("curl -s " + base + "/agent/probe?board=" + channel + "\n")
-		b.WriteString("curl -s " + base + "/log?board=" + channel + "&chars=4096\n")
-		b.WriteString("curl -s -X POST " + base + "/lock -H 'Content-Type: application/json' -H 'X-Agent-Session: agent-1' -d '{\"board\":\"" + channel + "\",\"ttl_ms\":60000}'\n")
-		b.WriteString("curl -s -X POST " + base + "/command -H 'Content-Type: application/json' -H 'X-Agent-Session: agent-1' -d '{\"board\":\"" + channel + "\",\"command\":\"uname -a\"}'\n")
-		b.WriteString("curl -s -X POST " + base + "/unlock -H 'Content-Type: application/json' -H 'X-Agent-Session: agent-1' -d '{\"board\":\"" + channel + "\",\"session_id\":\"agent-1\"}'\n")
-		b.WriteString("```\n\n")
-	}
-	b.WriteString(fmt.Sprintf("## 公开操作总览（%d 条）\n\n", len(ops)))
-	b.WriteString("| # | 操作 | 方法 | 路径 | 说明 |\n|---|---|---|---|---|\n")
-	for i, o := range ops {
-		b.WriteString(fmt.Sprintf("| %d | %s | %s | `%s` | %s |\n", i+1, o.Name, o.Method, o.Path, strings.ReplaceAll(o.Description, "|", "\\|")))
-	}
-	b.WriteString("\n## 常见工作流\n\n")
-	b.WriteString("1. 发现：`GET /status` → `GET /agent/state` → `GET /agent/probe?board=...`。\n")
-	b.WriteString("2. 取证：`GET /log?board=...&lines=200`；需要精确窗口用 `/agent/mark` 后再 `GET /agent/log?board=...&all=1`。\n")
-	b.WriteString("3. 交互：`POST /lock` → `POST /agent/exec` 或 `/expect` → `POST /unlock`。\n")
-	b.WriteString("4. 实时：`GET /ws/log?board=...&since=<total>&epoch=<epoch>`，上行帧直接作为通道原始字节写入。\n\n")
-	b.WriteString("## 设计陷阱提醒\n\n")
-	b.WriteString("- 423 响应的 `session_id` 是持有者 SID，`expires_in_ms` 是剩余租约；不要用空 SID 重试。\n")
-	b.WriteString("- `/send_keys` token 上限 128 个；`/command` 会自动处理行尾，不要重复追加 `\\r`。\n")
-	b.WriteString("- `/log/download` 默认清洗 ANSI/C0；需要字节保真用 `raw=1`。\n")
-	return b.String()
-}
-
-func helpBodyHTML(ops []help.Operation, channel, base string, compact bool) string {
-	var b strings.Builder
-	b.WriteString("<h1>SSH Bridge v5 Agent 手册</h1>")
-	if channel != "" {
-		b.WriteString("<h2>当前通道：" + html.EscapeString(channel) + "</h2><pre>" + html.EscapeString(
-			"curl -s "+base+"/agent/probe?board="+channel+"\ncurl -s "+base+"/log?board="+channel+"&chars=4096") + "</pre>")
-	}
-	if !compact {
-		b.WriteString("<h2>公开操作总览（" + fmt.Sprint(len(ops)) + " 条）</h2><table><thead><tr><th>#</th><th>操作</th><th>方法</th><th>路径</th><th>说明</th></tr></thead><tbody>")
-		for i, o := range ops {
-			b.WriteString(fmt.Sprintf("<tr><td>%d</td><td>%s</td><td>%s</td><td><code>%s</code></td><td>%s</td></tr>", i+1,
-				html.EscapeString(o.Name), html.EscapeString(o.Method), html.EscapeString(o.Path), html.EscapeString(o.Description)))
-		}
-		b.WriteString("</tbody></table>")
-	}
-	b.WriteString("<h2>核心约定</h2><ul><li>Agent 锁只约束其他 SID 的受锁写入口，人类键入/无 SID /write 永不被拦。</li>")
-	b.WriteString("<li>日志游标使用 X-Log-Epoch + X-Log-Total；增量读取 /log?since=&amp;epoch=。</li>")
-	b.WriteString("<li>优先用 /wait 与 /expect 代替固定 sleep；超时返回 200 timed_out:true。</li></ul>")
-	b.WriteString("<h2>网络概念对照（三者不要混淆）</h2><table><thead><tr><th>概念</th><th>方向</th><th>用途</th><th>Agent 公开操作</th></tr></thead><tbody>")
-	b.WriteString("<tr><td>共享入站 SSH 网关</td><td>他人/Agent → 桥</td><td>外部客户端连到本桥提供的共享 SSH 入口</td><td>是（/inbound_ssh/*）</td></tr>")
-	b.WriteString("<tr><td>板网 TCP 转发</td><td>桥 → 板卡 22</td><td>桥代替 Agent 连接板卡网段的 TCP 服务</td><td>是（/tcp_forward/*）</td></tr>")
-	b.WriteString("<tr><td>Tunnel</td><td>桥 → 公网</td><td>把桥的 HTTP 服务与可选入站 SSH 映射到公网，风险最高</td><td>否：不列入公开操作，仅由人工在网页/桌面确认后手动启停，重启不自动恢复</td></tr>")
-	b.WriteString("</tbody></table>")
-	b.WriteString("<p><a href=\"/api/help\">/api/help</a> · <a href=\"/operations\">/operations</a> · <a href=\"/agent-help?format=md\">Markdown 原文</a></p>")
-	return b.String()
-}
-
-func helpHTML(ops []help.Operation, channel, base string) string {
-	return "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><title>SSH Bridge v5 Agent 手册</title>" +
-		"<style>body{font:14px/1.55 system-ui,'Microsoft YaHei',sans-serif;max-width:1080px;margin:24px auto;padding:0 16px;color:#17243a}pre,code{font-family:Consolas,monospace}table{border-collapse:collapse;width:100%}th,td{border:1px solid #d4deea;padding:4px 6px;text-align:left;font-size:12.5px}pre{background:#0b1724;color:#d6f1ff;padding:10px;border-radius:6px;overflow:auto}</style></head><body>" +
-		helpBodyHTML(ops, channel, base, false) + "</body></html>"
 }
 
 func wantsHTML(r *http.Request) (htmlMode bool, ok bool) {
