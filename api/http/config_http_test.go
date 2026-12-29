@@ -131,6 +131,9 @@ func TestOperationsAndAPIHelp(t *testing.T) {
 	if !ok || len(ops) == 0 {
 		t.Fatalf("/operations 必须返回对象包裹数组: %v", body)
 	}
+	if len(ops) != 79 {
+		t.Fatalf("/operations 操作数应为设计基线 79，实际 %d", len(ops))
+	}
 	names := map[string]bool{}
 	for _, o := range ops {
 		m := o.(map[string]any)

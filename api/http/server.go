@@ -40,6 +40,9 @@ type Options struct {
 	HostIP string
 	// HostIPFn 可选：每次 /health 时动态计算本机 IP（优先 agent_net.host_ip，否则自动探测）；为 nil 时用 HostIP。
 	HostIPFn func() string
+	// OSName 是帮助文档展示与 curl 命令选择使用的平台标识（"windows"/"linux"）。
+	// 由装配层注入平台值，共享 HTTP 层禁止 import runtime 自行探测；留空时回退 Store.Env().OS。
+	OSName string
 	// BridgeCount 返回当前通道数量（串口 + SSH Link）。
 	BridgeCount func() int
 	// Store 是配置仓（S-1 起提供 /config/*、/reload、/status 等依赖配置的接口）。

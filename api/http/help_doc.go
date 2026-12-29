@@ -7,7 +7,6 @@ import (
 	"net"
 	"net/url"
 	"regexp"
-	"runtime"
 	"sort"
 	"strings"
 
@@ -155,23 +154,20 @@ func helpKeyFor(channels []helpChannelInfo, name string) string {
 	return ""
 }
 
-func helpCurlCmd() string {
-	if runtime.GOOS == "windows" {
-		return "curl.exe"
-	}
-	return "curl"
-}
-
-func helpOSName() string {
-	switch runtime.GOOS {
-	case "windows":
-		return "Windows"
+// helpPlatformDisplay 把平台注入值规范化为帮助页展示名与 curl 可执行文件名。
+func helpPlatformDisplay(osName string) (display, curlCmd string) {
+	switch strings.ToLower(strings.TrimSpace(osName)) {
+	case "windows", "win32":
+		return "Windows", "curl.exe"
+	case "darwin", "macos":
+		return "macOS", "curl"
 	case "linux":
-		return "Linux"
-	case "darwin":
-		return "macOS"
+		return "Linux", "curl"
 	default:
-		return runtime.GOOS
+		if d := strings.TrimSpace(osName); d != "" {
+			return d, "curl"
+		}
+		return "Linux", "curl"
 	}
 }
 
@@ -275,10 +271,15 @@ func (s *Server) newHelpEnv(base string, snap map[string]any) helpEnv {
 	if tcpCIDR == "" {
 		tcpCIDR = "(未配置)"
 	}
+	osPlatform := s.opts.OSName
+	if osPlatform == "" && s.opts.Store != nil {
+		osPlatform = s.opts.Store.Env().OS
+	}
+	osDisplay, curlCmd := helpPlatformDisplay(osPlatform)
 	env := helpEnv{
 		Base:         base,
-		Curl:         helpCurlCmd(),
-		OSName:       helpOSName(),
+		Curl:         curlCmd,
+		OSName:       osDisplay,
 		AgentIP:      agentIP,
 		BoardCIDR:    boardCIDR,
 		BoardIP:      boardIP,
@@ -848,24 +849,6 @@ func (s *Server) buildChannelMarkdown(ops []help.Operation, channels []helpChann
 // mapOrdered 生成保持字段顺序的 JSON 对象文本（避免 map 随机顺序影响可读性）。
 func mapOrdered(kv ...string) string {
 	return jqJSON(kv...)
-}
-
-func helpCurl(base, method, path, sid, body string) string {
-	cmd := helpCurlCmd() + " -s"
-	if method != "GET" {
-		cmd += " -X " + method
-	}
-	cmd += " " + base + path
-	if body != "" {
-		cmd += " -H 'Content-Type: application/json'"
-		if sid != "" {
-			cmd += " -H 'X-Agent-Session: " + sid + "'"
-		}
-		cmd += " -d '" + body + "'"
-	} else if sid != "" {
-		cmd += " -H 'X-Agent-Session: " + sid + "'"
-	}
-	return cmd
 }
 
 func jqJSON(kv ...string) string {

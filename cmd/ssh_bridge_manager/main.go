@@ -174,6 +174,7 @@ func serve(workDir, host string, port int) error {
 		InboundSSHPort: inboundPort,
 		HostIP:         hostIP,
 		HostIPFn:       hostIPFn,
+		OSName:         plat.OS,
 		BridgeCount:    mgr.Count,
 		Store:          store,
 		Bridge:         mgr,
