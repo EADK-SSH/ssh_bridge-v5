@@ -17,10 +17,12 @@
     <span class="brand-name">SSH Bridge</span>
     <span class="ver" id="ver">v5</span>
   </a>
-  <details class="pages-menu-wrap" id="pages-menu-wrap">
-    <summary class="pages-menu-btn" id="btn-pages-menu" data-title-i18n="pages_menu" aria-haspopup="menu">
-      <span aria-hidden="true">☰</span><span data-i18n="pages_menu">菜单</span><span class="caret" aria-hidden="true">▾</span>
-    </summary>
+  <div class="pages-nav" id="pages-nav">
+    <details class="pages-menu-wrap" id="pages-menu-wrap">
+      <summary class="pages-menu-btn" id="btn-pages-menu" data-title-i18n="pages_menu" aria-haspopup="menu" aria-expanded="false">
+        <span aria-hidden="true">☰</span><span data-i18n="pages_menu">菜单</span><span class="caret" aria-hidden="true">▾</span>
+      </summary>
+    </details>
     <nav class="pages-menu" id="pages-menu" data-aria-i18n="main_nav" aria-label="Main navigation" role="menu">
       <a href="/" data-page="dashboard" role="menuitem"><span class="nav-ic">▣</span><span data-i18n="nav_dashboard">控制台</span></a>
       <a href="/config" data-page="config" role="menuitem"><span class="nav-ic">⚙</span><span data-i18n="nav_config">配置中心</span></a>
@@ -34,7 +36,7 @@
       <a href="/button-script" data-page="button-script" role="menuitem"><span class="nav-ic">✎</span><span data-i18n="nav_script">按钮脚本</span></a>
       <a href="/agent-help" data-page="agent-help" role="menuitem"><span class="nav-ic">?</span><span data-i18n="nav_help">Agent 手册</span></a>
     </nav>
-  </details>
+  </div>
   <span class="page-current" id="page-current"></span>
   <div class="topactions">
     <span class="conn-dot" id="conn-dot" data-title-i18n="conn_status" aria-label="Connection status"></span>

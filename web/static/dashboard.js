@@ -540,20 +540,22 @@
       });
     }, { danger: true, okText: t("delete") });
   }
-  function sendSerialBreak(btn) {
-    if (!S.current) return;
-    var ch = chOf(); if (!ch || isLink(ch)) return;
+  function sendSerialBreak(btn, name) {
+    var target = name || S.current;
+    if (!target) return;
+    var ch = chOf(target); if (!ch || isLink(ch)) return;
     return SB.exclusive(btn, function () {
-      return SB.api("/serial/break", { method: "POST", body: withSid({ board: S.current }), headers: lockedHeaders() }).then(function (r) {
+      return SB.api("/serial/break", { method: "POST", body: withSid({ board: target }), headers: lockedHeaders() }).then(function (r) {
         if (r.status === 200) { SB.toast(t("break_sent")); SB.App.refreshStatus(); return; }
         SB.toast(SB.jerr(r));
       });
     });
   }
-  function openSerialConfig() {
-    if (!S.current) return;
-    var ch = chOf(); if (!ch) return;
-    if (isLink(ch)) return openLinkConfig();
+  function openSerialConfig(targetName) {
+    var target = targetName || S.current;
+    if (!target) return;
+    var ch = chOf(target); if (!ch) return;
+    if (isLink(ch)) return openLinkConfig(target);
     var baud = SB.baudSelect(ch.baudrate || 115200);
     var db = SB.select(String(ch.databits || 8), [5, 6, 7, 8].map(function (n) { return { value: String(n), label: t("bits_n", { n: n }) }; }));
     var par = SB.select(ch.parity || "none", SB.parityOptions());
@@ -573,7 +575,7 @@
     var btnLines = el("button", { class: "btn", type: "button", text: t("apply_lines"), onclick: function () {
       return SB.exclusive(this, function () {
         ctlMsg.style.display = "none";
-        var body = withSid({ board: S.current });
+        var body = withSid({ board: target });
         if (dtrMode.value !== "keep") body.dtr = dtrMode.value === "high";
         if (rtsMode.value !== "keep") body.rts = rtsMode.value === "high";
         if (body.dtr === undefined && body.rts === undefined) {
@@ -590,13 +592,13 @@
         });
       });
     } });
-    var btnBreak = el("button", { class: "btn", type: "button", text: t("send_break"), onclick: function () { sendSerialBreak(this); } });
+    var btnBreak = el("button", { class: "btn", type: "button", text: t("send_break"), onclick: function () { sendSerialBreak(this, target); } });
     form.appendChild(el("div", { class: "card-sub", text: t("serial_runtime_help") }));
     form.appendChild(el("div", { class: "form-grid" }, [SB.field("DTR · " + t("line_runtime"), dtrMode, { name: "dtr_mode" }), SB.field("RTS · " + t("line_runtime"), rtsMode, { name: "rts_mode" })]));
     form.appendChild(el("div", { class: "row" }, [btnLines, btnBreak]));
     form.appendChild(ctlMsg);
     SB.openModal({
-      title: t("serial_config"), body: form, okText: t("save"),
+      title: t("serial_config") + " · " + target, body: form, okText: t("save"),
       onOk: function () {
         SB.clearFormErrors(form);
         var baudRaw = SB.controlValue(baud), baudNum = parseInt(baudRaw, 10);
@@ -605,7 +607,7 @@
           return false;
         }
         var body = withSid({
-          board: S.current, baudrate: baudNum, databits: parseInt(db.value, 10), parity: par.value,
+          board: target, baudrate: baudNum, databits: parseInt(db.value, 10), parity: par.value,
           stopbits: stop.value, flowcontrol: flow.value, timestamp: ts.querySelector("input").checked,
           dtr: dtr.querySelector("input").checked, rts: rts.querySelector("input").checked, persist: true
         });
@@ -616,9 +618,10 @@
       }
     });
   }
-  function openLinkConfig() {
-    if (!S.current) return;
-    var ch = chOf(); if (!ch) return;
+  function openLinkConfig(targetName) {
+    var target = targetName || S.current;
+    if (!target) return;
+    var ch = chOf(target); if (!ch) return;
     var host = SB.input(ch.target_host || ""), port = SB.input(ch.target_port || 22, { type: "number" });
     var user = SB.input(ch.target_username || ""), pass = SB.input("", { type: "password", placeholder: t("keep_password_placeholder") });
     var disc = SB.checkbox(!!ch.discoverable, "discoverable"), ts = SB.checkbox(!!ch.timestamp, t("timestamp"));
@@ -628,10 +631,10 @@
       SB.field("discoverable", disc, { name: "discoverable" }), SB.field(t("timestamp"), ts, { name: "timestamp" }), SB.formMsg()
     ]);
     SB.openModal({
-      title: t("link_config") + " · " + S.current, body: form, okText: t("save"),
+      title: t("link_config") + " · " + target, body: form, okText: t("save"),
       onOk: function () {
         SB.clearFormErrors(form);
-        var body = { link: S.current, target_host: host.value.trim(), target_port: parseInt(port.value, 10), target_username: user.value, discoverable: disc.querySelector("input").checked, timestamp: ts.querySelector("input").checked, session_id: S.sid };
+        var body = { link: target, target_host: host.value.trim(), target_port: parseInt(port.value, 10), target_username: user.value, discoverable: disc.querySelector("input").checked, timestamp: ts.querySelector("input").checked, session_id: S.sid };
         if (pass.value) body.target_password = pass.value;
         return SB.api("/link/configure", { method: "POST", body: body, headers: lockedHeaders() }).then(function (r) {
           if (r.status === 200) { SB.toast(t("config_saved")); SB.App.refreshStatus(); return; }
@@ -639,6 +642,12 @@
         });
       }
     });
+  }
+  function openChannelConfig(name) {
+    var target = name || S.current;
+    var ch = chOf(target);
+    if (!target || !ch) { SB.toast(t("err_channel_not_found")); return; }
+    if (isLink(ch)) openLinkConfig(target); else openSerialConfig(target);
   }
 
   // ---------- Add / scan modals ----------
@@ -1007,10 +1016,11 @@
     ui.breakBtn = btnBreakQuick;
     function moreSec(title, nodes) { return el("div", { class: "more-section" }, [el("div", { class: "more-title", text: title }), el("div", { class: "more-grid" }, nodes)]); }
     var lockBox = el("div", { id: "lock-panel", class: "lock-panel" });
+    // 会话窗口下拉菜单参考 V4：第一组为最常用的视图/查找/字号/下载，其余按日志、文件、串口、锁、通道收拢，单列紧凑排列
     var moreMenu = el("div", { class: "dash-more-menu hidden", id: "dash-more-menu", role: "menu" }, [
-      moreSec(t("tool_log"), [btnReload, btnFull, btnClearLocal, btnClearServer, btnDl, btnDlRaw]),
+      moreSec(t("tool_view"), [btnFind, btnFontDec, btnFontInc, btnDl, btnFs, btnCopy, el("div", { class: "more-inline" }, [modeSel]), ui.sttyBtn]),
+      moreSec(t("tool_log"), [btnReload, btnFull, btnClearLocal, btnClearServer, btnDlRaw]),
       moreSec(t("tool_file"), [el("div", { class: "more-inline" }, [ui.protoSel, ui.sendBtn]), btnKeys, btnUpload]),
-      moreSec(t("tool_view"), [btnFind, btnCopy, btnFontDec, btnFontInc, el("div", { class: "more-inline" }, [modeSel]), btnFs, ui.sttyBtn]),
       moreSec(t("tool_serial"), [btnBreakQuick]),
       el("div", { class: "more-section" }, [el("div", { class: "more-title", text: t("lock_panel") }), lockBox]),
       moreSec(t("tool_channel"), [btnDelete])
@@ -1110,6 +1120,7 @@
     render: render, cleanup: cleanup, selectChannel: selectChannel, onStatus: onStatus, refreshAgentState: refreshAgentState,
     onVisibility: onVisibility, upgradeToXterm: upgradeToXterm, applyTermTheme: applyTermTheme, reloadForLanguage: reloadForLanguage,
     openAddChannelModal: openAddChannelModal, openScanSerial: openScanSerial, clearDone: function () {},
+    openChannelConfig: openChannelConfig,
     updateCursor: updateCursor
   };
 })();
