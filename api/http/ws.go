@@ -203,7 +203,8 @@ func (w *wsWriter) readLoop(ch *bridge.SerialChannel) {
 			return false
 		}
 		if len(data) > 0 {
-			_ = ch.WriteBytes(data)
+			// 大段粘贴可能瞬间超过 64KiB TX 队列；等待 TX 腾出空间后顺序入队，绝不静默丢弃。
+			_ = ch.WriteBytesWait(data, w.stop)
 		}
 		return true
 	}

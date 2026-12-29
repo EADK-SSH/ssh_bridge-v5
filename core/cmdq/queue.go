@@ -33,6 +33,7 @@ type Queue struct {
 	pending   int
 	highWater int
 	notifyCh  chan struct{}
+	spaceCh   chan struct{}
 }
 
 // New 创建容量为 capacity 字节的队列（capacity<=0 时用 DefaultCap）。
@@ -43,6 +44,7 @@ func New(capacity int) *Queue {
 	return &Queue{
 		buf:      make([]byte, capacity),
 		notifyCh: make(chan struct{}),
+		spaceCh:  make(chan struct{}),
 	}
 }
 
@@ -79,6 +81,13 @@ func (q *Queue) WaitChan() <-chan struct{} {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	return q.notifyCh
+}
+
+// SpaceChan 返回下次消费腾出空间时关闭的通道。
+func (q *Queue) SpaceChan() <-chan struct{} {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.spaceCh
 }
 
 // TryEnqueue 尝试把 p 整次入队（非命令单元）。空间不足返回 ErrFull 且队列不变。
@@ -158,9 +167,14 @@ func (q *Queue) Consume(n int) {
 	if n > q.n {
 		n = q.n
 	}
+	if n <= 0 {
+		return
+	}
 	q.head = (q.head + n) % len(q.buf)
 	q.n -= n
 	q.deqTotal += uint64(n)
+	close(q.spaceCh)
+	q.spaceCh = make(chan struct{})
 	done := 0
 	for done < len(q.cmdEnds) && q.cmdEnds[done] <= q.deqTotal {
 		done++

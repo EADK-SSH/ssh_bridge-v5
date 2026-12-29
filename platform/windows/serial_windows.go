@@ -29,6 +29,11 @@ var (
 	procGetCommModemStatus = kernel32.NewProc("GetCommModemStatus")
 	procClearCommError     = kernel32.NewProc("ClearCommError")
 	procQueryDosDeviceW    = kernel32.NewProc("QueryDosDeviceW")
+	procCreateEventW       = kernel32.NewProc("CreateEventW")
+	procResetEvent         = kernel32.NewProc("ResetEvent")
+	procWaitForSingleObj   = kernel32.NewProc("WaitForSingleObject")
+	procCancelIoEx         = kernel32.NewProc("CancelIoEx")
+	procGetOverlappedRes   = kernel32.NewProc("GetOverlappedResult")
 )
 
 const (
@@ -75,6 +80,11 @@ const (
 	ceBreak    = 0x0010
 
 	breakHoldMs = 200
+
+	fileFlagOverlapped    = 0x40000000
+	waitObject0           = 0
+	errorIOPending        = syscall.Errno(997)
+	readTimeoutFallbackMs = 600000
 )
 
 // dcb 对应 Win32 DCB 结构（28 字节）。
@@ -105,6 +115,15 @@ type commTimeouts struct {
 	WriteTotalTimeoutConstant   uint32
 }
 
+// overlapped 对应 Win32 OVERLAPPED（amd64 布局：32 字节）。
+type overlapped struct {
+	Internal     uintptr
+	InternalHigh uintptr
+	Offset       uint32
+	OffsetHigh   uint32
+	HEvent       uintptr
+}
+
 // comstat 对应 Win32 COMSTAT（只读所需字段）。
 type comstat struct {
 	Flags    uint32
@@ -112,29 +131,45 @@ type comstat struct {
 	CBOutQue uint32
 }
 
-// serialPort 是 Windows 串口句柄实现（非 Overlapped：读超时由 COMMTIMEOUTS 控制）。
+// serialPort 是 Windows 串口句柄实现（Overlapped 事件驱动读取，零轮询空闲占用）。
 type serialPort struct {
-	h      syscall.Handle
-	closed atomic.Bool
+	h       syscall.Handle
+	readEv  syscall.Handle
+	writeEv syscall.Handle
+	closed  atomic.Bool
 
+	readMu      sync.Mutex
+	writeMu     sync.Mutex
 	mu          sync.Mutex // 保护 errCounters
 	errCounters common.SerialErrors
 }
 
-// readTimeoutMs 是 ReadFile 的固定读超时（ReadIntervalTimeout=MAXDWORD + 常量超时：
-// 缓冲有数据立即返回，无数据等到首字节到达或超时）。
-const readTimeoutMs = 200
-
-func (p *serialPort) Read(buf []byte, _ time.Duration) (int, error) {
+// Read 用 Overlapped ReadFile 请求 1 字节并按 event 等待：任一字节到达即完成，
+// 不会像普通 ReadFile 请求 4096 字节那样等满总超时（实测 200ms→3ms），空闲时
+// 线程阻塞在 WaitForSingleObject 上而不是 1ms 轮询。
+func (p *serialPort) Read(buf []byte, timeout time.Duration) (int, error) {
 	if p.closed.Load() {
 		return 0, errors.New("port closed")
 	}
 	if len(buf) == 0 {
 		return 0, nil
 	}
+	p.readMu.Lock()
+	defer p.readMu.Unlock()
+	if p.closed.Load() {
+		return 0, errors.New("port closed")
+	}
+	procResetEvent.Call(uintptr(p.readEv))
+	ov := overlapped{HEvent: uintptr(p.readEv)}
 	var n uint32
-	r, _, e := procReadFile.Call(uintptr(p.h), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), uintptr(unsafe.Pointer(&n)), 0)
-	if r == 0 {
+	r, _, e := procReadFile.Call(uintptr(p.h), uintptr(unsafe.Pointer(&buf[0])), 1, uintptr(unsafe.Pointer(&n)), uintptr(unsafe.Pointer(&ov)))
+	if r != 0 {
+		if n > 0 {
+			return int(n), nil
+		}
+		return 0, nil
+	}
+	if e != errorIOPending {
 		p.noteCommError()
 		if p.closed.Load() {
 			return 0, errors.New("port closed")
@@ -144,7 +179,41 @@ func (p *serialPort) Read(buf []byte, _ time.Duration) (int, error) {
 		}
 		return 0, errors.New("read failed")
 	}
-	return int(n), nil
+	waitMs := uint32(0)
+	if timeout > 0 {
+		waitMs = uint32((timeout + time.Millisecond - 1) / time.Millisecond)
+		if waitMs == 0 {
+			waitMs = 1
+		}
+	}
+	w, _, _ := procWaitForSingleObj.Call(uintptr(p.readEv), uintptr(waitMs))
+	if w == waitObject0 {
+		r, _, e = procGetOverlappedRes.Call(uintptr(p.h), uintptr(unsafe.Pointer(&ov)), uintptr(unsafe.Pointer(&n)), 1)
+		if r == 0 {
+			if p.closed.Load() {
+				return 0, errors.New("port closed")
+			}
+			p.noteCommError()
+			if e != syscall.Errno(0) {
+				return 0, e
+			}
+			return 0, errors.New("read failed")
+		}
+		return int(n), nil
+	}
+	// 超时或等待失败：取消挂起操作并回收 OVERLAPPED，避免缓冲区在返回后仍被驱动写入。
+	procCancelIoEx.Call(uintptr(p.h), uintptr(unsafe.Pointer(&ov)))
+	r, _, _ = procGetOverlappedRes.Call(uintptr(p.h), uintptr(unsafe.Pointer(&ov)), uintptr(unsafe.Pointer(&n)), 1)
+	if p.closed.Load() {
+		return 0, errors.New("port closed")
+	}
+	if r != 0 && n > 0 {
+		return int(n), nil
+	}
+	if w == ^uintptr(0) {
+		return 0, errors.New("wait read failed")
+	}
+	return 0, nil
 }
 
 // noteCommError 仅在读写失败路径调用 ClearCommError，把驱动错误位累加到内存计数
@@ -177,19 +246,59 @@ func (p *serialPort) noteCommError() {
 	}
 }
 
-func (p *serialPort) Write(buf []byte, _ time.Duration) (int, error) {
+func (p *serialPort) Write(buf []byte, timeout time.Duration) (int, error) {
 	if p.closed.Load() {
 		return 0, errors.New("port closed")
 	}
 	if len(buf) == 0 {
 		return 0, nil
 	}
+	p.writeMu.Lock()
+	defer p.writeMu.Unlock()
+	if p.closed.Load() {
+		return 0, errors.New("port closed")
+	}
+	procResetEvent.Call(uintptr(p.writeEv))
+	ov := overlapped{HEvent: uintptr(p.writeEv)}
 	var n uint32
-	r, _, e := procWriteFile.Call(uintptr(p.h), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), uintptr(unsafe.Pointer(&n)), 0)
+	r, _, e := procWriteFile.Call(uintptr(p.h), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), uintptr(unsafe.Pointer(&n)), uintptr(unsafe.Pointer(&ov)))
+	if r != 0 {
+		return int(n), nil
+	}
+	if e != errorIOPending {
+		p.noteCommError()
+		if p.closed.Load() {
+			return 0, errors.New("port closed")
+		}
+		if e != syscall.Errno(0) {
+			return 0, e
+		}
+		return 0, errors.New("write failed")
+	}
+	waitMs := 5000
+	if timeout > 0 {
+		ms := int((timeout + time.Millisecond - 1) / time.Millisecond)
+		if ms > 0 {
+			waitMs = ms
+		}
+	}
+	w, _, _ := procWaitForSingleObj.Call(uintptr(p.writeEv), uintptr(waitMs))
+	if w != waitObject0 {
+		procCancelIoEx.Call(uintptr(p.h), uintptr(unsafe.Pointer(&ov)))
+		_, _, _ = procGetOverlappedRes.Call(uintptr(p.h), uintptr(unsafe.Pointer(&ov)), uintptr(unsafe.Pointer(&n)), 1)
+		if p.closed.Load() {
+			return int(n), errors.New("port closed")
+		}
+		if w == ^uintptr(0) {
+			return int(n), errors.New("wait write failed")
+		}
+		return int(n), errors.New("write timeout")
+	}
+	r, _, e = procGetOverlappedRes.Call(uintptr(p.h), uintptr(unsafe.Pointer(&ov)), uintptr(unsafe.Pointer(&n)), 1)
 	if r == 0 {
 		p.noteCommError()
 		if p.closed.Load() {
-			return int(n), errors.New("port closed")
+			return 0, errors.New("port closed")
 		}
 		if e != syscall.Errno(0) {
 			return int(n), e
@@ -273,7 +382,14 @@ func (p *serialPort) Close() error {
 	if p.closed.Swap(true) {
 		return nil
 	}
+	procCancelIoEx.Call(uintptr(p.h), 0)
 	_ = syscall.CloseHandle(p.h)
+	if p.readEv != 0 {
+		_ = syscall.CloseHandle(p.readEv)
+	}
+	if p.writeEv != 0 {
+		_ = syscall.CloseHandle(p.writeEv)
+	}
 	return nil
 }
 
@@ -353,7 +469,7 @@ func (p *windowsProvider) Open(params common.SerialParams) (common.SerialPort, e
 		return nil, err
 	}
 	h, _, e := procCreateFileW.Call(uintptr(unsafe.Pointer(name)),
-		genericRead|genericWrite, 0, 0, openExisting, fileAttrNormal, 0)
+		genericRead|genericWrite, 0, 0, openExisting, fileAttrNormal|fileFlagOverlapped, 0)
 	if h == invalidHandle {
 		if e != syscall.Errno(0) {
 			return nil, fmt.Errorf("open %s failed: %w", params.Path, e)
@@ -368,6 +484,16 @@ func (p *windowsProvider) Open(params common.SerialParams) (common.SerialPort, e
 		}
 		return nil, fmt.Errorf("%s: %w", step, err)
 	}
+	readEv, _, ce := procCreateEventW.Call(0, 1, 0, 0)
+	if readEv == 0 {
+		return fail("CreateEventW(read)", ce)
+	}
+	port.readEv = syscall.Handle(readEv)
+	writeEv, _, ce := procCreateEventW.Call(0, 1, 0, 0)
+	if writeEv == 0 {
+		return fail("CreateEventW(write)", ce)
+	}
+	port.writeEv = syscall.Handle(writeEv)
 	var cur dcb
 	cur.DCBlength = uint32(unsafe.Sizeof(cur))
 	if r, _, ce := procGetCommState.Call(h, uintptr(unsafe.Pointer(&cur))); r == 0 {
@@ -385,7 +511,7 @@ func (p *windowsProvider) Open(params common.SerialParams) (common.SerialPort, e
 	tmo := commTimeouts{
 		ReadIntervalTimeout:         maxDword,
 		ReadTotalTimeoutMultiplier:  0,
-		ReadTotalTimeoutConstant:    readTimeoutMs,
+		ReadTotalTimeoutConstant:    readTimeoutFallbackMs,
 		WriteTotalTimeoutMultiplier: 0,
 		WriteTotalTimeoutConstant:   5000,
 	}

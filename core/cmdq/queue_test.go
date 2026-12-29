@@ -127,6 +127,35 @@ func TestWaitChanNotifies(t *testing.T) {
 	}
 }
 
+func TestSpaceChanNotifiesOnConsume(t *testing.T) {
+	q := New(8)
+	space := q.SpaceChan()
+	if err := q.TryEnqueue([]byte("12345678")); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-space:
+		t.Fatal("enqueue must not notify space waiter")
+	default:
+	}
+	q.Consume(4)
+	select {
+	case <-space:
+	default:
+		t.Fatal("consume should close SpaceChan")
+	}
+	next := q.SpaceChan()
+	if next == space {
+		t.Fatal("SpaceChan should be renewed after notify")
+	}
+	q.Consume(0)
+	select {
+	case <-next:
+		t.Fatal("zero consume must not notify")
+	default:
+	}
+}
+
 func TestConcurrentEnqueueNeverLostOrOverCap(t *testing.T) {
 	q := New(4096)
 	var wg sync.WaitGroup

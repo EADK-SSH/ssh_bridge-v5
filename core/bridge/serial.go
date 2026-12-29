@@ -882,6 +882,44 @@ func (c *SerialChannel) WriteBytes(p []byte) error {
 	return nil
 }
 
+// WriteBytesWait 与 WriteBytes 相同，但队列满时等待 TX 腾出空间，期间可被 stop/cancel 中止。
+// 超过队列容量的单次载荷按队列容量切片顺序入队，保证大段输入（如网页长粘贴）不丢字节。
+func (c *SerialChannel) WriteBytesWait(p []byte, cancel <-chan struct{}) error {
+	for len(p) > 0 {
+		if !c.stateSnapshot().running {
+			return ErrNotRunning
+		}
+		n := len(p)
+		if cap := c.q.Cap(); n > cap {
+			n = cap
+		}
+		err := c.WriteBytes(p[:n])
+		if err == nil {
+			p = p[n:]
+			continue
+		}
+		if !errors.Is(err, ErrQueueFull) {
+			return err
+		}
+		spaceCh := c.q.SpaceChan()
+		stateCh := c.stateChan()
+		timer := time.NewTimer(100 * time.Millisecond)
+		select {
+		case <-spaceCh:
+		case <-stateCh:
+		case <-c.stopCh:
+			timer.Stop()
+			return ErrNotRunning
+		case <-cancel:
+			timer.Stop()
+			return ErrNotRunning
+		case <-timer.C:
+		}
+		timer.Stop()
+	}
+	return nil
+}
+
 func (c *SerialChannel) lineEnding() string {
 	if c.isLink() {
 		return "lf"
