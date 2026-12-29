@@ -2602,6 +2602,7 @@ bool handle_message(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (g_close_to_tray) {
                 if (!g_tray_on) tray_add(hwnd);
                 tray_hide_main(hwnd);
+                rebuild_state_json();   // 真实点 X 后也让 /state 立即反映隐藏状态
                 return true;
             }
             return false;
@@ -3272,8 +3273,12 @@ bool handle_message(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     tray_open_agent_url();
                     g.note = L"托盘：已用外网 IP 打开 /agent-help";
                 } else if (id == CMD_TRAY_OPEN_MGR) {
-                    tray_open_shell(L"windows_manager.exe");
-                    g.note = L"托盘：启动 windows_manager.exe";
+                    if (tray_open_shell(L"windows_manager.exe")) {
+                        g.note = L"托盘：启动 windows_manager.exe";
+                    } else {
+                        tray_open_url(L"/");
+                        g.note = L"托盘：未附带 windows_manager.exe，已打开 Web 管理页";
+                    }
                 } else if (id == CMD_TRAY_ISSUES) {
                     ShellExecuteW(nullptr, L"open", kTrayIssuesUrl, nullptr, nullptr, SW_SHOWNORMAL);
                     g.note = L"托盘：已打开 Issues 页面";

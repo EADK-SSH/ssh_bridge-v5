@@ -248,7 +248,8 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 SupState now = g_sup.poll();
                 if (now != before) sync_status();
             } else if (wp == kTimerStay) {
-                SendMessageW(hwnd, WM_CLOSE, 0, 0);
+                // 测试参数 --stay 必须真正退出；不能走 WM_CLOSE，否则默认关窗隐藏到托盘会挂住进程
+                DestroyWindow(hwnd);
             }
             break;
         case WM_DESTROY:

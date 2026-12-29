@@ -38,8 +38,8 @@ desktop/
 ## 运行
 
 - 配置：优先读取同目录 `config.json`（兼容 `ssh_bridge_config.json`）；默认后端端口 18081，UI Bridge 端口 18086。
-- 可选参数：`--stay <秒>`、`--ui-bridge-port=<端口>`、`--manager-port=<端口>`。
-- 关闭窗口默认隐藏到托盘，托盘菜单可显示/退出；二次启动只唤起已有窗口。
+- 可选参数：`--stay <秒>`、`--ui-bridge-port=<端口>`、`--ui-bridge=0`、`--ui-token=<令牌>`；`--screenshot <png>`（截图后退出）、`--self-check`（自检后退出）、`--ping-window`（探活）、`--version`（输出版本）。
+- 关闭窗口默认隐藏到托盘，完整退出走托盘「退出」；托盘右键菜单为打开网页、打开主界面、打开管理器（同目录有 `windows_manager.exe` 则启动它，否则回退打开本机 Web 管理页）、打开 Agent 接口、Issues、主页、开机自启（勾选，仅勾选时写 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`）、升级、退出；二次启动只唤起已有窗口。
 - 后端未就绪时状态栏显示 `WAITING / FAILED`，不会假装连接成功。
 
 ## 分屏与界面

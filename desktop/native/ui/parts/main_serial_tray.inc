@@ -603,7 +603,7 @@ int g_tray_shows = 0;
 int g_tray_hides = 0;
 std::wstring g_tray_note;
 std::wstring g_tray_tip_last;
-int g_tray_menu_n = 0;        // S52：托盘菜单可点条目数（对齐 v3 后为 9）
+int g_tray_menu_n = 0;        // S52：托盘菜单可点条目数（对齐 v3/v4 为 9）
 bool g_tray_autostart = false;
 
 std::wstring prefs_path();   // 已有定义（%USERPROFILE%/.ssh-bridge/ui_prefs.ini）
@@ -653,6 +653,8 @@ void tray_remove(HWND hwnd) {
 // v3 菜单原文：打开网页 / 打开主界面 / 打开管理器 / 打开 Agent 接口 /—/ Issues / 主页 /—
 //              开机自启(可勾选) /—/ 升级 / 退出
 // v4 差异：v3 的「打开主界面」是 WebView2 窗口，v4 就是当前这套原生主窗（同一个后台 HTTP 服务）。
+// v5 说明：发布包不再带 windows_manager.exe；「打开管理器」优先启动同目录 windows_manager.exe，
+//          缺失时回退打开本机 Web 管理页，保留 9 项菜单与 13 个 tray.* 稳定标识（只增不减）。
 const wchar_t kTrayIssuesUrl[] = L"https://github.com/EADK-SSH/ssh-bridge-releases/issues/new";
 const wchar_t kTrayHomeUrl[] = L"https://eadk-ssh.github.io/";
 const wchar_t kTrayRunValue[] = L"EADK SSH Bridge";
@@ -760,16 +762,13 @@ void tray_open_agent_url() {
     ShellExecuteW(nullptr, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 
-void tray_open_shell(const std::wstring& exe) {
+// 返回 true 表示已启动外部 exe；返回 false 由调用方回退到 Web 管理页。
+bool tray_open_shell(const std::wstring& exe) {
     std::wstring dir = exe_dir_w();
     std::wstring p = dir.empty() ? exe : dir + L"\\" + exe;
-    if (GetFileAttributesW(p.c_str()) == INVALID_FILE_ATTRIBUTES) {
-        g.note = L"未找到 " + exe;
-        g_tray_note = g.note;
-        update_status();
-        return;
-    }
+    if (GetFileAttributesW(p.c_str()) == INVALID_FILE_ATTRIBUTES) return false;
     ShellExecuteW(nullptr, L"open", p.c_str(), nullptr, dir.c_str(), SW_SHOWNORMAL);
+    return true;
 }
 
 void tray_menu(HWND hwnd) {
