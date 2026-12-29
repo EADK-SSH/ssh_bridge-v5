@@ -9,6 +9,7 @@ package schema
 type Env struct {
 	OS                  string // "windows" / "linux"
 	SerialDeviceDefault string // 默认串口设备路径
+	WorkDir             string // 运行期工作目录（绝对路径），用于 path 字段边界校验
 }
 
 // Field 是一个配置字段的完整元数据（/config/schema 的 fields[] 元素）。
@@ -157,7 +158,7 @@ func All(env Env) []Group {
 			Fields: []Field{
 				fBool("tftp.enable", false, false, false, "启用 TFTP", "UDP 69 端口 TFTP 服务"),
 				fInt("tftp.port", DefaultTFTPPort, 1, 65535, true, false, "TFTP 端口", "端口范围 1–65535，0 非法"),
-				fPath("tftp.root", DefaultShareRoot, true, "TFTP 根目录", "相对工作目录或绝对路径，必须在工作目录内"),
+				fPath("tftp.root", DefaultShareRoot, true, "TFTP 根目录", "相对工作目录或绝对路径，必须在工作目录内且不含 .."),
 				fStr("tftp.bind_ip", "", true, false, "TFTP 绑定 IP", "空表示全部地址，或回退板网 IP"),
 				fBool("tftp.create_board_dirs", true, false, false, "自动创建板卡目录", "上传到未指定板卡目录时自动创建"),
 				fBool("tftp.allow_write", true, false, false, "允许写入", "关闭时只读"),
@@ -167,7 +168,7 @@ func All(env Env) []Group {
 			Group: "nfs", Label: "NFS 文件服务",
 			Fields: []Field{
 				fBool("nfs.enable", false, false, false, "启用 NFS", "内置 NFSv3 服务"),
-				fPath("nfs.root", DefaultShareRoot, true, "NFS 根目录", "导出目录"),
+				fPath("nfs.root", DefaultShareRoot, true, "NFS 根目录", "相对工作目录或绝对路径，必须在工作目录内且不含 .."),
 				fStr("nfs.export_alias", DefaultNFSAlias, true, false, "NFS 导出别名", "以 / 开头，不含空格与 .."),
 				fInt("nfs.uid", 0, 0, 2147483647, true, false, "NFS UID", "Windows 忽略"),
 				fInt("nfs.gid", 0, 0, 2147483647, true, false, "NFS GID", "Windows 忽略"),
@@ -224,7 +225,7 @@ func All(env Env) []Group {
 			Fields: []Field{
 				fBool("share.enable", true, false, false, "启用共享目录", "HTTP 文件浏览与下载服务"),
 				fInt("share.port", DefaultSharePort, 1, 65535, true, false, "共享服务端口", "独立文件浏览端口"),
-				fPath("share.root", DefaultShareRoot, true, "共享根目录", "相对工作目录或绝对路径"),
+				fPath("share.root", DefaultShareRoot, true, "共享根目录", "相对工作目录或绝对路径，必须在工作目录内且不含 .."),
 			},
 		},
 		{

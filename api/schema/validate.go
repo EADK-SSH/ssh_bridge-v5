@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"net"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -138,7 +139,7 @@ func Validate(root map[string]any, env Env) *FieldError {
 			return e
 		}
 	}
-	if e := validateCrossFlat(root); e != nil {
+	if e := validateCrossFlat(root, env); e != nil {
 		return e
 	}
 	names := map[string]string{} // 通道名 -> 所属段
@@ -181,7 +182,7 @@ func validateFlat(root map[string]any, g Group) *FieldError {
 }
 
 // validateCrossFlat 校验非字典段的跨字段约束。
-func validateCrossFlat(root map[string]any) *FieldError {
+func validateCrossFlat(root map[string]any, env Env) *FieldError {
 	def, _ := asMap(root["default"])
 	web, _ := asMap(root["web"])
 	tunnel, _ := asMap(root["tunnel"])
@@ -189,6 +190,8 @@ func validateCrossFlat(root map[string]any) *FieldError {
 	boardNet, _ := asMap(root["board_net"])
 	agentNet, _ := asMap(root["agent_net"])
 	tcpf, _ := asMap(root["tcp_forward"])
+	tftp, _ := asMap(root["tftp"])
+	share, _ := asMap(root["share"])
 
 	if boolVal(web, "require_token") && strings.TrimSpace(strVal(web, "token")) == "" {
 		return errf("web.token", "启用 require_token 时不能为空（去首尾空白后必须非空）")
@@ -196,6 +199,27 @@ func validateCrossFlat(root map[string]any) *FieldError {
 	if s := strVal(nfs, "export_alias"); s != "" {
 		if !strings.HasPrefix(s, "/") || strings.ContainsAny(s, " \t") || strings.Contains(s, "..") {
 			return errf("nfs.export_alias", "必须以 / 开头且不含空格与 ..")
+		}
+	}
+	for _, item := range []struct {
+		field string
+		key   string
+		m     map[string]any
+	}{
+		{"nfs.root", "root", nfs}, {"tftp.root", "root", tftp}, {"share.root", "root", share},
+	} {
+		if item.m == nil {
+			continue
+		}
+		raw, ok := item.m[item.key]
+		if !ok {
+			continue
+		}
+		if _, isStr := raw.(string); !isStr {
+			continue // 类型错误已由 validateFlat 报告
+		}
+		if e := checkWithinWorkDir(item.field, strVal(item.m, item.key), env.WorkDir); e != nil {
+			return e
 		}
 	}
 	for _, pair := range []struct {
@@ -286,6 +310,53 @@ func validateCrossFlat(root map[string]any) *FieldError {
 		return errf("tunnel.inbound_ssh_remote_port", "手动指定时必须落在 28000–28999 之间")
 	}
 	return nil
+}
+
+// checkWithinWorkDir 校验配置中的根目录路径：非空、不含 NUL 与 .. 路径段，
+// 解析后必须位于工作目录内；若目标已存在，还禁止通过符号链接跳出工作目录。
+func checkWithinWorkDir(field, raw, workDir string) *FieldError {
+	s := strings.TrimSpace(raw)
+	if s == "" || strings.ContainsRune(s, 0) {
+		return errf(field, "不能为空且不能包含 NUL 字符")
+	}
+	for _, seg := range strings.FieldsFunc(s, func(r rune) bool { return r == '/' || r == '\\' }) {
+		if seg == ".." {
+			return errf(field, "不能包含 .. 路径穿越")
+		}
+	}
+	clean := filepath.Clean(s)
+	if workDir == "" {
+		return nil
+	}
+	base, err := filepath.Abs(workDir)
+	if err != nil {
+		return errf(field, "工作目录无效")
+	}
+	target := clean
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(base, target)
+	}
+	absTarget, err := filepath.Abs(target)
+	if err != nil {
+		return errf(field, "路径无效")
+	}
+	if !pathInside(base, absTarget) {
+		return errf(field, "必须位于工作目录内")
+	}
+	if realBase, err := filepath.EvalSymlinks(base); err == nil {
+		if realTarget, err := filepath.EvalSymlinks(absTarget); err == nil && !pathInside(realBase, realTarget) {
+			return errf(field, "不能通过符号链接跳出工作目录")
+		}
+	}
+	return nil
+}
+
+func pathInside(base, target string) bool {
+	rel, err := filepath.Rel(base, target)
+	if err != nil || filepath.IsAbs(rel) {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // checkCIDR 校验 IPv4 CIDR：/24 或更小（前缀 24–32），且主机位必须为 0。

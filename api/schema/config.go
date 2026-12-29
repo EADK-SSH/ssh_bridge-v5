@@ -215,6 +215,7 @@ func NewStore(workDir string, env Env) (*Store, error) {
 	if err := os.MkdirAll(abs, 0o755); err != nil {
 		return nil, fmt.Errorf("创建工作目录失败: %w", err)
 	}
+	env.WorkDir = abs
 	s := &Store{workDir: abs, configPath: filepath.Join(abs, "config.json"), env: env}
 	root, note := loadInitial(s.configPath, env)
 	s.root = root

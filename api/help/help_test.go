@@ -87,3 +87,18 @@ func TestIndexExamplePathMatchesJoinHostPort(t *testing.T) {
 		t.Fatalf("unexpected curl: %s", ex[0].Curl)
 	}
 }
+
+func TestShareUploadExampleUsesMultipartDirField(t *testing.T) {
+	out := Index([]Operation{{Name: "share_upload", Method: "POST", Path: "/share/upload", Auth: "bearer"}}, "", 18081)
+	ex := out["examples"].([]Example)
+	if len(ex) != 1 {
+		t.Fatalf("examples=%d want 1", len(ex))
+	}
+	curl := ex[0].Curl
+	if !strings.Contains(curl, `-F "dir=common"`) || !strings.Contains(curl, `-F "file=@firmware.bin"`) {
+		t.Fatalf("share_upload 示例应使用 multipart 表单字段 dir/file: %s", curl)
+	}
+	if strings.Contains(curl, "?dir=") {
+		t.Fatalf("share_upload 示例不得把 dir 放在查询参数: %s", curl)
+	}
+}

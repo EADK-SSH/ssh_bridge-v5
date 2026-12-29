@@ -730,3 +730,55 @@ func TestDirResolutionAndUISettings(t *testing.T) {
 		t.Fatalf("损坏 ui_settings 应回退默认")
 	}
 }
+
+func TestValidateRootPathsWithinWorkDir(t *testing.T) {
+	dir := t.TempDir()
+	env := Env{OS: "windows", SerialDeviceDefault: "COM5", WorkDir: dir}
+	insideAbs := filepath.Join(dir, "exports", "nfs")
+	outsideAbs, err := filepath.Abs(filepath.Join(dir, "..", "outside-root-"+filepath.Base(dir)))
+	if err != nil {
+		t.Fatalf("计算越界路径失败: %v", err)
+	}
+	// 工作目录内的绝对路径合法
+	root := Defaults(env)
+	sub(t, root, "nfs")["root"] = insideAbs
+	if fe := Validate(root, env); fe != nil {
+		t.Fatalf("工作目录内的绝对 root 应合法: %v", fe)
+	}
+	// 三个根目录字段：相对 ../ 与工作目录外绝对路径均拒绝
+	for _, tc := range []struct {
+		field, value, wantSub string
+	}{
+		{"nfs.root", "../outside", ".. 路径穿越"},
+		{"nfs.root", outsideAbs, "必须位于工作目录内"},
+		{"tftp.root", "../outside", ".. 路径穿越"},
+		{"tftp.root", outsideAbs, "必须位于工作目录内"},
+		{"share.root", "../outside", ".. 路径穿越"},
+		{"share.root", outsideAbs, "必须位于工作目录内"},
+	} {
+		cfg := Defaults(env)
+		sec := strings.SplitN(tc.field, ".", 2)[0]
+		sub(t, cfg, sec)["root"] = tc.value
+		fe := Validate(cfg, env)
+		if fe == nil || fe.Field != tc.field || !strings.Contains(fe.Message, tc.wantSub) {
+			t.Fatalf("%s=%q 期望字段错误含 %q，实际 %+v", tc.field, tc.value, tc.wantSub, fe)
+		}
+	}
+}
+
+func TestStoreRejectsRootPathEscape(t *testing.T) {
+	st, dir := newTempStore(t)
+	_, fe, err := st.UpdateSection("nfs", map[string]any{"root": "../outside"})
+	if fe == nil || fe.Field != "nfs.root" || err != nil {
+		t.Fatalf("UpdateSection nfs.root=../outside 应返回字段错误，实际 fe=%+v err=%v", fe, err)
+	}
+	if sub(t, st.Snapshot(), "nfs")["root"] != "share" {
+		t.Fatalf("校验失败不应改动内存配置: %v", sub(t, st.Snapshot(), "nfs")["root"])
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(dir), "outside-"+filepath.Base(dir))); err == nil {
+		t.Fatalf("越界目录不应被创建")
+	}
+	if _, fe, err := st.UpdateSection("nfs", map[string]any{"root": "exports"}); fe != nil || err != nil {
+		t.Fatalf("工作目录内 root 应保存成功: fe=%+v err=%v", fe, err)
+	}
+}

@@ -104,7 +104,7 @@ var curatedExamples = map[string]string{
 	"tcp_forward_map":   `curl -s "{base}/tcp_forward/map?ip=192.168.1.100"`,
 	"share_file":        `curl -s "{base}/share/readme.txt"`,
 	"tftp_upload":       `curl -s -X POST --data-binary @firmware.bin "{base}/tftp/upload?path=firmware.bin&offset=0"`,
-	"share_upload":      `curl -s -X POST -F "file=@firmware.bin" "{base}/share/upload?dir=common"`,
+	"share_upload":      `curl -s -X POST -F "dir=common" -F "file=@firmware.bin" "{base}/share/upload"`,
 	"lock":              expectJSON("{base}", "/lock", `{"board":"main","session_id":"agent-1","ttl_ms":60000}`),
 	"unlock":            expectJSON("{base}", "/unlock", `{"board":"main","session_id":"agent-1"}`),
 	"serial_open":       expectJSON("{base}", "/serial/open", `{"board":"main"}`),

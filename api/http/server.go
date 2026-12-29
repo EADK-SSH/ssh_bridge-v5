@@ -355,7 +355,7 @@ func (s *Server) registerRoutes() {
 	// S-7 M6 设备控制面：按钮、继电器与脚本
 	s.op("actions", "GET", "/actions", "列出通道按钮（默认完整视图；?view=agent 仅 id/label/enable）",
 		"bearer", "", s.handleActions)
-	s.op("action", "POST", "/action", "执行按钮（commands/relay/script；不过 Agent 锁、不检查 enable、永不 409/423）",
+	s.op("action", "POST", "/action", "执行按钮（commands/relay/script；串口通道用 board，SSH Link 用 link；不过 Agent 锁、不检查 enable、永不 409/423）",
 		"bearer", "", s.handleAction)
 	s.op("relays", "GET/POST", "/relays", "列出继电器；POST op=add/delete/enable/set 管理配置，op=test 对已保存继电器直接输出 ON/OFF/脉冲（不写盘）",
 		"bearer", "", s.handleRelays)
