@@ -45,7 +45,7 @@
       open_serial: "打开串口", close_serial: "关闭串口", reconnect: "重连", config_channel: "通道配置", serial_config: "串口参数配置",
       dtr_initial: "DTR · 打开初值", rts_initial: "RTS · 打开初值", line_runtime: "运行期控制线", line_keep: "保持当前", line_set: "置为有效 (高)", line_clear: "置为无效 (低)",
       apply_lines: "应用控制线", lines_sent: "控制线已更新", lines_need_one: "请至少选择一项控制线（DTR 或 RTS）再应用",
-      send_break: "发送 BREAK", send_break_title: "向当前串口发送 BREAK 信号", break_sent: "BREAK 已发送", serial_runtime_help: "控制线可选保持当前、置位或复位（只修改选择的线）；BREAK 立即发送，不关闭弹窗。",
+      send_break: "发送 BREAK", send_break_title: "向当前串口发送 BREAK 信号", break_sent: "BREAK 已发送", serial_runtime_help: "控制线可选保持当前、置位或复位（只修改选择的线）；BREAK 立即发送。",
       tool_serial: "串口信号",
       link_config: "SSH Link 配置", timestamp: "时间戳", disk_log: "磁盘日志", encoding: "编码", reload_history: "重载历史",
       full_history: "加载完整历史", clear_view: "清空显示", clear_server: "软清服务端日志", confirm_clear_server: "确认软清服务端日志视图？epoch 将递增，所有终端会重新加载。",
@@ -153,7 +153,13 @@
       feedback_kind_msg: "消息", feedback_kind_advice: "建议", feedback_kind_bug: "问题", feedback_kind_feature: "功能",
       update_phase: "阶段", update_current_version: "当前版本", update_latest_version: "线上版本", update_notes: "更新说明",
       lua_header_required: "Lua 脚本首行必须为 --lua 或 #!lua", menu: "菜单", main_nav: "主导航", conn_status: "连接状态",
-      sidebar: "侧栏", close_modal: "关闭", quick_controls: "快捷开关", processing: "处理中…", upload_files_count: "共 {n} 个文件"
+      sidebar: "侧栏", close_modal: "关闭", quick_controls: "快捷开关", processing: "处理中…", upload_files_count: "共 {n} 个文件",
+      side_sub_add: "新增通道…", side_sub_batch: "批量操作…", ctx_sub_channel: "通道状态…", ctx_sub_serial: "串口控制…", ctx_sub_log: "日志与文件…",
+      ctx_sub_more: "锁与危险操作…", ctx_sub_display: "显示与字号…", ctx_sub_logs: "日志与缓存…", ctx_sub_send: "发送与上传…", ctx_sub_session: "会话与通道…",
+      settings_title: "主页设置与配置", settings_hint: "常用操作在顶栏直接可用；完整参数、运行控制与锁信息在这里展开配置。",
+      settings_serial_section: "串口参数", settings_link_section: "SSH Link 参数", settings_runtime_section: "运行期控制线", settings_lock_section: "Agent 锁与通道",
+      settings_open_modal: "完整配置弹窗…", settings_summary_prefix: "当前通道设置", settings_refresh_status: "刷新状态", settings_save_apply: "保存并应用", settings_no_channel: "请选择左侧通道后配置",
+      settings_expand: "展开配置", settings_collapse: "收起配置"
     },
     "en": {
       loading: "Loading…", refresh: "Refresh", save: "Save", cancel: "Cancel", confirm: "Confirm", ok: "OK", close: "Close",
@@ -197,7 +203,7 @@
       open_serial: "Open serial", close_serial: "Close serial", reconnect: "Reconnect", config_channel: "Channel config", serial_config: "Serial parameters",
       dtr_initial: "DTR · initial value", rts_initial: "RTS · initial value", line_runtime: "runtime control line", line_keep: "Keep current", line_set: "Set active (high)", line_clear: "Set inactive (low)",
       apply_lines: "Apply control lines", lines_sent: "Control lines updated", lines_need_one: "Choose at least one control line (DTR or RTS) to apply",
-      send_break: "Send BREAK", send_break_title: "Send BREAK on the current serial port", break_sent: "BREAK sent", serial_runtime_help: "Keep, set, or clear a line (only chosen lines change); BREAK is sent immediately without closing this dialog.",
+      send_break: "Send BREAK", send_break_title: "Send BREAK on the current serial port", break_sent: "BREAK sent", serial_runtime_help: "Keep, set, or clear a line (only chosen lines change); BREAK is sent immediately.",
       tool_serial: "Serial signals",
       link_config: "SSH Link settings", timestamp: "Timestamp", disk_log: "Disk log", encoding: "Encoding", reload_history: "Reload history",
       full_history: "Load full history", clear_view: "Clear view", clear_server: "Clear server view", confirm_clear_server: "Clear the server log view? Epoch increments and all terminals reload.",
@@ -305,7 +311,13 @@
       feedback_kind_msg: "Message", feedback_kind_advice: "Suggestion", feedback_kind_bug: "Bug", feedback_kind_feature: "Feature",
       update_phase: "Phase", update_current_version: "Current version", update_latest_version: "Latest version", update_notes: "Release notes",
       lua_header_required: "Lua scripts must start with --lua or #!lua", menu: "Menu", main_nav: "Main navigation", conn_status: "Connection status",
-      sidebar: "Sidebar", close_modal: "Close", quick_controls: "Quick controls", processing: "Working…", upload_files_count: "{n} file(s)"
+      sidebar: "Sidebar", close_modal: "Close", quick_controls: "Quick controls", processing: "Working…", upload_files_count: "{n} file(s)",
+      side_sub_add: "Add channel…", side_sub_batch: "Batch actions…", ctx_sub_channel: "Channel state…", ctx_sub_serial: "Serial control…", ctx_sub_log: "Logs & files…",
+      ctx_sub_more: "Lock & danger…", ctx_sub_display: "Display & font…", ctx_sub_logs: "Logs & cache…", ctx_sub_send: "Send & upload…", ctx_sub_session: "Session & channel…",
+      settings_title: "Home settings & configuration", settings_hint: "Common actions stay on the top bar; expand here for full parameters, runtime controls and lock details.",
+      settings_serial_section: "Serial parameters", settings_link_section: "SSH Link parameters", settings_runtime_section: "Runtime control lines", settings_lock_section: "Agent lock & channel",
+      settings_open_modal: "Full config dialog…", settings_summary_prefix: "Current channel settings", settings_refresh_status: "Refresh status", settings_save_apply: "Save & apply", settings_no_channel: "Select a channel on the left to configure",
+      settings_expand: "Expand settings", settings_collapse: "Collapse settings"
     }
   };
 

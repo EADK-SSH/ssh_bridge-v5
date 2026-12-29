@@ -3,8 +3,9 @@
   "use strict";
   var SB = window.SB, S = SB.state, t = SB.t, el = SB.el, $ = SB.$;
   var uid = 0, loadSeq = 0, wsStale = 0, resizeTimer = null, resizeObs = null, chunkTimer = null;
-  var ui = { root: null, wrap: null, sendStatus: null, statusBar: null, sttyBtn: null, sendBtn: null, protoSel: null, btnBottom: null, btnFs: null, moreBtn: null, moreMenu: null, breakBtn: null };
-  var actionsSeq = 0;
+  var ui = { root: null, wrap: null, sendStatus: null, statusBar: null, sttyBtn: null, sendBtn: null, protoSel: null, btnBottom: null, btnFs: null, moreBtn: null, moreMenu: null, breakBtn: null,
+    settingsPanel: null, settingsBody: null, settingsSummary: null, settingsStrip: null, settingsForm: null };
+  var actionsSeq = 0, settingsOpen = false;
   var sendBusy = false, termDecoder = null, protoByChannel = {};
 
   function chOf(name) { return SB.App.channelOf(name || S.current); }
@@ -239,6 +240,7 @@
     closeStream(); closeMore(); actionsSeq++;
     if (S.term) { try { S.term.dispose(); } catch (e) {} S.term = null; }
     ui.root = null; ui.wrap = null; ui.term = null; ui.moreMenu = null; ui.moreBtn = null; ui.btnFs = null;
+    ui.settingsPanel = null; ui.settingsBody = null; ui.settingsSummary = null; ui.settingsStrip = null; ui.settingsForm = null; settingsOpen = false;
     var qc = $("quick-controls"); if (qc) SB.clear(qc);
     document.body.classList.remove("term-focus");
   }
@@ -561,7 +563,7 @@
     var par = SB.select(ch.parity || "none", SB.parityOptions());
     var stop = SB.select(String(ch.stopbits || 1), SB.stopOptions());
     var flow = SB.select(ch.flowcontrol || "none", SB.flowOptions());
-    var dtr = SB.checkbox(ch.dtr !== false, "DTR"), rts = SB.checkbox(ch.rts !== false, "RTS"), ts = SB.checkbox(!!ch.timestamp, t("timestamp"));
+    var dtr = SB.checkbox(ch.dtr !== false, ""), rts = SB.checkbox(ch.rts !== false, ""), ts = SB.checkbox(!!ch.timestamp, "");
     var form = el("div", {}, [el("div", { class: "form-grid" }, [
       SB.field(t("baudrate"), baud, { name: "baudrate" }), SB.field(t("databits"), db, { name: "databits" }),
       SB.field(t("parity"), par, { name: "parity" }), SB.field(t("stopbits"), stop, { name: "stopbits" }),
@@ -624,11 +626,11 @@
     var ch = chOf(target); if (!ch) return;
     var host = SB.input(ch.target_host || ""), port = SB.input(ch.target_port || 22, { type: "number" });
     var user = SB.input(ch.target_username || ""), pass = SB.input("", { type: "password", placeholder: t("keep_password_placeholder") });
-    var disc = SB.checkbox(!!ch.discoverable, "discoverable"), ts = SB.checkbox(!!ch.timestamp, t("timestamp"));
+    var disc = SB.checkbox(!!ch.discoverable, ""), ts = SB.checkbox(!!ch.timestamp, "");
     var form = el("div", { class: "form-grid" }, [
       SB.field(t("target_host"), host, { name: "target_host" }), SB.field(t("target_port"), port, { name: "target_port" }),
       SB.field(t("username"), user, { name: "target_username" }), SB.field(t("password"), pass, { name: "target_password", help: t("keep_password_help") }),
-      SB.field("discoverable", disc, { name: "discoverable" }), SB.field(t("timestamp"), ts, { name: "timestamp" }), SB.formMsg()
+      SB.field(t("scan_discoverable"), disc, { name: "discoverable" }), SB.field(t("timestamp"), ts, { name: "timestamp" }), SB.formMsg()
     ]);
     SB.openModal({
       title: t("link_config") + " · " + target, body: form, okText: t("save"),
@@ -956,55 +958,69 @@
       add(m, t("ctx_find_ellipsis"), openFind);
       add(m, t("ctx_clear_local"), function () { if (S.term) { S.term.reset(); measureSizes(); focusTerm(); } });
       sep(m);
-      group(m, t("ctx_group_session"));
       add(m, t("ctx_reconnect_log"), reconnectAndReload);
-      add(m, t("ctx_reload_full"), function () { loadHistory(true); });
-      add(m, t("stty"), function () {
-        SB.modalConfirm("stty sane", t("stty_confirm"), function () { runCommand("stty sane"); });
-      }, { disabled: !isShell, title: isShell ? t("stty_confirm") : t("stty_shell_only_title", { state: (probe && probe.state) || "unknown" }) });
-      if (link) add(m, t("ctx_sync_size"), syncTermSize);
-      add(m, t("ctx_clear_server_item"), clearServerLogView);
-      sep(m);
-      group(m, t("ctx_group_display"));
-      [["raw", t("mode_raw")], ["ascii", t("mode_ascii")], ["hex", t("mode_hex")], ["mixed", t("mode_mixed")]].forEach(function (x) {
-        add(m, x[1], function () { setDisplayMode(x[0]); }, { checked: S.displayMode === x[0] });
-      });
-      add(m, t("ctx_toggle_ts"), function () { toggleCfg("timestamp"); }, { checked: !!(ch && ch.timestamp) });
-      add(m, t("ctx_toggle_disk"), function () { toggleDisk(); }, { checked: !!(ch && ch.log_disk_active) });
-      sep(m);
-      group(m, t("ctx_group_font"));
-      add(m, t("ctx_font_up"), function () { changeFont(1); });
-      add(m, t("ctx_font_dn"), function () { changeFont(-1); });
-      add(m, t("ctx_font_reset"), resetFont);
-      add(m, t("ctx_fullscreen_toggle") + (document.body.classList.contains("term-focus") ? " · " + t("exit_fullscreen_term") : ""), termFullscreen);
-      sep(m);
-      group(m, t("ctx_group_log"));
-      add(m, t("download_log"), function () { if (!S.current) return; SB.downloadAuth("/log/download?" + addrQuery(S.current, "view=1"), S.current + "-view.log"); });
-      add(m, t("download_raw"), function () { if (!S.current) return; SB.downloadAuth("/log/download?" + addrQuery(S.current, "raw=1"), S.current + "-raw.log"); });
-      sep(m);
-      group(m, t("ctx_group_send"));
-      if (link) {
-        add(m, t("ctx_send_raw"), function () { startSendFile("raw"); });
-      } else {
-        [["xmodem", t("ctx_send_xmodem")], ["ymodem", t("ctx_send_ymodem")], ["kermit", t("ctx_send_kermit")],
-         ["srec", t("ctx_send_srec")], ["zmodem", t("ctx_send_zmodem")], ["raw", t("ctx_send_raw")]].forEach(function (x) {
-          add(m, x[1], function () { startSendFile(x[0]); });
+      add(m, t("ctx_sub_display"), null, { submenu: function (s) {
+        [["raw", t("mode_raw")], ["ascii", t("mode_ascii")], ["hex", t("mode_hex")], ["mixed", t("mode_mixed")]].forEach(function (x) {
+          add(s, x[1], function () { setDisplayMode(x[0]); }, { checked: S.displayMode === x[0] });
         });
-      }
-      add(m, t("send_keys"), openSendKeys);
-      sep(m);
-      group(m, t("ctx_group_upload"));
-      add(m, t("ctx_upload_board"), uploadBoard);
-      add(m, t("ctx_upload_common"), uploadCommon);
+        sep(s);
+        add(s, t("ctx_toggle_ts"), function () { toggleCfg("timestamp"); }, { checked: !!(ch && ch.timestamp) });
+        add(s, t("ctx_toggle_disk"), function () { toggleDisk(); }, { checked: !!(ch && ch.log_disk_active) });
+        sep(s);
+        add(s, t("ctx_font_up"), function () { changeFont(1); });
+        add(s, t("ctx_font_dn"), function () { changeFont(-1); });
+        add(s, t("ctx_font_reset"), resetFont);
+        sep(s);
+        add(s, t("ctx_fullscreen_toggle") + (document.body.classList.contains("term-focus") ? " · " + t("exit_fullscreen_term") : ""), termFullscreen);
+      } });
+      add(m, t("ctx_sub_logs"), null, { submenu: function (s) {
+        add(s, t("ctx_reload_full"), function () { loadHistory(true); });
+        add(s, t("stty"), function () {
+          SB.modalConfirm("stty sane", t("stty_confirm"), function () { runCommand("stty sane"); });
+        }, { disabled: !isShell, title: isShell ? t("stty_confirm") : t("stty_shell_only_title", { state: (probe && probe.state) || "unknown" }) });
+        if (link) add(s, t("ctx_sync_size"), syncTermSize);
+        add(s, t("ctx_clear_server_item"), clearServerLogView);
+        sep(s);
+        add(s, t("download_log"), function () { if (!S.current) return; SB.downloadAuth("/log/download?" + addrQuery(S.current, "view=1"), S.current + "-view.log"); });
+        add(s, t("download_raw"), function () { if (!S.current) return; SB.downloadAuth("/log/download?" + addrQuery(S.current, "raw=1"), S.current + "-raw.log"); });
+      } });
+      add(m, t("ctx_sub_send"), null, { submenu: function (s) {
+        if (link) {
+          add(s, t("ctx_send_raw"), function () { startSendFile("raw"); });
+        } else {
+          [["xmodem", t("ctx_send_xmodem")], ["ymodem", t("ctx_send_ymodem")], ["kermit", t("ctx_send_kermit")],
+           ["srec", t("ctx_send_srec")], ["zmodem", t("ctx_send_zmodem")], ["raw", t("ctx_send_raw")]].forEach(function (x) {
+            add(s, x[1], function () { startSendFile(x[0]); });
+          });
+        }
+        add(s, t("send_keys"), openSendKeys);
+        sep(s);
+        add(s, t("upload_board"), uploadBoard);
+        add(s, t("upload_common"), uploadCommon);
+      } });
       if (!link) {
-        sep(m);
-        group(m, t("ctx_group_serial"));
-        add(m, ch.want_open ? t("ch_close_serial") : t("ch_open_serial"), openOrCloseSerial);
-        add(m, t("send_break"), function () { return sendSerialBreak(null, S.current); });
+        add(m, t("ctx_sub_serial"), null, { submenu: function (s) {
+          add(s, ch.want_open ? t("ch_close_serial") : t("ch_open_serial"), openOrCloseSerial);
+          add(s, t("send_break"), function () { return sendSerialBreak(null, S.current); });
+        } });
       }
-      sep(m);
-      group(m, t("ctx_group_ssh"));
-      add(m, t("ctx_copy_ssh"), function () { if (SB.App && SB.App.copySshCommand) SB.App.copySshCommand(S.current, link, ch); });
+      add(m, t("ctx_sub_session"), null, { submenu: function (s) {
+        add(s, t("ch_edit_channel"), function () { openChannelConfig(S.current); });
+        add(s, t("settings_refresh_status"), function () { SB.App.refreshStatus(); });
+        add(s, t("ctx_copy_ssh"), function () { if (SB.App && SB.App.copySshCommand) SB.App.copySshCommand(S.current, link, ch); });
+        if (ch && ch.agent_lock) {
+          sep(s);
+          group(s, t("ctx_group_lock"));
+          add(s, t("unlock"), function () {
+            var lk = ch.agent_lock;
+            SB.modalConfirm(t("confirm_title"), t("unlock_confirm"), function () {
+              return SB.api("/unlock", { method: "POST", body: addrBody(S.current, { session_id: lk.session_id }), headers: { "X-Agent-Session": lk.session_id } }).then(function (r) {
+                if (r.status === 200) { SB.toast(t("unlocked")); SB.App.refreshStatus(); } else SB.toast(SB.jerr(r));
+              });
+            });
+          });
+        }
+      } });
     }, ev.clientX, ev.clientY);
   }
 
@@ -1017,7 +1033,12 @@
       if (ch) btnOpen.textContent = ch.want_open ? t("close_serial") : t("open_serial");
     }
     var btnCfg = $("btn-channel-config");
-    if (btnCfg) btnCfg.textContent = ch ? (isLink(ch) ? t("link_config") : t("config_channel")) : t("config_channel");
+    if (btnCfg) {
+      btnCfg.textContent = settingsOpen ? t("settings_collapse") + " ▴" : t("settings_expand") + " ▾";
+      btnCfg.setAttribute("aria-expanded", settingsOpen ? "true" : "false");
+      btnCfg.setAttribute("aria-label", settingsOpen ? t("settings_collapse") : t("settings_expand"));
+      btnCfg.title = t("settings_title");
+    }
     if (ui.sttyBtn) {
       var probe = S.current ? SB.App.probeOf(S.current) : null;
       var isShell = probe && (probe.state === "shell");
@@ -1028,7 +1049,7 @@
       var serialCh = !!(ch && !isLink(ch));
       ui.breakBtn.style.display = serialCh ? "" : "none";
       ui.breakBtn.disabled = !serialCh;
-      var sec = ui.breakBtn.closest ? ui.breakBtn.closest(".more-section") : null;
+      var sec = ui.breakBtn.closest ? ui.breakBtn.closest(".more-section, .more-fold") : null;
       if (sec) sec.style.display = serialCh ? "" : "none";
     }
     if (ui.sendBtn) ui.sendBtn.disabled = !S.current || sendBusy;
@@ -1074,11 +1095,273 @@
     if (err) ui.statusBar.appendChild(el("span", { class: "status-err", text: err }));
   }
   function onStatus() {
-    buildQuickControls(); updateToolbarState(); updateStatusBar(); refreshStats();
+    buildQuickControls(); updateToolbarState(); updateStatusBar(); refreshStats(); updateSettingsSummary(); syncSettingsForm();
     if ($("term-ch")) $("term-ch").textContent = S.current || t("no_channel");
   }
   function refreshAgentState() {
     return SB.App.loadAgentState().then(function () { updateToolbarState(); updateStatusBar(); });
+  }
+  function parityShort(v) { return ({ none: "N", even: "E", odd: "O", mark: "M", space: "S" })[v] || "N"; }
+  function flowShort(v) {
+    if (v === "rtscts") return "RTS/CTS";
+    if (v === "xonxoff") return "XON/XOFF";
+    if (v === "none" || !v) return t("flow_none");
+    return String(v);
+  }
+  function updateSettingsSummary() {
+    if (!ui.settingsSummary) return;
+    var ch = chOf();
+    if (!ch) { ui.settingsSummary.textContent = t("settings_no_channel"); return; }
+    var parts = [];
+    if (isLink(ch)) {
+      var who = ch.target_username ? ch.target_username + "@" : "";
+      parts.push(who + (ch.target_host || "?") + ":" + (ch.target_port || 22));
+      if (ch.discoverable) parts.push(t("scan_discoverable"));
+    } else {
+      parts.push(ch.serial_device || ch.device || "?");
+      parts.push(String(ch.baudrate || 115200) + " " + String(ch.databits || 8) + parityShort(ch.parity) + String(ch.stopbits || 1));
+      if (ch.flowcontrol && ch.flowcontrol !== "none") parts.push(flowShort(ch.flowcontrol));
+    }
+    if (ch.timestamp) parts.push(t("timestamp"));
+    if (ch.log_disk_active) parts.push(t("disk_log"));
+    if (ch.agent_lock) parts.push(t("lock_held") + ":" + ch.agent_lock.session_id);
+    ui.settingsSummary.textContent = parts.join(" · ");
+    ui.settingsSummary.title = t("settings_summary_prefix") + " · " + parts.join(" · ");
+  }
+  function cbInput(box) { return box && box.querySelector ? box.querySelector("input") : null; }
+  function syncSettingsForm() {
+    var f = ui.settingsForm, ch = chOf();
+    if (!f || !ch || f.channel !== S.current) return;
+    function setVal(el, val) {
+      if (!el || el === document.activeElement || el._sbDirty) return;
+      el.value = val;
+    }
+    function setCb(box, val) {
+      var inp = cbInput(box);
+      if (!inp || inp === document.activeElement || inp._sbDirty) return;
+      inp.checked = !!val;
+    }
+    var link = isLink(ch);
+    if (link) {
+      setVal(f.host, ch.target_host || "");
+      setVal(f.port, ch.target_port || 22);
+      setVal(f.user, ch.target_username || "");
+      setCb(f.disc, !!ch.discoverable);
+      setCb(f.ts, !!ch.timestamp);
+    } else {
+      var bSel = f.baud && f.baud._select, bCus = f.baud && f.baud._custom;
+      if (f.baud && typeof f.baud.setValue === "function" && !(bSel && bSel._sbDirty) && !(bCus && bCus._sbDirty) && bSel !== document.activeElement && bCus !== document.activeElement) {
+        f.baud.setValue(ch.baudrate || 115200);
+      }
+      setVal(f.db, String(ch.databits || 8));
+      setVal(f.par, ch.parity || "none");
+      setVal(f.stop, String(ch.stopbits || 1));
+      setVal(f.flow, ch.flowcontrol || "none");
+      setCb(f.sts, !!ch.timestamp);
+      setCb(f.dtr, ch.dtr !== false);
+      setCb(f.rts, ch.rts !== false);
+    }
+  }
+  function syncDashSettingsUI() {
+    if (!ui.settingsPanel) return;
+    ui.settingsPanel.classList.toggle("open", settingsOpen);
+    if (ui.settingsBody) {
+      ui.settingsBody.classList.toggle("hidden", !settingsOpen);
+      ui.settingsBody.setAttribute("aria-hidden", settingsOpen ? "false" : "true");
+    }
+    if (ui.settingsStrip) ui.settingsStrip.setAttribute("aria-expanded", settingsOpen ? "true" : "false");
+    if (ui.settingsPanel.querySelector) {
+      var caret = ui.settingsPanel.querySelector(".settings-caret");
+      if (caret) caret.textContent = settingsOpen ? "▾" : "▸";
+    }
+    var topBtn = $("btn-channel-config");
+    if (topBtn) {
+      topBtn.textContent = settingsOpen ? t("settings_collapse") + " ▴" : t("settings_expand") + " ▾";
+      topBtn.setAttribute("aria-expanded", settingsOpen ? "true" : "false");
+      topBtn.setAttribute("aria-label", settingsOpen ? t("settings_collapse") : t("settings_expand"));
+    }
+    if (ui.settingsPanel.querySelector) {
+      var caret = ui.settingsPanel.querySelector(".settings-caret");
+      if (caret) caret.textContent = settingsOpen ? "▾" : "▸";
+    }
+    if (S.term) setTimeout(setTermSizes, 0);
+  }
+  function toggleDashSettings(force) {
+    if (!S.current && !ui.settingsPanel) return;
+    if (!ui.settingsPanel) return;
+    settingsOpen = typeof force === "boolean" ? force : !settingsOpen;
+    syncDashSettingsUI();
+  }
+  function buildSettingsPanel(ch) {
+    var link = isLink(ch);
+    var summary = el("span", { class: "settings-summary", id: "dash-settings-summary" });
+    var strip = el("div", {
+      class: "settings-strip", role: "button", tabindex: "0", "aria-label": t("settings_title"),
+      "aria-expanded": settingsOpen ? "true" : "false", "aria-controls": "dash-settings-body",
+      onclick: function () { toggleDashSettings(); },
+      onkeydown: function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggleDashSettings(); } }
+    }, [
+      el("span", { class: "settings-caret", text: settingsOpen ? "▾" : "▸", "aria-hidden": "true" }),
+      el("span", { class: "settings-title", text: t("settings_title") }),
+      summary
+    ]);
+    var body = el("div", { class: "settings-body" + (settingsOpen ? "" : " hidden"), id: "dash-settings-body", "aria-hidden": settingsOpen ? "false" : "true" });
+    ui.settingsForm = { channel: S.current, link: link };
+    var markDirty = function (ev) {
+      var tg = ev.target;
+      if (!tg || !tg.matches || !tg.matches("input,select")) return;
+      tg._sbDirty = true;
+    };
+    body.addEventListener("input", markDirty);
+    body.addEventListener("change", markDirty);
+    function clearDirty() {
+      body.querySelectorAll("input,select").forEach(function (n) { n._sbDirty = false; });
+    }
+    function sec(title, kids) {
+      var nodes = [el("div", { class: "settings-sec-title", text: title })];
+      (kids || []).forEach(function (k) { if (k) nodes.push(k); });
+      return el("div", { class: "settings-sec" }, nodes);
+    }
+    function grid(fields) { return el("div", { class: "settings-grid" }, fields); }
+    function showMsg(node, msg) { node.textContent = msg; node.style.display = "block"; }
+    function hideMsg(node) { node.textContent = ""; node.style.display = "none"; }
+
+    if (!ch) {
+      body.appendChild(el("div", { class: "settings-empty muted", text: t("settings_no_channel") }));
+    } else if (link) {
+      var host = SB.input(ch.target_host || "", { placeholder: "172.16.38.96" });
+      var port = SB.input(ch.target_port || 22, { type: "number" });
+      var user = SB.input(ch.target_username || "");
+      var pass = SB.input("", { type: "password", placeholder: t("keep_password_placeholder") });
+      var disc = SB.checkbox(!!ch.discoverable, "");
+      var ts = SB.checkbox(!!ch.timestamp, "");
+      ui.settingsForm.host = host; ui.settingsForm.port = port; ui.settingsForm.user = user; ui.settingsForm.disc = disc; ui.settingsForm.ts = ts;
+      var linkMsg = SB.formMsg();
+      var btnLinkSave = el("button", {
+        class: "btn small primary", id: "btn-settings-save", type: "button", text: t("settings_save_apply"),
+        onclick: function () {
+          hideMsg(linkMsg);
+          var p = parseInt(port.value, 10);
+          if (!host.value.trim()) { showMsg(linkMsg, t("host_required")); host.focus(); return; }
+          if (isNaN(p) || p < 1 || p > 65535) { showMsg(linkMsg, t("port_invalid")); port.focus(); return; }
+          var payload = { link: S.current, target_host: host.value.trim(), target_port: p, target_username: user.value, discoverable: disc.querySelector("input").checked, timestamp: ts.querySelector("input").checked, session_id: S.sid };
+          if (pass.value) payload.target_password = pass.value;
+          btnLinkSave.disabled = true;
+          SB.api("/link/configure", { method: "POST", body: payload, headers: lockedHeaders() }).then(function (r) {
+            if (r.status === 200) {
+              SB.toast(t("config_saved")); pass.value = ""; clearDirty(); updateSettingsSummary(); SB.App.refreshStatus(); return;
+            }
+            showMsg(linkMsg, SB.jerr(r));
+          }).catch(function () { showMsg(linkMsg, t("error")); }).then(function () { btnLinkSave.disabled = false; });
+        }
+      });
+      body.appendChild(sec(t("settings_link_section"), [
+        grid([
+          SB.field(t("target_host"), host, { name: "target_host" }), SB.field(t("target_port"), port, { name: "target_port" }),
+          SB.field(t("username"), user, { name: "target_username" }), SB.field(t("password"), pass, { name: "target_password", help: t("keep_password_help") }),
+          SB.field(t("scan_discoverable"), disc, { name: "discoverable" }), SB.field(t("timestamp"), ts, { name: "timestamp" })
+        ]),
+        el("div", { class: "settings-actions" }, [btnLinkSave]),
+        linkMsg
+      ]));
+      body.appendChild(sec(t("settings_runtime_section"), [
+        el("div", { class: "settings-actions" }, [
+          el("button", { class: "btn small", type: "button", text: t("reconnect"), onclick: function () { reconnectChannel(); } }),
+          el("button", { class: "btn small", type: "button", text: t("ctx_sync_size"), onclick: function () { syncTermSize(); } }),
+          el("button", { class: "btn small", type: "button", text: t("settings_refresh_status"), onclick: function () { SB.App.refreshStatus(); } }),
+          el("button", { class: "btn small", type: "button", text: t("send_keys"), onclick: openSendKeys })
+        ]),
+        el("div", { class: "settings-hint muted", text: t("settings_hint") })
+      ]));
+    } else {
+      var baud = SB.baudSelect(ch.baudrate || 115200);
+      var db = SB.select(String(ch.databits || 8), [5, 6, 7, 8].map(function (n) { return { value: String(n), label: t("bits_n", { n: n }) }; }));
+      var par = SB.select(ch.parity || "none", SB.parityOptions());
+      var stop = SB.select(String(ch.stopbits || 1), SB.stopOptions());
+      var flow = SB.select(ch.flowcontrol || "none", SB.flowOptions());
+      var dtr = SB.checkbox(ch.dtr !== false, "");
+      var rts = SB.checkbox(ch.rts !== false, "");
+      var sts = SB.checkbox(!!ch.timestamp, "");
+      ui.settingsForm.baud = baud; ui.settingsForm.db = db; ui.settingsForm.par = par; ui.settingsForm.stop = stop; ui.settingsForm.flow = flow;
+      ui.settingsForm.sts = sts; ui.settingsForm.dtr = dtr; ui.settingsForm.rts = rts;
+      var serialMsg = SB.formMsg();
+      var btnSerialSave = el("button", {
+        class: "btn small primary", id: "btn-settings-save", type: "button", text: t("settings_save_apply"),
+        onclick: function () {
+          hideMsg(serialMsg);
+          var raw = SB.controlValue(baud), num = parseInt(raw, 10);
+          if (!isFinite(num) || String(num) !== String(raw).trim() || num < 300 || num > 4000000) {
+            showMsg(serialMsg, t("baud_invalid")); return;
+          }
+          var payload = withSid({
+            board: S.current, baudrate: num, databits: parseInt(db.value, 10), parity: par.value,
+            stopbits: stop.value, flowcontrol: flow.value,
+            timestamp: sts.querySelector("input").checked, dtr: dtr.querySelector("input").checked, rts: rts.querySelector("input").checked,
+            persist: true
+          });
+          btnSerialSave.disabled = true;
+          SB.api("/serial/configure", { method: "POST", body: payload, headers: lockedHeaders() }).then(function (r) {
+            if (r.status === 200) { SB.toast(t("config_saved")); clearDirty(); updateSettingsSummary(); SB.App.refreshStatus(); return; }
+            showMsg(serialMsg, SB.jerr(r));
+          }).catch(function () { showMsg(serialMsg, t("error")); }).then(function () { btnSerialSave.disabled = false; });
+        }
+      });
+      body.appendChild(sec(t("settings_serial_section"), [
+        grid([
+          SB.field(t("baudrate"), baud, { name: "baudrate" }), SB.field(t("databits"), db, { name: "databits" }),
+          SB.field(t("parity"), par, { name: "parity" }), SB.field(t("stopbits"), stop, { name: "stopbits" }),
+          SB.field(t("flowcontrol"), flow, { name: "flowcontrol" }),
+          SB.field(t("timestamp"), sts, { name: "timestamp" }),
+          SB.field(t("dtr_initial"), dtr, { name: "dtr" }), SB.field(t("rts_initial"), rts, { name: "rts" })
+        ]),
+        el("div", { class: "settings-actions" }, [btnSerialSave]),
+        serialMsg
+      ]));
+      var dtrMode = SB.select("keep", [{ value: "keep", label: t("line_keep") }, { value: "high", label: t("line_set") }, { value: "low", label: t("line_clear") }]);
+      var rtsMode = SB.select("keep", [{ value: "keep", label: t("line_keep") }, { value: "high", label: t("line_set") }, { value: "low", label: t("line_clear") }]);
+      var ctlMsg = SB.formMsg();
+      var btnLines = el("button", {
+        class: "btn small", type: "button", text: t("apply_lines"),
+        onclick: function () {
+          hideMsg(ctlMsg);
+          var payload = withSid({ board: S.current });
+          if (dtrMode.value !== "keep") payload.dtr = dtrMode.value === "high";
+          if (rtsMode.value !== "keep") payload.rts = rtsMode.value === "high";
+          if (payload.dtr === undefined && payload.rts === undefined) { showMsg(ctlMsg, t("lines_need_one")); return; }
+          btnLines.disabled = true;
+          SB.api("/serial/lines", { method: "POST", body: payload, headers: lockedHeaders() }).then(function (r) {
+            if (r.status === 200) { SB.toast(t("lines_sent")); dtrMode.value = "keep"; rtsMode.value = "keep"; SB.App.refreshStatus(); return; }
+            showMsg(ctlMsg, SB.jerr(r));
+          }).catch(function () { showMsg(ctlMsg, t("error")); }).then(function () { btnLines.disabled = false; });
+        }
+      });
+      var btnBreak = el("button", { class: "btn small", type: "button", text: t("send_break"), title: t("send_break_title"), onclick: function () { sendSerialBreak(this, S.current); } });
+      body.appendChild(sec(t("settings_runtime_section"), [
+        grid([
+          SB.field("DTR · " + t("line_runtime"), dtrMode, { name: "dtr_mode" }),
+          SB.field("RTS · " + t("line_runtime"), rtsMode, { name: "rts_mode" })
+        ]),
+        el("div", { class: "settings-actions" }, [
+          btnLines, btnBreak,
+          el("button", { class: "btn small", type: "button", text: t("settings_refresh_status"), onclick: function () { SB.App.refreshStatus(); } }),
+          el("button", { class: "btn small", type: "button", text: t("send_keys"), onclick: openSendKeys })
+        ]),
+        ctlMsg,
+        el("div", { class: "settings-hint muted", text: t("serial_runtime_help") })
+      ]));
+    }
+
+    var lockBox = el("div", { id: "lock-panel", class: "lock-panel" });
+    var commonActions = el("div", { class: "settings-actions" }, [
+      ch ? el("button", { class: "btn small", type: "button", text: t("settings_open_modal"), onclick: function () { openChannelConfig(S.current); } }) : null,
+      ch ? el("button", { class: "btn small danger", id: "btn-settings-delete", type: "button", text: t("ch_delete"), onclick: deleteChannel }) : null
+    ]);
+    body.appendChild(sec(t("settings_lock_section"), [lockBox, commonActions]));
+    var panel = el("div", { class: "dash-settings" + (settingsOpen ? " open" : ""), id: "dash-settings" }, [strip, body]);
+    ui.settingsSummary = summary; ui.settingsStrip = strip; ui.settingsBody = body; ui.settingsPanel = panel;
+    updateSettingsSummary();
+    syncSettingsForm();
+    return panel;
   }
   function render(root) {
     if (!root) return;
@@ -1089,7 +1372,7 @@
 
     var btnOpen = el("button", { class: "btn small primary", id: "btn-serial-open", type: "button", text: t("open_serial"), onclick: openOrCloseSerial });
     var btnReconnect = el("button", { class: "btn small", type: "button", text: t("reconnect"), "data-need-channel": "1", onclick: reconnectChannel });
-    var btnCfg = el("button", { class: "btn small", id: "btn-channel-config", type: "button", text: t("config_channel"), onclick: openSerialConfig });
+    var btnCfg = el("button", { class: "btn small", id: "btn-channel-config", type: "button", text: t("settings_title"), title: t("settings_hint"), "aria-expanded": "false", onclick: toggleDashSettings });
     var btnDelete = el("button", { class: "btn small danger", id: "btn-delete-channel", type: "button", text: t("delete"), onclick: deleteChannel });
     var btnReload = el("button", { class: "btn small", type: "button", text: t("reload_history"), onclick: function () { loadHistory(false).then(function () { if (S.current) { openWS(); focusTerm(); } }); } });
     var btnFull = el("button", { class: "btn small", type: "button", text: t("full_history"), onclick: function () { loadHistory(true); } });
@@ -1135,15 +1418,14 @@
     var btnBreakQuick = el("button", { class: "btn small", id: "btn-serial-break", type: "button", text: t("send_break"), title: t("send_break_title"), onclick: function () { sendSerialBreak(this); } });
     ui.breakBtn = btnBreakQuick;
     function moreSec(title, nodes) { return el("div", { class: "more-section" }, [el("div", { class: "more-title", text: title }), el("div", { class: "more-grid" }, nodes)]); }
-    var lockBox = el("div", { id: "lock-panel", class: "lock-panel" });
-    // 会话窗口下拉菜单参考 V4：第一组为最常用的视图/查找/字号/下载，其余按日志、文件、串口、锁、通道收拢，单列紧凑排列
+    function moreFold(title, nodes) { return el("details", { class: "more-fold" }, [el("summary", { class: "more-fold-sum", text: title }), el("div", { class: "more-grid" }, nodes)]); }
+    // 会话窗口「更多」参考 V4：最常用的查找/字号/下载/复制/全屏直接平铺，其余按日志、文件、串口、通道收进折叠二级目录
     var moreMenu = el("div", { class: "dash-more-menu hidden", id: "dash-more-menu", role: "menu" }, [
-      moreSec(t("tool_view"), [btnFind, btnFontDec, btnFontInc, btnDl, btnFs, btnCopy, el("div", { class: "more-inline" }, [modeSel]), ui.sttyBtn]),
-      moreSec(t("tool_log"), [btnReload, btnFull, btnClearLocal, btnClearServer, btnDlRaw]),
-      moreSec(t("tool_file"), [el("div", { class: "more-inline" }, [ui.protoSel, ui.sendBtn]), btnKeys, btnUploadBoard, btnUpload]),
-      moreSec(t("tool_serial"), [btnBreakQuick]),
-      el("div", { class: "more-section" }, [el("div", { class: "more-title", text: t("lock_panel") }), lockBox]),
-      moreSec(t("tool_channel"), [btnDelete])
+      moreSec(t("tool_view"), [btnFind, btnFontDec, btnFontInc, btnDl, btnFs, btnCopy, el("div", { class: "more-inline" }, [modeSel])]),
+      moreFold(t("tool_log"), [btnReload, btnFull, btnClearLocal, btnClearServer, btnDlRaw, ui.sttyBtn]),
+      moreFold(t("tool_file"), [el("div", { class: "more-inline" }, [ui.protoSel, ui.sendBtn]), btnKeys, btnUploadBoard, btnUpload]),
+      moreFold(t("tool_serial"), [btnBreakQuick]),
+      moreFold(t("tool_channel"), [btnDelete])
     ]);
     moreMenu.addEventListener("click", function (ev) { var tg = ev.target; if (tg && tg.closest && tg.closest("button")) closeMore(); });
     ui.moreMenu = moreMenu;
@@ -1162,6 +1444,7 @@
     ]);
     var dashRight = el("div", { class: "dash-right" }, [quickBox, moreBtn]);
     var bar = el("div", { class: "dash-bar" }, [dashMain, dashRight]);
+    var settingsPanel = buildSettingsPanel(ch);
 
     var termShell = el("div", { class: "term-shell" }, [ui.wrap, ui.sendStatus,
       el("button", { class: "btn small term-exit-fs", type: "button", text: "✕ " + t("exit_fullscreen_term"), onclick: termFullscreen })
@@ -1172,7 +1455,7 @@
     ]);
     ui.statusBar = el("div", { id: "statusbar", class: "statusbar", text: t("no_channel") });
     var foot = el("div", { class: "term-foot" }, [streamHint, ui.statusBar]);
-    var dash = el("div", { class: "dash" }, [bar, termShell, foot, moreMenu]);
+    var dash = el("div", { class: "dash" }, [bar, settingsPanel, termShell, foot, moreMenu]);
     root.appendChild(dash);
     buildQuickControls();
     if (SB.App && SB.App.renderLocks) SB.App.renderLocks();
