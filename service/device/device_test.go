@@ -149,6 +149,21 @@ func TestRelayLegacyPortFallback(t *testing.T) {
 	}
 }
 
+func TestRelayBaudAllSupportedOnLinux(t *testing.T) {
+	for _, baud := range []int{300, 9600, 115200, 921600, 1500000, 2000000, 3000000, 4000000, 10000000, 12345} {
+		raw := map[string]any{"linux_port": "/dev/ttyUSB2", "baudrate": baud}
+		for _, osName := range []string{"linux", "windows"} {
+			if got := ParseRelay("r", raw, osName).EffectiveBaud; got != baud {
+				t.Fatalf("%s baud=%d effective=%d", osName, baud, got)
+			}
+		}
+	}
+	raw := map[string]any{"linux_port": "/dev/ttyUSB2"}
+	if got := ParseRelay("r", raw, "linux").EffectiveBaud; got != 9600 {
+		t.Fatalf("missing baud default=%d want 9600", got)
+	}
+}
+
 func hexBytes(b []byte) string {
 	const h = "0123456789abcdef"
 	if len(b) == 0 {

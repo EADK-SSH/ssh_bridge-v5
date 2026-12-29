@@ -55,18 +55,14 @@ func ParseRelay(name string, m map[string]any, osName string) RelayConfig {
 	}
 	if osName == "linux" {
 		rc.EffectivePort = firstNonEmptyStr(rc.LinuxPort, rc.Port, winPort)
-		switch rc.BaudRate {
-		case 9600, 19200, 38400, 57600, 115200:
-			rc.EffectiveBaud = rc.BaudRate
-		default:
-			rc.EffectiveBaud = 9600
-		}
 	} else {
 		rc.EffectivePort = firstNonEmptyStr(winPort, rc.Port, rc.LinuxPort)
-		rc.EffectiveBaud = rc.BaudRate
-		if rc.EffectiveBaud <= 0 {
-			rc.EffectiveBaud = 9600
-		}
+	}
+	// Linux 与 Windows 都按配置波特率打开：Linux 标准档走 termios，非标/高速走 termios2+BOTHER；
+	// 仅未配置/非法非正值回退默认 9600，不再把通用波特率静默降回 9600。
+	rc.EffectiveBaud = rc.BaudRate
+	if rc.EffectiveBaud <= 0 {
+		rc.EffectiveBaud = 9600
 	}
 	return rc
 }

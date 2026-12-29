@@ -722,7 +722,7 @@
       onOk: function () {
         SB.clearFormErrors(form);
         var baudRaw = SB.controlValue(baud), baudNum = parseInt(baudRaw, 10);
-        if (!isFinite(baudNum) || String(baudNum) !== String(baudRaw).trim() || baudNum < 300 || baudNum > 4000000) {
+        if (!isFinite(baudNum) || String(baudNum) !== String(baudRaw).trim() || baudNum < 50 || baudNum > 10000000) {
           SB.setFormError(form, { status: 400, data: { error: t("baud_invalid"), field: "baudrate" } });
           return false;
         }
@@ -823,7 +823,7 @@
           var dev = SB.controlValue(f.device).trim();
           var baudRaw = SB.controlValue(f.baudrate), baud = parseInt(baudRaw, 10);
           if (!dev) { SB.setFormError(wrap, { data: { error: t("device_required"), field: "serial_device" } }); return false; }
-          if (isNaN(baud) || baud < 300 || baud > 4000000) { SB.setFormError(wrap, { data: { error: t("baud_invalid"), field: "baudrate" } }); return false; }
+          if (isNaN(baud) || baud < 50 || baud > 10000000) { SB.setFormError(wrap, { data: { error: t("baud_invalid"), field: "baudrate" } }); return false; }
           body.serial_device = dev;
           body.baudrate = baud;
           body.auto_open = f.auto_open.querySelector("input").checked;
@@ -1409,7 +1409,7 @@
         onclick: function () {
           hideMsg(serialMsg);
           var raw = SB.controlValue(baud), num = parseInt(raw, 10);
-          if (!isFinite(num) || String(num) !== String(raw).trim() || num < 300 || num > 4000000) {
+          if (!isFinite(num) || String(num) !== String(raw).trim() || num < 50 || num > 10000000) {
             showMsg(serialMsg, t("baud_invalid")); return;
           }
           var payload = withSid({

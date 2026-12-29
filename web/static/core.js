@@ -52,7 +52,7 @@
       download_log: "下载日志", download_raw: "下载原始日志", send_file: "发送文件", protocol: "协议", send_keys: "发送按键",
       upload_common: "上传到 common", find: "查找", copy_local: "复制终端文本", font_inc: "增大字号", font_dec: "减小字号",
       display_mode: "显示模式", mode_raw: "原文", mode_ascii: "ASCII", mode_hex: "HEX", mode_mixed: "混合", fullscreen_term: "终端全屏", exit_fullscreen_term: "退出全屏", fullscreen_failed: "当前环境无法进入全屏",
-      more: "更多", tool_file: "文件与按键", action_ran: "已执行：{label}", action_queued: "已入队，等待通道连接", action_failed: "执行失败", queued: "已入队", no_changes: "没有可保存的更改", keys_required: "请填写要发送的字符或按键序列", button_id_required: "请填写按钮 ID", baud_invalid: "波特率必须是 300–4000000 之间的整数", nothing_to_copy: "终端暂无内容可复制",
+      more: "更多", tool_file: "文件与按键", action_ran: "已执行：{label}", action_queued: "已入队，等待通道连接", action_failed: "执行失败", queued: "已入队", no_changes: "没有可保存的更改", keys_required: "请填写要发送的字符或按键序列", button_id_required: "请填写按钮 ID", baud_invalid: "波特率必须是 50–10000000 之间的整数", nothing_to_copy: "终端暂无内容可复制",
       close_side: "关闭侧栏", open_side: "打开侧栏",
       err_serial_control_failed: "串口控制失败：设备可能不存在或未打开", err_char_keys_required: "请填写要发送的字符或按键序列", err_ip_required: "请输入板卡 IP", err_channel_not_found: "通道不存在", err_relay_disabled: "继电器 {name} 未启用", err_relay_not_found: "继电器 {name} 不存在", device_required: "请填写串口设备路径", host_required: "请填写目标主机", port_invalid: "端口必须在 1–65535 之间",
       stream_hint: "实时流式：按键即发 · Enter 发送回车", stty: "stty sane",
@@ -201,7 +201,7 @@
       "protocol": "協議", "send_keys": "傳送按鍵", "upload_common": "上傳到 common", "find": "查詢", "copy_local": "複製終端文本", "font_inc": "增大字號", "font_dec": "減小字號", "display_mode": "顯示模式",
       "mode_raw": "原文", "mode_ascii": "ASCII", "mode_hex": "HEX", "mode_mixed": "混合", "fullscreen_term": "終端全屏", "exit_fullscreen_term": "退出全屏", "fullscreen_failed": "當前環境無法進入全屏",
       "more": "更多", "tool_file": "檔案與按鍵", "action_ran": "已執行：{label}", "action_queued": "已入隊，等待通道連線", "action_failed": "執行失敗", "queued": "已入隊", "no_changes": "沒有可儲存的更改",
-      "keys_required": "請填寫要傳送的字元或按鍵序列", "button_id_required": "請填寫按鈕 ID", "baud_invalid": "波特率必須是 300–4000000 之間的整數", "nothing_to_copy": "終端暫無內容可複製", "close_side": "關閉側欄",
+      "keys_required": "請填寫要傳送的字元或按鍵序列", "button_id_required": "請填寫按鈕 ID", "baud_invalid": "波特率必須是 50–10000000 之間的整數", "nothing_to_copy": "終端暫無內容可複製", "close_side": "關閉側欄",
       "open_side": "開啟側欄", "err_serial_control_failed": "序列埠控制失敗：裝置可能不存在或未開啟", "err_char_keys_required": "請填寫要傳送的字元或按鍵序列", "err_ip_required": "請輸入板卡 IP",
       "err_channel_not_found": "通道不存在", "err_relay_disabled": "繼電器 {name} 未啟用", "err_relay_not_found": "繼電器 {name} 不存在", "device_required": "請填寫序列埠裝置路徑",
       "host_required": "請填寫目標主機", "port_invalid": "埠必須在 1–65535 之間", "stream_hint": "即時流式：按鍵即發 · Enter 傳送回車", "stty": "stty sane", "stty_confirm": "僅當通道處於 shell 狀態時傳送 stty sane？",
@@ -350,7 +350,7 @@
       download_log: "Download log", download_raw: "Download raw log", send_file: "Send file", protocol: "Protocol", send_keys: "Send keys",
       upload_common: "Upload to common", find: "Find", copy_local: "Copy terminal text", font_inc: "Increase font", font_dec: "Decrease font",
       display_mode: "Display mode", mode_raw: "Raw", mode_ascii: "ASCII", mode_hex: "HEX", mode_mixed: "Mixed", fullscreen_term: "Terminal fullscreen", exit_fullscreen_term: "Exit fullscreen", fullscreen_failed: "Fullscreen is not available in this environment",
-      more: "More", tool_file: "File & keys", action_ran: "Executed: {label}", action_queued: "Queued until channel connects", action_failed: "Action failed", queued: "Queued", no_changes: "No changes to save", keys_required: "Enter characters or key tokens to send", button_id_required: "Button ID is required", baud_invalid: "Baud rate must be an integer between 300 and 4000000", nothing_to_copy: "Nothing to copy from terminal",
+      more: "More", tool_file: "File & keys", action_ran: "Executed: {label}", action_queued: "Queued until channel connects", action_failed: "Action failed", queued: "Queued", no_changes: "No changes to save", keys_required: "Enter characters or key tokens to send", button_id_required: "Button ID is required", baud_invalid: "Baud rate must be an integer between 50 and 10000000", nothing_to_copy: "Nothing to copy from terminal",
       close_side: "Close sidebar", open_side: "Open sidebar",
       err_serial_control_failed: "Serial control failed: device may be missing or not open", err_char_keys_required: "char/keys is required", err_ip_required: "Enter a board IP", err_channel_not_found: "Channel not found", err_relay_disabled: "Relay {name} is disabled", err_relay_not_found: "Relay {name} not found", device_required: "Serial device path is required", host_required: "Target host is required", port_invalid: "Port must be between 1 and 65535",
       stream_hint: "Live stream: each key sent instantly · Enter sends CR", stty: "stty sane",
@@ -743,7 +743,7 @@
     return s;
   }
   // ---------- 选择优先表单控件（设计文档 §0.2 原则 14 / §8.4 / INV-W7） ----------
-  var BAUD_RATES = ["9600", "19200", "38400", "57600", "115200", "230400", "460800", "921600", "1000000", "1500000", "2000000"];
+  var BAUD_RATES = ["50", "75", "110", "134", "150", "200", "300", "600", "1200", "1800", "2400", "4800", "7200", "9600", "14400", "19200", "28800", "31250", "38400", "57600", "76800", "115200", "128000", "230400", "250000", "256000", "460800", "500000", "576000", "921600", "1000000", "1152000", "1500000", "2000000", "2500000", "3000000", "3500000", "4000000", "5000000", "6000000", "8000000", "10000000"];
   function parityOptions() {
     return [
       { value: "none", label: t("parity_none") }, { value: "even", label: t("parity_even") },
