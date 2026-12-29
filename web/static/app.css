@@ -911,6 +911,7 @@ textarea.config-raw-ta:focus{border-color:var(--accent);box-shadow:0 0 0 2px col
 .dash-more-menu .more-fold>.more-grid{margin-top:1px}
 
 .dash-settings{flex:0 0 auto;border:1px solid var(--border);border-radius:8px;background:var(--bg-panel);margin:0 2px;overflow:hidden;min-width:0}
+.dash-settings:not(.open){display:none}
 .settings-strip{display:flex;align-items:center;gap:6px;min-height:28px;padding:2px 8px;cursor:pointer;user-select:none;font-size:11.5px;color:var(--fg-dim);outline:none}
 .settings-strip:hover,.settings-strip:focus-visible{background:var(--bg-hover)}
 .settings-caret{width:10px;flex:0 0 10px;text-align:center;color:var(--accent);font-size:10px}
