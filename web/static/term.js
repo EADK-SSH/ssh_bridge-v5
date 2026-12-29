@@ -185,7 +185,14 @@
       if (c === 0x0d) { this.col = 0; continue; }
       if (c === 0x0a || c === 0x0b || c === 0x0c) { this.newline(); continue; }
       if (c === 0x08) { if (this.col > 0) this.col--; continue; }
-      if (c === 0x09) { var next = (Math.floor(this.col / 8) + 1) * 8; while (this.col < next) this.putAt(this.col, " ", 1); continue; }
+      if (c === 0x09) {
+        var next = (Math.floor(this.col / 8) + 1) * 8;
+        var tabLine = this.lines[this.row] || "";
+        while (tabLine.length < next) tabLine += " ";
+        this.lines[this.row] = tabLine;
+        this.col = next;
+        continue;
+      }
       if (c < 0x20 || c === 0x7f) continue;
       var w = isWide(c) ? 2 : 1;
       if (this.col + w > this.cols) this.newline();
@@ -367,9 +374,35 @@
       document.head.appendChild(s);
     });
   }
+  var rafGuardInstalled = false;
+  function installRafGuard() {
+    if (rafGuardInstalled) return;
+    rafGuardInstalled = true;
+    var nativeRaf = window.requestAnimationFrame ? window.requestAnimationFrame.bind(window) : null;
+    var seq = 1, pending = {};
+    window.requestAnimationFrame = function (cb) {
+      var id = seq++, done = false;
+      function finish(ts) {
+        if (done) return;
+        done = true; delete pending[id];
+        try { cb(ts); } catch (e) {}
+      }
+      var timer = setTimeout(function () { finish(Date.now()); }, 34);
+      pending[id] = { timer: timer };
+      if (nativeRaf) { try { nativeRaf(function (ts) { clearTimeout(timer); finish(ts); }); } catch (e) {} }
+      return id;
+    };
+    window.cancelAnimationFrame = function (id) {
+      var p = pending[id];
+      if (p) { clearTimeout(p.timer); delete pending[id]; }
+    };
+  }
   function preloadXterm() {
     if (xtermPromise) return xtermPromise;
     if (window.Terminal) { SB.state.xtermReady = true; SB.state.xtermTried = true; return Promise.resolve(true); }
+    // xterm 的 DOM 渲染器依赖 requestAnimationFrame；若页面所在环境 rAF 被暂停/节流，
+    // 仅靠 xterm 自身的 rAF 调度会导致缓冲有内容但画面不刷新，因此用定时器兜底 rAF。
+    installRafGuard();
     xtermPromise = Promise.all([
       loadCssOnce("/webui/xterm.css"),
       loadScriptOnce("/webui/xterm.js", 10000)
