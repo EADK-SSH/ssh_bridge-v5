@@ -124,7 +124,7 @@
 
 ### 3.3 POST `/command` — 异步下发
 
-把命令写入通道，立刻返回 202；输出进 ring，自己再 `GET /log` 看。自动处理行尾，命令里不要再写 `\r`。这是受锁写接口：通道被其它 SID 持锁时返回 423；多 Agent/并发写之前先 `/lock`，之后同一 `X-Agent-Session` 全程携带（无锁时请求也会放行，但不建议依赖）。
+把命令写入通道，立刻返回 202；输出进 ring，自己再 `GET /log` 看。自动处理行尾，命令里不要再写 `\r`。这是受锁写接口：通道被其它 SID 持锁时返回 423；多 Agent/并发写之前先 `/lock`，之后同一 `X-Agent-Session` 全程携带（无锁时请求也会放行，但不建议依赖）。若人类在网页点击「暂停 Agent」（见 §3.11.1），通道暂停期间本接口返回 423 `error:"agent_paused"`，不会进入 cmdq；按响应 `retry_after_seconds` 或 `message` 等待后重试。
 
 注：异步下发（立刻 202）
 {{CURL}} -s -X POST -H "Content-Type: application/json" -H "X-Agent-Session: agent-1" -d '{"board":"<板名>","command":"uname -a"}' {{BASE}}/command
@@ -222,6 +222,7 @@
 | `running` / `connected` | 通道在跑 / 当前已连（probe 里也有 `connected`） |
 | `pending_commands` / `log_bytes` | 待发队列长度 / ring 字节数 |
 | `agent_lock` | `{held,session_id,host,expires_in_ms}`；未占用为 `null` |
+| `agent_pause` | 人类暂停 Agent 的状态；未暂停为 `null`，暂停中为 `{paused:true, remaining_ms, remaining_seconds, retry_after_seconds, duration_seconds, until}` |
 | `timestamp` / `encoding` | 日志是否加行前时间戳 / 编码 |
 | `last_shell_error` / `last_serial_error` | 最近 SSH / 串口错误（可空） |
 
@@ -286,6 +287,14 @@
 
 注：解锁（须同一 SID，指令执行完后必须解锁，禁止长时间占用通道）
 {{CURL}} -s -X POST -H "Content-Type: application/json" -H "X-Agent-Session: agent-1" -d '{"board":"<板名>"}' {{BASE}}/unlock
+
+### 3.11.1 人类暂停 Agent（倒计时）
+
+人类在网页会话顶条点击「暂停 Agent」时，前端调用 `POST /agent/pause`（`{board|link}`；按当前通道开始或重置倒计时，时长取配置 `agent.pause_seconds`，1–3600 秒，默认 10 秒）。**暂停是人的临时优先权，不修改 `agent_lock`**：
+
+- **拦截行为**：暂停期间该通道（不影响其它通道）的 Agent 写/控制请求——`/command` `/command_block` `/agent/exec` `/send_keys` `/expect` `/write`（带 SID）、`/send_file` `/action`、`/log/clear` `/reconnect` `/serial/*` `/channel/configure` `/link/configure` `/log/disk` `/resize` 等——直接返回 **423**，响应含 `error:"agent_paused"`、`paused:true`、`message:"当前人在使用，暂停一会儿，还有 N 秒可以继续使用"`、`remaining_ms`、`remaining_seconds`、`retry_after_seconds`、`duration_seconds`，并带 `Retry-After` 响应头；请求**不会进入 cmdq**，可等待 `retry_after_seconds` 后重试。
+- **不拦截**：只读接口（`/status` `/log` `/agent/log` `/agent/probe` `/agent/state` `/channel/stats` `/events` `/wait` 等）、网页人工操作（前端请求带 `X-Human-UI: 1` 或旧版 `web-` 前缀 SID，后端放行）、无 SID 的 `/write`、`/ws/log` 键入与入站 SSH。`/agent/pause` 本身也不受暂停拦截；倒计时到期自动恢复，再次点击重新计时。
+- **查询**：`GET /status?board=<名>` → `agent_pause`（未暂停 `null`；暂停中 `{paused:true, remaining_ms, remaining_seconds, retry_after_seconds, duration_seconds, until}`）。
 
 ### 3.12 SSH-Link 换键与配置
 

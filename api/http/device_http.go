@@ -116,6 +116,11 @@ func (s *Server) handleAction(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotFound, "channel not found")
 		return
 	}
+	// 暂停 Agent 期间拦截 Agent 发起的按钮动作（网页人工点击带 X-Human-UI，照常放行）；
+	// 这是「永不 409/423」在暂停场景下唯一的主动拦截，避免 Agent 用按钮绕过暂停。
+	if !s.guardAgentPause(w, r, m, name) {
+		return
+	}
 	entry, exists := s.lookupChannelEntry(name)
 	if !exists {
 		WriteError(w, http.StatusNotFound, "channel not found")

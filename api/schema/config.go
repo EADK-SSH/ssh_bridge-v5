@@ -352,6 +352,15 @@ func (s *Store) strIn(section, key, def string) string {
 // HTTPPort 返回配置的 HTTP 端口（default.http_port）。
 func (s *Store) HTTPPort() int { return s.intIn("default", "http_port", DefaultHTTPPort) }
 
+// AgentPauseSeconds 返回「暂停 Agent」倒计时秒数（agent.pause_seconds），越界回退默认值。
+func (s *Store) AgentPauseSeconds() int {
+	v := s.intIn("agent", "pause_seconds", DefaultAgentPauseSeconds)
+	if v < MinAgentPauseSeconds || v > MaxAgentPauseSeconds {
+		return DefaultAgentPauseSeconds
+	}
+	return v
+}
+
 // InboundSSH 返回共享入站 SSH 的启用状态与端口。
 func (s *Store) InboundSSH() (bool, int) {
 	return s.boolIn("inbound_ssh", "enable", true), s.intIn("inbound_ssh", "port", DefaultInboundSSHPort)

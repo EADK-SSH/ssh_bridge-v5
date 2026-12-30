@@ -127,8 +127,8 @@
     access: [
       sec("Web 页面", "Web page", "页面访问、令牌保护与监听端口", "Page access, token protection and port",
         ["web.enable", "web.require_token", "web.token", "web.port"]),
-      sec("Agent 接入", "Agent access", "保留给 Agent 的凭据与端口", "Credentials and port reserved for Agent access",
-        ["agent.enable", "agent.port", "agent.token"]),
+      sec("Agent 接入", "Agent access", "保留给 Agent 的凭据、端口与「暂停 Agent」倒计时", "Credentials, port and Pause Agent countdown",
+        ["agent.enable", "agent.port", "agent.token", "agent.pause_seconds"]),
       sec("共享入站 SSH 网关", "Shared inbound SSH", "单端口进入全部通道，用户名为通道名", "One port for all channels; username is the channel name",
         ["inbound_ssh.enable", "inbound_ssh.port"])
     ],
@@ -182,6 +182,7 @@
     "agent.enable": F("启用 Agent 接入配置；当前版本不另起独立监听端口", "Enable Agent access config; no separate listener in this version", ""),
     "agent.port": F("为 Agent 预留的端口（仅保留，不监听）", "Reserved Agent port (not listening)", "18096"),
     "agent.token": F("Agent 凭据，保留供后续扩展", "Agent token reserved for future use", ""),
+    "agent.pause_seconds": F("点击会话顶栏「暂停 Agent」后，Agent 写请求被拦截并在倒计时结束后自动恢复；再次点击重新计时（1–3600 秒，默认 10）", "After clicking Pause Agent in the session bar, agent write requests are blocked until the countdown ends; click again to restart (1–3600 s, default 10)", "10"),
 
     "inbound_ssh.enable": F("启用共享入站 SSH：一个端口进入全部通道，用户名填通道名", "Enable shared inbound SSH: one port for all channels; username is the channel name", ""),
     "inbound_ssh.port": F("共享入站 SSH 端口；修改需重启", "Shared inbound SSH port; restart required", "2222"),
@@ -314,6 +315,7 @@
     "default.keepalive": { zh: "默认心跳", en: "Default keepalive" },
     "web.port": { zh: "Web 端口", en: "Web port" },
     "agent.port": { zh: "Agent 保留端口", en: "Agent reserved port" },
+    "agent.pause_seconds": { zh: "暂停 Agent 倒计时（秒）", en: "Pause Agent countdown (seconds)" },
     "relays.port": { zh: "通用串口名（Windows 如 COM3）", en: "Generic serial port (Windows e.g. COM3)" },
     "relays.windows_port": { zh: "Windows 串口名（兼容 v4）", en: "Windows serial port (v4 compatibility)" },
     "relays.linux_port": { zh: "Linux 串口路径", en: "Linux serial path" },
@@ -366,7 +368,7 @@
     target_host: "Target host", target_username: "Target username", target_password: "Target password",
     term: "Terminal type", width: "PTY width", height: "PTY height", buttons: "Buttons", actions: "Legacy actions",
     relay_actions: "Legacy relay actions", inbound_port: "Inbound compat port", linux_port: "Linux serial path",
-    windows_port: "Windows serial port"
+    windows_port: "Windows serial port", pause_seconds: "Pause Agent countdown"
   };
   function fieldLabel(g, suffix, f) {
     var key = g + "." + suffix, ov = LABEL_OVERRIDES[key];

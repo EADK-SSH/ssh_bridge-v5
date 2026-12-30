@@ -162,7 +162,10 @@
       settings_title: "主页设置与配置", settings_hint: "常用操作在顶栏直接可用；完整参数、运行控制与锁信息在这里展开配置。",
       settings_serial_section: "串口参数", settings_link_section: "SSH Link 参数", settings_runtime_section: "运行期控制线", settings_lock_section: "Agent 锁与通道",
       settings_open_modal: "完整配置弹窗…", settings_summary_prefix: "当前通道设置", settings_refresh_status: "刷新状态", settings_save_apply: "保存并应用", settings_no_channel: "请选择左侧通道后配置",
-      settings_expand: "展开配置", settings_collapse: "收起配置"
+      settings_expand: "展开配置", settings_collapse: "收起配置",
+      pause_agent: "暂停 Agent", pause_agent_countdown: "暂停 Agent {s}s",
+      pause_agent_title: "暂停 Agent 工作：倒计时内 Agent 指令不会下发到板卡，再次点击重新计时",
+      agent_paused_toast: "已暂停 Agent，{s} 秒后自动恢复；再次点击可重新计时"
     },
     "zh-TW": {
       "loading": "載入中…", "refresh": "重新整理", "save": "儲存", "cancel": "取消", "confirm": "確認", "ok": "確認", "close": "關閉", "add": "新增", "delete": "刪除", "edit": "編輯", "test": "測試",
@@ -305,7 +308,10 @@
       "ctx_sub_log": "日誌與檔案…", "ctx_sub_more": "鎖與危險操作…", "ctx_sub_display": "顯示與字號…", "ctx_sub_logs": "日誌與快取…", "ctx_sub_send": "傳送與上傳…", "ctx_sub_session": "會話與通道…",
       "settings_title": "主頁設定與配置", "settings_hint": "常用操作在頂欄直接可用；完整引數、執行控制與鎖資訊在這裡展開配置。", "settings_serial_section": "序列埠引數", "settings_link_section": "SSH Link 引數",
       "settings_runtime_section": "執行期控制線", "settings_lock_section": "Agent 鎖與通道", "settings_open_modal": "完整配置彈窗…", "settings_summary_prefix": "當前通道設定",
-      "settings_refresh_status": "重新整理狀態", "settings_save_apply": "儲存並應用", "settings_no_channel": "請選擇左側通道後配置", "settings_expand": "展開配置", "settings_collapse": "收起配置"
+      "settings_refresh_status": "重新整理狀態", "settings_save_apply": "儲存並應用", "settings_no_channel": "請選擇左側通道後配置", "settings_expand": "展開配置", "settings_collapse": "收起配置",
+      "pause_agent": "暫停 Agent", "pause_agent_countdown": "暫停 Agent {s}s",
+      "pause_agent_title": "暫停 Agent 工作：倒數期間 Agent 指令不會下發到板卡，再次點擊重新計時",
+      "agent_paused_toast": "已暫停 Agent，{s} 秒後自動恢復；再次點擊可重新計時"
     },
     "en": {
       loading: "Loading…", refresh: "Refresh", save: "Save", cancel: "Cancel", confirm: "Confirm", ok: "OK", close: "Close",
@@ -466,7 +472,10 @@
       settings_title: "Home settings & configuration", settings_hint: "Common actions stay on the top bar; expand here for full parameters, runtime controls and lock details.",
       settings_serial_section: "Serial parameters", settings_link_section: "SSH Link parameters", settings_runtime_section: "Runtime control lines", settings_lock_section: "Agent lock & channel",
       settings_open_modal: "Full config dialog…", settings_summary_prefix: "Current channel settings", settings_refresh_status: "Refresh status", settings_save_apply: "Save & apply", settings_no_channel: "Select a channel on the left to configure",
-      settings_expand: "Expand settings", settings_collapse: "Collapse settings"
+      settings_expand: "Expand settings", settings_collapse: "Collapse settings",
+      pause_agent: "Pause Agent", pause_agent_countdown: "Pause Agent {s}s",
+      pause_agent_title: "Pause Agent: agent commands are blocked until the countdown ends; click again to restart",
+      agent_paused_toast: "Agent paused for {s}s; click again to restart the countdown"
     }
   };
 
@@ -602,6 +611,8 @@
   function api(path, opts) {
     opts = opts || {};
     var headers = authHeaders(Object.assign({}, opts.headers || {}));
+    // 标记为网页人工操作：暂停 Agent 期间后端据此放行人工请求，只拦 Agent 请求。
+    headers["X-Human-UI"] = "1";
     var body = opts.body;
     if (body && typeof body !== "string" && !(body instanceof Blob) && !(body instanceof ArrayBuffer) && !(body instanceof FormData) && !(body instanceof URLSearchParams)) {
       body = JSON.stringify(body);

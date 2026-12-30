@@ -91,6 +91,8 @@ type Server struct {
 	observerOnce sync.Once
 	stateMu      sync.Mutex
 	lastStates   map[string]string
+	pauseMu      sync.Mutex
+	pauses       map[string]agentPauseEntry
 	device       *device.Service
 	periph       *peripheral.Manager
 	sendfile     *xfer.Manager
@@ -224,6 +226,7 @@ func New(opts Options) *Server {
 	s.tunnel = opts.Tunnel
 	s.updater = opts.Updater
 	s.lastStates = map[string]string{}
+	s.pauses = map[string]agentPauseEntry{}
 	s.registerRoutes()
 	s.startObserver()
 	s.srv = &http.Server{
@@ -342,6 +345,8 @@ func (s *Server) registerRoutes() {
 		"bearer", "", s.handleAgentProbe)
 	s.op("agent_state", "GET", "/agent/state", "Agent 视图：全部通道或单通道探测 + 按钮摘要 + log_bytes",
 		"bearer", "", s.handleAgentState)
+	s.op("agent_pause", "POST", "/agent/pause", "人类暂停 Agent 工作：按通道开始/重置倒计时，期间 Agent 写请求返回 423 agent_paused（不进入 cmdq）",
+		"bearer", "", s.handleAgentPause)
 	s.op("agent_exec", "POST", "/agent/exec", "持 exec_mutex 执行命令并以标记精确截取输出",
 		"bearer", "", s.handleAgentExec)
 	s.op("send_keys", "POST", "/send_keys", "按 §6.2 键表发送按键序列（once 或 duration/interval 循环）",

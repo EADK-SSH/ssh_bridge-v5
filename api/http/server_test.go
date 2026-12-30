@@ -152,6 +152,7 @@ func TestRouteRegistry(t *testing.T) {
 		"GET /actions", "POST /action", "GET /relays", "POST /relays", "GET /relay-actions",
 		// S-5 新增终端/Web UI/偏好/反馈/帮助操作与页面路由
 		"POST /resize", "GET /ui_settings", "POST /ui_settings", "POST /feedback",
+		"POST /agent/pause",
 		"GET /agent-help", "GET /docs", "GET /help",
 		"GET /", "GET /config", "GET /tftp", "GET /tftp/", "GET /share", "GET /share/",
 		"GET /nfs", "GET /nfs/", "GET /tcp-forward", "GET /tcp-forward/", "GET /tcp_forward",

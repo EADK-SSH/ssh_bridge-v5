@@ -87,37 +87,40 @@ var (
 
 // 默认值常量（供 schema 与默认配置共用，避免两处手写漂移）。
 const (
-	DefaultHTTPPort        = 18081
-	DefaultInboundSSHPort  = 2222
-	DefaultAgentPort       = 18096
-	DefaultBufferSize      = 1048576
-	MinBufferSize          = 65536
-	MaxBufferSize          = 1073741824
-	DefaultBaudrate        = 115200
-	DefaultTFTPPort        = 69
-	DefaultSharePort       = 18082
-	DefaultShareRoot       = "share"
-	DefaultNFSAlias        = "/share"
-	DefaultDiscoveryPort   = 18071
-	DefaultTCPForwardBase  = 22000
-	DefaultTCPForwardTgt   = 22
-	DefaultTunnelServer    = "sshbridge.online"
-	DefaultTunnelSrvPort   = 7321
-	DefaultTunnelDashPort  = 7322
-	DefaultTunnelHTTPPort  = 18087
-	DefaultTunnelLocalHost = "127.0.0.1"
-	DefaultTunnelUser      = "admin"
-	DefaultSSHPort         = 22
-	DefaultSSHTerm         = "xterm"
-	DefaultSSHWidth        = 80
-	DefaultSSHHeight       = 24
-	DefaultSSHTimeout      = 15.0
-	DefaultSSHKeepalive    = 30
-	DefaultRelayBaudrate   = 9600
-	DefaultRelayChannels   = 1
-	DefaultRelayPostDelay  = 100
-	DefaultBoardCompatPort = 2201
-	MaxChannels            = 64
+	DefaultHTTPPort          = 18081
+	DefaultInboundSSHPort    = 2222
+	DefaultAgentPort         = 18096
+	DefaultBufferSize        = 1048576
+	MinBufferSize            = 65536
+	MaxBufferSize            = 1073741824
+	DefaultBaudrate          = 115200
+	DefaultTFTPPort          = 69
+	DefaultSharePort         = 18082
+	DefaultShareRoot         = "share"
+	DefaultNFSAlias          = "/share"
+	DefaultDiscoveryPort     = 18071
+	DefaultTCPForwardBase    = 22000
+	DefaultTCPForwardTgt     = 22
+	DefaultTunnelServer      = "sshbridge.online"
+	DefaultTunnelSrvPort     = 7321
+	DefaultTunnelDashPort    = 7322
+	DefaultTunnelHTTPPort    = 18087
+	DefaultTunnelLocalHost   = "127.0.0.1"
+	DefaultTunnelUser        = "admin"
+	DefaultSSHPort           = 22
+	DefaultSSHTerm           = "xterm"
+	DefaultSSHWidth          = 80
+	DefaultSSHHeight         = 24
+	DefaultSSHTimeout        = 15.0
+	DefaultSSHKeepalive      = 30
+	DefaultRelayBaudrate     = 9600
+	DefaultRelayChannels     = 1
+	DefaultRelayPostDelay    = 100
+	DefaultBoardCompatPort   = 2201
+	MaxChannels              = 64
+	DefaultAgentPauseSeconds = 10
+	MinAgentPauseSeconds     = 1
+	MaxAgentPauseSeconds     = 3600
 )
 
 // All 按固定顺序返回全部分组与字段（/config/schema 的唯一来源）。
@@ -144,6 +147,7 @@ func All(env Env) []Group {
 				fBool("agent.enable", true, false, false, "启用 Agent 接入", "保留扩展能力与凭据展示；当前版本不另起独立监听端口"),
 				fInt("agent.port", DefaultAgentPort, 1, 65535, false, false, "Agent 保留端口", "仅保留不监听，默认 18096"),
 				fSecret("agent.token", "", false, "Agent 凭据", "保留凭据，供展示与后续扩展"),
+				fInt("agent.pause_seconds", DefaultAgentPauseSeconds, MinAgentPauseSeconds, MaxAgentPauseSeconds, false, false, "暂停 Agent 倒计时（秒）", "点击会话顶栏「暂停 Agent」后拦截 Agent 写请求，倒计时结束自动恢复；再次点击重新计时（1–3600，默认 10）"),
 			},
 		},
 		{

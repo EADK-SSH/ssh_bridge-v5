@@ -9,6 +9,7 @@
   var ui = { root: null, wrap: null, sendStatus: null, statusBar: null, sttyBtn: null, sendBtn: null, protoSel: null, btnBottom: null, btnFs: null, moreBtn: null, moreMenu: null, breakBtn: null, syncSizeBtn: null,
     settingsPanel: null, settingsBody: null, settingsSummary: null, settingsStrip: null, settingsForm: null };
   var actionsSeq = 0, settingsOpen = false;
+  var pauseUntil = 0, pauseTimer = null, pauseDuration = 10;
   var sendBusy = false, termDecoder = null, protoByChannel = {};
   // V4 兼容：串口热插拔自动发现 + 空闲自动跟随有新输出的通道（规则与 V4 一致：15s 空闲 / 4s 冷却 / 30s 窗口）。
   var autoDiscoverSerial = false, autoFollowActive = false, knownSerialPorts = null, serialDiscoverBusy = false;
@@ -174,13 +175,16 @@
   }
   function buildQuickControls() {
     var box = $("quick-controls"); if (!box) return;
-    if (document.body.dataset.page !== "dashboard") { SB.clear(box); box.dataset.sig = ""; return; }
+    if (document.body.dataset.page !== "dashboard") { SB.clear(box); box.dataset.sig = ""; stopPauseTimer(); return; }
     var ch = chOf();
     var sig = [S.ui ? S.ui.lang : "", S.current || "", ch && ch.timestamp ? 1 : 0, ch && ch.log_disk_active ? 1 : 0,
       (ch && ch.encoding) || "utf-8", ch && ch.channel_type || (ch && ch.type) || ""].join("|");
-    if (box.dataset.sig === sig && box.children.length) return;
+    if (box.dataset.sig === sig && box.children.length) { updatePauseButton(); return; }
     box.dataset.sig = sig;
     SB.clear(box);
+    var pauseBtn = el("button", { id: "btn-agent-pause", class: "quick-toggle agent-pause-btn", type: "button",
+      title: t("pause_agent_title"), text: t("pause_agent"), "aria-pressed": "false", onclick: pauseAgent });
+    pauseBtn.disabled = !S.current;
     var tsBtn = el("button", { class: "quick-toggle" + (ch && ch.timestamp ? " on" : ""), title: t("timestamp"), text: t("timestamp"), onclick: function () { toggleCfg("timestamp"); } });
     var diskBtn = el("button", { class: "quick-toggle" + (ch && ch.log_disk_active ? " on" : ""), title: t("disk_log"), text: t("disk_log"), onclick: function () { toggleDisk(); } });
     var encSel = el("select", { class: "dash-sel", title: t("encoding"), "aria-label": t("encoding"), onchange: function (e) { setEncoding(e.target.value); } }, [
@@ -191,7 +195,69 @@
       encSel.appendChild(el("option", { value: (ch && ch.encoding) || "utf-8", text: ch.encoding }));
       encSel.value = ch.encoding;
     }
-    box.appendChild(tsBtn); box.appendChild(diskBtn); box.appendChild(encSel);
+    box.appendChild(pauseBtn); box.appendChild(tsBtn); box.appendChild(diskBtn); box.appendChild(encSel);
+    updatePauseButton();
+  }
+  // 「暂停 Agent」按钮：倒计时由前端根据服务端 remaining_ms 本地递减，不依赖状态轮询频率；
+  // 服务端状态（/status 的 agent_pause）负责跨标签页/刷新同步与到期校验。
+  function stopPauseTimer() {
+    if (pauseTimer) { clearInterval(pauseTimer); pauseTimer = null; }
+  }
+  function syncPauseFromStatus() {
+    if (document.body.dataset.page !== "dashboard") return;
+    var ch = chOf();
+    var ap = ch && ch.agent_pause && ch.agent_pause.paused ? ch.agent_pause : null;
+    var now = Date.now(), localRem = pauseUntil - now;
+    if (ap && Number(ap.remaining_ms) > 0) {
+      var rem = Number(ap.remaining_ms);
+      // 只在本地无倒计时（首次/切通道）或服务端被另一标签页重置得更长时采纳，避免旧轮询回包把新倒计时缩短。
+      if (localRem <= 0 || rem > localRem + 300) {
+        pauseUntil = now + rem;
+        pauseDuration = Number(ap.duration_seconds) || pauseDuration;
+      }
+    } else if (!ap && localRem <= 0) {
+      pauseUntil = 0;
+    }
+    updatePauseButton();
+  }
+  function updatePauseButton() {
+    var btn = $("btn-agent-pause");
+    if (!btn) { stopPauseTimer(); return; }
+    var rem = pauseUntil - Date.now();
+    var on = rem > 0;
+    if (on) {
+      var sec = Math.max(1, Math.ceil(rem / 1000));
+      btn.textContent = t("pause_agent_countdown", { s: sec });
+      btn.title = t("pause_agent_title");
+      btn.classList.add("on");
+      btn.setAttribute("aria-pressed", "true");
+    } else {
+      pauseUntil = 0;
+      btn.textContent = t("pause_agent");
+      btn.title = t("pause_agent_title");
+      btn.classList.remove("on");
+      btn.setAttribute("aria-pressed", "false");
+    }
+    btn.disabled = !S.current;
+    if (on && !pauseTimer) pauseTimer = setInterval(updatePauseButton, 250);
+    if (!on) stopPauseTimer();
+  }
+  function pauseAgent() {
+    if (!S.current) { SB.toast(t("select_channel_first")); return; }
+    var btn = $("btn-agent-pause"); if (btn) btn.disabled = true;
+    SB.api("/agent/pause", { method: "POST", body: addrBody(S.current) }).then(function (r) {
+      if (r.status === 200 && r.data && r.data.paused) {
+        pauseDuration = Number(r.data.duration_seconds) || pauseDuration;
+        var ms = Number(r.data.remaining_ms) || (pauseDuration * 1000);
+        pauseUntil = Date.now() + ms;
+        var sec = Number(r.data.remaining_seconds) || Math.max(1, Math.ceil(ms / 1000));
+        SB.toast(t("agent_paused_toast", { s: sec }), 2800);
+        updatePauseButton();
+      } else {
+        SB.toast(SB.jerr(r));
+        var b = $("btn-agent-pause"); if (b) b.disabled = !S.current;
+      }
+    });
   }
   function toggleCfg(key) {
     if (!S.current) { SB.toast(t("select_channel_first")); return; }
@@ -390,7 +456,7 @@
     loadSeq++;
   }
   function cleanup() {
-    closeStream(); closeMore(); actionsSeq++;
+    closeStream(); closeMore(); actionsSeq++; stopPauseTimer(); pauseUntil = 0;
     if (fitRaf) { try { if (window.cancelAnimationFrame) window.cancelAnimationFrame(fitRaf); } catch (e) {} clearTimeout(fitRaf); fitRaf = 0; }
     if (resizeObs) { try { resizeObs.disconnect(); } catch (e) {} resizeObs = null; }
     if (window._sbResize) { try { window.removeEventListener("resize", window._sbResize); } catch (e) {} window._sbResize = null; }
@@ -722,6 +788,7 @@
     if (name === S.current && S.term && S.ws) return;
     closeStream();
     S.current = name || null;
+    pauseUntil = 0; updatePauseButton();
     localStorage.setItem("sb_board", S.current || "");
     if (!opts.auto) { noteUserAction(); followPickAt = Date.now(); }
     S.reconnectAttempt = 0; S.epoch = 0; S.total = 0;
@@ -736,6 +803,7 @@
     S.term && S.term.setMode(S.displayMode);
     setTermSizes();
     startStream();
+    syncPauseFromStatus();
     buildQuickControls();
     setTimeout(focusTerm, 0);
   }
@@ -1515,6 +1583,7 @@
     if (err) ui.statusBar.appendChild(el("span", { class: "status-err", text: err }));
   }
   function onStatus() {
+    syncPauseFromStatus();
     buildQuickControls(); updateToolbarState(); updateStatusBar(); refreshStats(); updateSettingsSummary(); syncSettingsForm();
     if ($("term-ch")) $("term-ch").textContent = S.current || t("no_channel");
   }
@@ -1545,6 +1614,7 @@
     if (ch.timestamp) parts.push(t("timestamp"));
     if (ch.log_disk_active) parts.push(t("disk_log"));
     if (ch.agent_lock) parts.push(t("lock_held") + ":" + ch.agent_lock.session_id);
+    if (ch.agent_pause && ch.agent_pause.paused) parts.push(t("pause_agent"));
     ui.settingsSummary.textContent = parts.join(" · ");
     ui.settingsSummary.title = t("settings_summary_prefix") + " · " + parts.join(" · ");
   }

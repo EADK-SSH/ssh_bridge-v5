@@ -281,8 +281,11 @@ func (s *Server) handleLogDisk(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ch, _, ok := s.resolveAnyChannelBody(w, m)
+	ch, name, ok := s.resolveAnyChannelBody(w, m)
 	if !ok {
+		return
+	}
+	if !s.guardAgentPause(w, r, m, name) {
 		return
 	}
 	enabled := true
@@ -302,7 +305,7 @@ func (s *Server) handleLogDisk(w http.ResponseWriter, r *http.Request) {
 		respondBridgeErr(w, err, false)
 		return
 	}
-	WriteJSON(w, http.StatusOK, ch.Status())
+	WriteJSON(w, http.StatusOK, s.decorateStatus(ch.Status()))
 }
 
 // handleAgentMark 实现 POST /agent/mark：把 Agent 标记置为当前 total。

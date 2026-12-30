@@ -631,7 +631,7 @@ func helpChannelButtonsSection(c helpChannelInfo, env helpEnv) string {
 	} else {
 		b.WriteString("**SSH-Link 禁止对远端主机重启**；不要因为没有按钮就向远端发 `reboot`。\n")
 	}
-	b.WriteString("\n注意：V5 `/action` **不检查 enable、不过 Agent 锁**；只执行用户已授权的按钮，执行前先核对上表 `+`。\n")
+	b.WriteString("\n注意：V5 `/action` **不检查 enable、不过 Agent 锁**；只执行用户已授权的按钮，执行前先核对上表 `+`。若人类在网页点击「暂停 Agent」，暂停期间 Agent 对该通道的写/按钮请求返回 423 `error:\"agent_paused\"`（不会进入 cmdq），按响应里的 `retry_after_seconds` 等待后重试。\n")
 	return b.String()
 }
 

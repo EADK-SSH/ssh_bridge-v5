@@ -243,8 +243,11 @@ func (s *Server) handleResize(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusBadRequest, "cols/rows required")
 		return
 	}
-	ch, _, ok := s.resolveAnyChannelBody(w, m)
+	ch, name, ok := s.resolveAnyChannelBody(w, m)
 	if !ok {
+		return
+	}
+	if !s.guardAgentPause(w, r, m, name) {
 		return
 	}
 	if ch.IsLink() {

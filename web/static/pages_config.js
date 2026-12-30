@@ -68,7 +68,8 @@
     post_write_delay_ms: "Post-write delay", polarity_inverted: "Polarity inverted", name: "Name",
     target_host: "Target host", target_username: "Target username", target_password: "Target password",
     term: "Terminal type", width: "PTY width", height: "PTY height", buttons: "Buttons", actions: "Legacy actions",
-    relay_actions: "Legacy relay actions", inbound_port: "Inbound compat port", linux_port: "Linux serial path"
+    relay_actions: "Legacy relay actions", inbound_port: "Inbound compat port", linux_port: "Linux serial path",
+    pause_seconds: "Pause Agent countdown"
   };
   function schemaGroupLabel(g) {
     if (S.ui.lang === "en") return SCHEMA_GROUP_EN[g.group] || (g.group || "");

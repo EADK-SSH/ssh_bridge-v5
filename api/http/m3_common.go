@@ -54,8 +54,12 @@ func writeAgentLocked(w http.ResponseWriter, h lock.Holder) {
 	})
 }
 
-// guardLock 检查通道 Agent 租约锁：他人持有（或未带 SID）返回 423；同 SID 放行。
+// guardLock 先检查「暂停 Agent」状态（人工网页请求放行），再检查通道 Agent 租约锁：
+// 他人持有（或未带 SID）返回 423；同 SID 放行。
 func (s *Server) guardLock(w http.ResponseWriter, r *http.Request, body map[string]any, channel string) bool {
+	if !s.guardAgentPause(w, r, body, channel) {
+		return false
+	}
 	if s.locks == nil || channel == "" {
 		return true
 	}
@@ -119,10 +123,13 @@ func (s *Server) decorateStatus(st map[string]any) map[string]any {
 				"ttl_ms":        h.TTLms,
 				"expires_in_ms": h.ExpiresInMs,
 			}
-			return st
+		} else {
+			st["agent_lock"] = nil
 		}
+	} else {
+		st["agent_lock"] = nil
 	}
-	st["agent_lock"] = nil
+	st["agent_pause"] = s.agentPauseState(name)
 	return st
 }
 
