@@ -693,7 +693,8 @@
     var vp = this._viewportBoundEl;
     if (!vp) return;
     if (this._viewportScrollBound) vp.removeEventListener("scroll", this._viewportScrollBound);
-    if (this._viewportWheelBound) vp.removeEventListener("wheel", this._viewportWheelBound);
+    if (this._viewportWheelBound && this._wheelBoundEl) this._wheelBoundEl.removeEventListener("wheel", this._viewportWheelBound, true);
+    this._wheelBoundEl = null;
     if (this._viewportPointerDownBound) {
       vp.removeEventListener("pointerdown", this._viewportPointerDownBound);
       vp.removeEventListener("mousedown", this._viewportPointerDownBound);
@@ -726,7 +727,10 @@
       };
     }
     vp.addEventListener("scroll", this._viewportScrollBound, { passive: true });
-    vp.addEventListener("wheel", this._viewportWheelBound, { passive: true });
+    // xterm 的 .xterm-screen 与 .xterm-viewport 是兄弟节点，滚轮事件根本不会经过 viewport；
+    // 在外层 .xterm-host 捕获阶段监听，才能覆盖屏幕区与滚动条并先于子节点解锁自动置底。
+    this._wheelBoundEl = this.box || vp;
+    this._wheelBoundEl.addEventListener("wheel", this._viewportWheelBound, { passive: true, capture: true });
     vp.addEventListener("pointerdown", this._viewportPointerDownBound, { passive: true });
     vp.addEventListener("mousedown", this._viewportPointerDownBound, { passive: true });
     vp.addEventListener("touchstart", this._viewportTouchBound, { passive: true });
