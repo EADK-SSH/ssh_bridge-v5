@@ -450,46 +450,108 @@
     if (!termDecoder) resetTermDecoder();
     return termDecoder.decode(bytes);
   }
-  function feedChunked(data, seq, flush) {
+  // ---------- 输入来源着色（人=默认色；Agent 每次输入=轻微随机微调色，仅显示层） ----------
+  function b64ToU8(b64) {
+    if (!b64) return new Uint8Array(0);
+    var bin = atob(String(b64)), u8 = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return u8;
+  }
+  function sortInputTags(tags) {
+    var list = [];
+    (tags || []).forEach(function (t, idx) {
+      if (!t || typeof t.offset !== "number" || !isFinite(t.offset)) return;
+      list.push({ t: t, idx: idx });
+    });
+    list.sort(function (a, b) { return (a.t.offset - b.t.offset) || (a.idx - b.idx); });
+    return list.map(function (x) { return x.t; });
+  }
+  function feedTaggedText(text, tag) {
+    if (!text || !S.term) return;
+    var out = (SB.Term && SB.Term.tintTerminalText) ? SB.Term.tintTerminalText(text, tag) : text;
+    S.term.feed(out, false, true);
+  }
+  // feedTaggedChunked 从 start 偏移起回放历史日志：在标签边界处切换颜色，并分片让出主线程。
+  function feedTaggedChunked(u8, start, tags, seq, flush) {
     if (!S.term) return Promise.resolve();
-    var isBytes = data && (data instanceof Uint8Array || data instanceof ArrayBuffer);
-    var u8 = isBytes ? SB.TextUtil.toU8(data) : null;
-    var text = u8 ? "" : String(data || "");
-    var total = u8 ? u8.length : text.length;
-    var size = 32768, i = 0;
+    var total = u8.length;
+    var events = sortInputTags(tags).map(function (t) {
+      return { pos: Math.max(0, Math.min(total, t.offset - start)), tag: t };
+    });
+    var ei = 0, pos = 0, active = S.activeTag || null;
+    function applyAt(p) {
+      while (ei < events.length && events[ei].pos <= p) { active = events[ei].tag; S.activeTag = active; ei++; }
+    }
     return new Promise(function (resolve) {
       function step() {
         if (seq !== loadSeq || !S.term) { resolve(); return; }
-        var end = Math.min(total, i + size);
-        var chunk = u8 ? decodeTermBytes(u8.subarray(i, end)) : text.slice(i, end);
-        if (chunk) S.term.feed(chunk, false, true);
-        i = end;
-        if (i < total) { setTimeout(step, 0); } else {
-          if (flush && u8 && termDecoder) {
+        if (pos >= total) {
+          applyAt(total);
+          if (flush && termDecoder) {
             var tail = termDecoder.reset();
-            if (tail && S.term) S.term.feed(tail, false, true);
+            if (tail && S.term) feedTaggedText(tail, active);
           }
-          resolve();
+          resolve(); return;
         }
+        applyAt(pos);
+        var nextPos = total;
+        if (ei < events.length && events[ei].pos > pos) nextPos = Math.min(nextPos, events[ei].pos);
+        var end = Math.min(nextPos, pos + 32768);
+        if (end <= pos) { applyAt(total); resolve(); return; }
+        var chunk = decodeTermBytes(u8.subarray(pos, end));
+        if (chunk) feedTaggedText(chunk, active);
+        pos = end;
+        if (pos < total) setTimeout(step, 0); else step();
       }
       step();
     });
+  }
+  // feedTaggedBytesNow 同步追加实时增量（轮询降级路径），按标签边界分段着色。
+  function feedTaggedBytesNow(u8, start, tags, flush) {
+    if (!S.term) return;
+    var total = u8.length;
+    var events = sortInputTags(tags).map(function (t) {
+      return { pos: Math.max(0, Math.min(total, t.offset - start)), tag: t };
+    });
+    var ei = 0, pos = 0, active = S.activeTag || null;
+    function applyAt(p) {
+      while (ei < events.length && events[ei].pos <= p) { active = events[ei].tag; S.activeTag = active; ei++; }
+    }
+    while (pos < total) {
+      applyAt(pos);
+      var nextPos = total;
+      if (ei < events.length && events[ei].pos > pos) nextPos = Math.min(nextPos, events[ei].pos);
+      var end = Math.min(nextPos, pos + 32768);
+      if (end <= pos) break;
+      var txt = decodeTermBytes(u8.subarray(pos, end));
+      if (txt) feedTaggedText(txt, active);
+      pos = end;
+    }
+    applyAt(total);
+    if (flush && termDecoder) {
+      var tail = termDecoder.reset();
+      if (tail && S.term) feedTaggedText(tail, active);
+    }
   }
   function loadHistory(full) {
     if (!S.current || !S.term) return Promise.resolve();
     var seq = ++loadSeq;
     var chName = S.current;
-    var path = "/log?" + addrQuery(S.current, full ? "full=1" : "chars=262144");
-    return SB.api(path, { binary: true }).then(function (r) {
+    var path = "/log?" + addrQuery(S.current, (full ? "full=1" : "chars=262144") + "&tags=1");
+    return SB.api(path).then(function (r) {
       if (seq !== loadSeq || S.current !== chName) return;
-      if (r.status !== 200) { SB.toast(SB.jerr(r)); return; }
-      var ep = parseInt(r.headers.get("X-Log-Epoch") || "0", 10);
-      var tot = parseInt(r.headers.get("X-Log-Total") || "0", 10);
+      if (r.status !== 200 || !r.data) { SB.toast(SB.jerr(r)); return; }
+      var d = r.data || {};
+      var ep = parseInt(d.epoch, 10), tot = parseInt(d.total, 10);
       if (!isNaN(ep)) S.epoch = ep;
       if (!isNaN(tot)) S.total = tot;
       resetTermDecoder();
       S.term.reset();
-      return feedChunked(r.bytes || new Uint8Array(0), seq, true).then(function () {
+      S.activeTag = null;
+      var u8 = b64ToU8(d.bytes || "");
+      var start = parseInt(d.start, 10);
+      if (isNaN(start)) start = Math.max(0, (S.total || 0) - u8.length);
+      return feedTaggedChunked(u8, start, d.tags || [], seq, true).then(function () {
         if (seq === loadSeq) { updateStatusBar(); updateCursor(); resumeAutoFollow(); }
       });
     });
@@ -520,7 +582,7 @@
   function pollOnce() {
     if (!S.current || !S.term) return;
     var seq = loadSeq, chName = S.current;
-    SB.api("/log?" + addrQuery(S.current, "since=" + S.total + "&epoch=" + S.epoch), { binary: true }).then(function (r) {
+    SB.api("/log?" + addrQuery(S.current, "since=" + S.total + "&epoch=" + S.epoch + "&tags=1")).then(function (r) {
       if (seq !== loadSeq || !S.term || S.current !== chName) return;
       if (r.status === 404) {
         stopPoll();
@@ -528,16 +590,18 @@
         if (SB.App && SB.App.refreshStatus) SB.App.refreshStatus();
         return;
       }
-      if (r.status !== 200) return;
-      var te = r.headers.get("X-Log-Truncated");
-      var ep = parseInt(r.headers.get("X-Log-Epoch") || String(S.epoch), 10);
-      if (te === "1" || (!isNaN(ep) && ep !== S.epoch)) { loadHistory(false); return; }
-      if (r.bytes && r.bytes.length) {
+      if (r.status !== 200 || !r.data) return;
+      var d = r.data;
+      var ep = parseInt(d.epoch, 10);
+      if (d.epoch_ok === false || d.truncated || (!isNaN(ep) && ep !== S.epoch)) { loadHistory(false); return; }
+      var u8 = b64ToU8(d.bytes || "");
+      var start = parseInt(d.start, 10);
+      if (isNaN(start)) start = S.total;
+      if (u8.length) {
         noteBoardIo(S.current);
-        var txt = decodeTermBytes(r.bytes);
-        if (txt) S.term.feed(txt);
+        feedTaggedBytesNow(u8, start, d.tags || [], false);
       }
-      var tot = parseInt(r.headers.get("X-Log-Total") || "", 10);
+      var tot = parseInt(d.total, 10);
       if (!isNaN(tot)) S.total = tot;
       updateStatusBar();
     });
@@ -556,7 +620,7 @@
     closeWS(); stopPoll();
     var my = wsStale;
     var proto = location.protocol === "https:" ? "wss:" : "ws:";
-    var url = proto + "//" + location.host + "/ws/log?" + addrQuery(S.current, "since=" + S.total + "&epoch=" + S.epoch);
+    var url = proto + "//" + location.host + "/ws/log?" + addrQuery(S.current, "since=" + S.total + "&epoch=" + S.epoch + "&tags=1");
     var tok = S.token || new URLSearchParams(location.search).get("token");
     if (tok) url += "&token=" + encodeURIComponent(tok);
     var ws;
@@ -576,11 +640,21 @@
     };
     ws.onmessage = function (ev) {
       if (S.ws !== ws || !S.term) return;
-      if (ev.data && (typeof ev.data === "string" ? ev.data.length : (ev.data.byteLength || 0))) noteBoardIo(S.current);
-      if (typeof ev.data === "string") { S.term.feed(ev.data); }
-      else if (ev.data instanceof ArrayBuffer) {
+      if (typeof ev.data === "string") {
+        var handledTag = false;
+        if (ev.data.charAt(0) === "{") {
+          try {
+            var msg = JSON.parse(ev.data);
+            if (msg && msg.type === "input_tag") { S.activeTag = msg; handledTag = true; }
+          } catch (e) {}
+        }
+        if (handledTag) { updateCursor(); return; }
+        if (ev.data.length) noteBoardIo(S.current);
+        feedTaggedText(ev.data, S.activeTag);
+      } else if (ev.data instanceof ArrayBuffer) {
+        if (ev.data.byteLength) noteBoardIo(S.current);
         var txt = decodeTermBytes(new Uint8Array(ev.data));
-        if (txt) S.term.feed(txt);
+        if (txt) feedTaggedText(txt, S.activeTag);
         S.total += ev.data.byteLength || 0;
         updateStatusBar();
       }
@@ -783,6 +857,7 @@
     var ch = chOf(); if (!ch) return;
     var opts = {
       cols: isLink(ch) ? 80 : 80, rows: 24, fontSize: S.fontSize, mode: S.displayMode, preferXterm: preferXterm !== false,
+      highlight: S.ui.log_highlight !== false,
       onInput: handleTermInput, onScroll: updateAutoScroll, onCursor: updateCursor
     };
     if (S.term) { try { S.term.dispose(); } catch (e) {} }
@@ -799,7 +874,8 @@
     var oldMode = S.term.mode;
     try { S.term.dispose(); } catch (e) {}
     S.term = new SB.Term.XtermAdapter(host, {
-      cols: 80, rows: 24, fontSize: S.fontSize, mode: S.displayMode, onInput: handleTermInput, onScroll: updateAutoScroll, onCursor: updateCursor
+      cols: 80, rows: 24, fontSize: S.fontSize, mode: S.displayMode, highlight: S.ui.log_highlight !== false,
+      onInput: handleTermInput, onScroll: updateAutoScroll, onCursor: updateCursor
     });
     S.term.setMode(oldMode);
     S.term.feed(raw, true, true);
@@ -807,7 +883,9 @@
     resumeAutoFollow();
     scheduleTermFit();
   }
+  var lastTermTheme = null;
   function applyTermTheme() {
+    var themeNow = document.documentElement.getAttribute("data-theme") || "";
     if (S.term && S.term.isXterm) {
       var cs = getComputedStyle(document.documentElement);
       try {
@@ -819,6 +897,18 @@
         };
       } catch (e) {}
     }
+    if (S.term && S.term.refreshHighlightColors) S.term.refreshHighlightColors();
+    // 切主题后按新前景色重新回放历史，避免 Agent 微调色仍按旧主题计算而对比度不足。
+    if (lastTermTheme !== null && themeNow && themeNow !== lastTermTheme && S.current && S.term) {
+      setTimeout(function () { if (S.current && S.term) loadHistory(false); }, 0);
+    }
+    lastTermTheme = themeNow;
+  }
+  function applyHighlightSettings() {
+    if (!S.term) return;
+    var on = S.ui.log_highlight !== false;
+    if (S.term.refreshHighlightColors) S.term.refreshHighlightColors();
+    if (S.term.setHighlight) S.term.setHighlight(on);
   }
 
   // ---------- Channel lifecycle ----------
@@ -2089,7 +2179,7 @@
 
   SB.Dash = {
     render: render, cleanup: cleanup, selectChannel: selectChannel, onStatus: onStatus, refreshAgentState: refreshAgentState,
-    onVisibility: onVisibility, upgradeToXterm: upgradeToXterm, applyTermTheme: applyTermTheme, reloadForLanguage: reloadForLanguage,
+    onVisibility: onVisibility, upgradeToXterm: upgradeToXterm, applyTermTheme: applyTermTheme, applyHighlightSettings: applyHighlightSettings, reloadForLanguage: reloadForLanguage,
     openAddChannelModal: openAddChannelModal, openScanSerial: openScanSerial, clearDone: function () {},
     openChannelConfig: openChannelConfig,
     updateCursor: updateCursor

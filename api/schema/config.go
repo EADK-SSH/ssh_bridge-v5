@@ -622,6 +622,7 @@ func (s *Store) UISettings() map[string]any {
 		"nav_open":                 "same",
 		"density":                  "comfortable",
 		"auto_bottom_idle_seconds": 60,
+		"log_highlight":            true,
 		"macros":                   []any{},
 		"updated_at":               "",
 	}

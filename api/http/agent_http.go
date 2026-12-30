@@ -444,6 +444,7 @@ func (s *Server) handleAgentExec(w http.ResponseWriter, r *http.Request) {
 			full = noteBox(note) + "\r" + full
 		}
 	}
+	s.recordChannelInput(ch, r, m)
 	if _, err := ch.SendCommand(full, false); err != nil {
 		respondBridgeErr(w, err, false)
 		return
@@ -579,6 +580,7 @@ func (s *Server) handleSendKeys(w http.ResponseWriter, r *http.Request) {
 	}
 	ch.BeginTask()
 	defer ch.EndTask()
+	s.recordChannelInput(ch, r, m)
 	startTotal := ch.Ring().Total()
 	start := time.Now()
 	dur := time.Duration(duration * float64(time.Second))

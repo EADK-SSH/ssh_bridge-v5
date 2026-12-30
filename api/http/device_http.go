@@ -143,6 +143,7 @@ func (s *Server) handleAction(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotImplemented, "device service not configured")
 		return
 	}
+	s.recordChannelInput(ch, r, m)
 	results := s.device.Execute(r.Context(), ch, name, *btn)
 	truncated := false
 	for _, rr := range results {

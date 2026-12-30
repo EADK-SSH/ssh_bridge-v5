@@ -33,6 +33,24 @@ func (s *Server) sessionID(r *http.Request, body map[string]any) string {
 	return ""
 }
 
+// inputActor 判断一次 HTTP 通道写入的输入来源：带非网页 SID 的请求视为 Agent，
+// 无 SID、网页人工请求（X-Human-UI 或 web- 前缀 SID）视为人（默认色）。
+func (s *Server) inputActor(r *http.Request, body map[string]any) string {
+	sid := s.sessionID(r, body)
+	if sid == "" || s.isHumanUIRequest(r, body) {
+		return bridge.InputKindHuman
+	}
+	return bridge.InputKindAgent
+}
+
+// recordChannelInput 在真正写入/发送前登记输入来源标签（供网页终端着色，不影响日志字节）。
+func (s *Server) recordChannelInput(ch *bridge.SerialChannel, r *http.Request, body map[string]any) {
+	if ch == nil {
+		return
+	}
+	ch.RecordInput(s.inputActor(r, body))
+}
+
 func (s *Server) agentHost(r *http.Request, body map[string]any, sid string) string {
 	hdr := r.Header.Get("X-Agent-Host")
 	bodyHost := ""

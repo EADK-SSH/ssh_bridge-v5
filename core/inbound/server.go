@@ -321,6 +321,7 @@ func (s *sshSession) run() string {
 			if rr.err != nil || recip != 0 {
 				continue
 			}
+			s.ch.RecordInput(bridge.InputKindHuman)
 			_ = s.ch.WriteBytes(data)
 			s.mu.Lock()
 			clientChan := s.clientChan
@@ -636,6 +637,7 @@ func (s *sshSession) runExec(cmd []byte) {
 	start := ring.Total()
 	epoch := ring.Epoch()
 	payload := append(append([]byte(nil), cmd...), '\r')
+	s.ch.RecordInput(bridge.InputKindHuman)
 	_ = s.ch.WriteBytes(payload)
 	deadline := time.NewTimer(execWait)
 	defer deadline.Stop()

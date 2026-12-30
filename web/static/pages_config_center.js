@@ -1168,6 +1168,9 @@
     if ([0, 15, 30, 60, 120, 300].indexOf(idleSec) < 0) idleOpts.push({ value: String(idleSec), label: idleSec + " " + L("秒", "s") });
     var idleSel = SB.select(String(idleSec), idleOpts);
     idleSel.setAttribute("aria-label", t("auto_bottom_idle_seconds"));
+    var hlSeg = SB.segmented([
+      { value: "on", label: t("cfg_hl_on") }, { value: "off", label: t("cfg_hl_off") }
+    ], S.ui.log_highlight !== false ? "on" : "off", { ariaLabel: t("log_highlight") });
     var macroTa = SB.textarea(JSON.stringify(S.ui.macros || [], null, 2), { rows: 4, class: "mono", attrs: { placeholder: "[]" } });
     macroTa.setAttribute("aria-label", t("macros"));
 
@@ -1192,6 +1195,15 @@
         uiField(t("auto_bottom_idle_seconds"), idleSel, L("自动置底解锁后，若这段时间内没有拖动滚动条、滚轮或操作会话窗口，自动回到底部并恢复跟随；0 关闭", "When auto-bottom is unlocked, return to bottom and resume following after this much time without scrollbar, wheel or session-window interaction; 0 disables"))
       ])
     ]);
+    var secTerm = el("section", { class: "cfg-section" }, [
+      el("div", { class: "cfg-section-head" }, [
+        el("h3", { text: L("终端显示", "Terminal display") }),
+        el("span", { class: "cfg-section-desc", text: L("仅影响本网页终端显示，不改原始日志", "Web terminal display only; raw log stays unchanged") })
+      ]),
+      el("div", { class: "cfg-grid cols-2" }, [
+        uiField(t("log_highlight"), hlSeg, t("log_highlight_help"))
+      ])
+    ]);
     var exampleText = "[{\"name\":\"查看版本\",\"text\":\"uname -a\\n\"}]";
     var exampleBox = el("div", { class: "cfg-example", text: t("cfg_macros_example") });
     var sec3 = el("section", { class: "cfg-section" }, [
@@ -1213,7 +1225,7 @@
         })()
       ])
     ]);
-    body.appendChild(sec1); body.appendChild(sec2); body.appendChild(sec3);
+    body.appendChild(sec1); body.appendChild(sec2); body.appendChild(secTerm); body.appendChild(sec3);
     var msg = SB.formMsg();
     body.appendChild(msg);
     var saveBtn = el("button", { class: "btn primary", text: t("save_ui"), onclick: function () {
@@ -1231,8 +1243,10 @@
         var nextIdle = parseInt(idleSel.value, 10);
         if (!isFinite(nextIdle)) nextIdle = 60;
         var origMacros = JSON.stringify(S.ui.macros || []);
-        var next = { theme: themeSel.value, lang: langSel.value, nav_open: navSeg.getValue(), density: densitySeg.getValue(), auto_bottom_idle_seconds: nextIdle, macros: macros };
-        if (next.theme === origTheme && next.lang === origLang && next.nav_open === origNav && next.density === origDensity && nextIdle === origIdle && JSON.stringify(macros) === origMacros) {
+        var origHighlight = S.ui.log_highlight !== false;
+        var nextHighlight = hlSeg.getValue() !== "off";
+        var next = { theme: themeSel.value, lang: langSel.value, nav_open: navSeg.getValue(), density: densitySeg.getValue(), auto_bottom_idle_seconds: nextIdle, log_highlight: nextHighlight, macros: macros };
+        if (next.theme === origTheme && next.lang === origLang && next.nav_open === origNav && next.density === origDensity && nextIdle === origIdle && nextHighlight === origHighlight && JSON.stringify(macros) === origMacros) {
           SB.toast(t("no_changes")); return;
         }
         return SB.api("/ui_settings", { method: "POST", body: next }).then(function (r) {

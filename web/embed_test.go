@@ -327,3 +327,115 @@ func TestAutoBottomIdleRestoreLogic(t *testing.T) {
 		t.Fatal("term.js 缺少 fallback 自动回底恢复实现")
 	}
 }
+
+// Agent 输入来源着色：人=默认色，Agent 每次输入=不同轻微随机微调色（仅显示层，不改原始日志）。
+func TestAgentInputColorLogicPresent(t *testing.T) {
+	read := func(name string) string {
+		b, err := fs.ReadFile(Static(), name)
+		if err != nil {
+			t.Fatalf("读取 %s 失败: %v", name, err)
+		}
+		return string(b)
+	}
+	term := read("term.js")
+	for _, want := range []string{
+		"function agentInputColor(id, baseColor)",
+		"function agentTagSgr(tag)",
+		"function tintTerminalText(text, tag)",
+		"\\x1b[38;2;",
+		"\\x1b[39m",
+		"this.lineFg",
+		"SB.Term = {",
+		"agentInputColor: agentInputColor",
+		"tintTerminalText: tintTerminalText",
+	} {
+		if !strings.Contains(term, want) {
+			t.Fatalf("term.js 缺少 Agent 输入着色逻辑: %s", want)
+		}
+	}
+	dash := read("dashboard.js")
+	for _, want := range []string{
+		"function b64ToU8(b64)",
+		"function feedTaggedChunked(",
+		"function feedTaggedBytesNow(",
+		"&tags=1",
+		"msg.type === \"input_tag\"",
+		"function feedTaggedText(text, tag)",
+		"loadHistory(false)",
+	} {
+		if !strings.Contains(dash, want) {
+			t.Fatalf("dashboard.js 缺少输入来源标签接线: %s", want)
+		}
+	}
+	core := read("core.js")
+	if !strings.Contains(core, "activeTag: null") {
+		t.Fatal("core.js 缺少 activeTag 状态")
+	}
+}
+
+// 可选日志高亮：error/fail 整行标红、warning 标黄，设置可保存，xterm 与 fallback 均支持。
+func TestLogHighlightLogicPresent(t *testing.T) {
+	read := func(name string) string {
+		b, err := fs.ReadFile(Static(), name)
+		if err != nil {
+			t.Fatalf("读取 %s 失败: %v", name, err)
+		}
+		return string(b)
+	}
+	term := read("term.js")
+	for _, want := range []string{
+		"function highlightLevel(text)",
+		"function terminalHighlightColors()",
+		"XtermAdapter.prototype.setHighlight",
+		"XtermAdapter.prototype.refreshHighlightColors",
+		"XtermAdapter.prototype._scanHighlights",
+		"term.registerDecoration",
+		"layer: \"top\"",
+		"FallbackTerminal.prototype.setHighlight",
+		"FallbackTerminal.prototype.refreshHighlightColors",
+		"term-hl-error",
+		"term-hl-warn",
+	} {
+		if !strings.Contains(term, want) {
+			t.Fatalf("term.js 缺少日志高亮逻辑: %s", want)
+		}
+	}
+	dash := read("dashboard.js")
+	for _, want := range []string{
+		"highlight: S.ui.log_highlight !== false",
+		"function applyHighlightSettings()",
+		"S.term.refreshHighlightColors()",
+		"applyHighlightSettings: applyHighlightSettings",
+	} {
+		if !strings.Contains(dash, want) {
+			t.Fatalf("dashboard.js 缺少日志高亮接线: %s", want)
+		}
+	}
+	core := read("core.js")
+	for _, want := range []string{
+		"log_highlight: \"错误/警告日志高亮\"",
+		"log_highlight: true",
+		"SB.Dash.applyHighlightSettings",
+	} {
+		if !strings.Contains(core, want) {
+			t.Fatalf("core.js 缺少日志高亮偏好: %s", want)
+		}
+	}
+	cfg := read("pages_config_center.js")
+	for _, want := range []string{
+		"t(\"log_highlight\")",
+		"hlSeg = SB.segmented",
+		"log_highlight: nextHighlight",
+		"nextHighlight === origHighlight",
+	} {
+		if !strings.Contains(cfg, want) {
+			t.Fatalf("pages_config_center.js 缺少日志高亮配置控件: %s", want)
+		}
+	}
+	css := read("app.css")
+	for _, want := range []string{".term-line.term-hl-error", ".term-line.term-hl-warn", ".xterm-decoration-top"} {
+		if !strings.Contains(css, want) {
+			t.Fatalf("app.css 缺少日志高亮样式: %s", want)
+		}
+	}
+}

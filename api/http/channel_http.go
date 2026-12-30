@@ -630,6 +630,7 @@ func (s *Server) handleWrite(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusBadRequest, "data, hex or base64 required")
 		return
 	}
+	s.recordChannelInput(ch, r, m)
 	if err := ch.WriteBytes(payload); err != nil {
 		respondBridgeErr(w, err, false)
 		return
@@ -682,6 +683,7 @@ func (s *Server) handleCommand(w http.ResponseWriter, r *http.Request) {
 		}
 		raw = b
 	}
+	s.recordChannelInput(ch, r, m)
 	pending, err := ch.SendCommand(cmd, raw)
 	if err != nil {
 		respondBridgeErr(w, err, false)
@@ -731,6 +733,7 @@ func (s *Server) handleCommandBlock(w http.ResponseWriter, r *http.Request) {
 	if timeoutSec > 60 {
 		timeoutSec = 60
 	}
+	s.recordChannelInput(ch, r, m)
 	out, err := ch.CommandBlock(cmd, time.Duration(timeoutSec*float64(time.Second)))
 	if err != nil {
 		respondBridgeErr(w, err, false)

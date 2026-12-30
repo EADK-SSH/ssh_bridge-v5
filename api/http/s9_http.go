@@ -165,6 +165,7 @@ func (s *Server) handleSendFile(w http.ResponseWriter, r *http.Request) {
 	}
 	// 传输在独立任务线程执行；HTTP 请求等待结果，客户端断开只结束本地等待，
 	// 后端作业继续到对端结束或超时（设计 §11.6：无取消接口）。
+	s.recordChannelInput(ch, r, m)
 	j := job.Submit(context.Background(), timeout+time.Second, func(jctx context.Context) error {
 		return s.sendfile.Run(jctx, ch, payload, filename, proto, timeout)
 	})

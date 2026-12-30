@@ -45,6 +45,124 @@
     return text;
   }
 
+  // 可选日志高亮：整行包含 error/fail 标红、包含 warning/warn 标黄（error 优先）。
+  function highlightLevel(text) {
+    if (!text) return "";
+    if (/(^|[^a-z])(error|fail)/i.test(text)) return "error";
+    if (/(^|[^a-z])warn/i.test(text)) return "warn";
+    return "";
+  }
+
+  function parseCssColorLuminance(value) {
+    var s = String(value || "").trim();
+    var r, g, b, m;
+    if ((m = /^#([0-9a-f]{3})$/i.exec(s))) {
+      r = parseInt(m[1].charAt(0) + m[1].charAt(0), 16);
+      g = parseInt(m[1].charAt(1) + m[1].charAt(1), 16);
+      b = parseInt(m[1].charAt(2) + m[1].charAt(2), 16);
+    } else if ((m = /^#([0-9a-f]{6})$/i.exec(s))) {
+      r = parseInt(m[1].slice(0, 2), 16);
+      g = parseInt(m[1].slice(2, 4), 16);
+      b = parseInt(m[1].slice(4, 6), 16);
+    } else if ((m = /^rgba?\(\s*([0-9.]+)\s*[,\s]\s*([0-9.]+)\s*[,\s]\s*([0-9.]+)/i.exec(s))) {
+      r = parseFloat(m[1]); g = parseFloat(m[2]); b = parseFloat(m[3]);
+    } else {
+      return -1;
+    }
+    if (!isFinite(r) || !isFinite(g) || !isFinite(b)) return -1;
+    return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  }
+
+  function terminalHighlightColors() {
+    var bg = cssVar("--bg-term", "#050c17");
+    var lum = parseCssColorLuminance(bg);
+    if (lum >= 0 && lum >= 0.55) {
+      // 浅色主题：沿用主题定义的深色错误/警告色，避免浅底亮色看不清。
+      return { error: cssVar("--err", "#c62828"), warn: cssVar("--warn", "#8a5a00") };
+    }
+    return { error: "#ff6b6b", warn: "#ffd166" };
+  }
+
+  function parseCssRgb(value, fallback) {
+    var s = String(value || "").trim(), r, g, b, m;
+    if ((m = /^#([0-9a-f]{3})$/i.exec(s))) {
+      r = parseInt(m[1].charAt(0) + m[1].charAt(0), 16);
+      g = parseInt(m[1].charAt(1) + m[1].charAt(1), 16);
+      b = parseInt(m[1].charAt(2) + m[1].charAt(2), 16);
+    } else if ((m = /^#([0-9a-f]{6})$/i.exec(s))) {
+      r = parseInt(m[1].slice(0, 2), 16);
+      g = parseInt(m[1].slice(2, 4), 16);
+      b = parseInt(m[1].slice(4, 6), 16);
+    } else if ((m = /^rgba?\(\s*([0-9.]+)\s*[,\s]\s*([0-9.]+)\s*[,\s]\s*([0-9.]+)/i.exec(s))) {
+      r = parseFloat(m[1]); g = parseFloat(m[2]); b = parseFloat(m[3]);
+    } else {
+      return fallback ? fallback.slice() : [0, 0, 0];
+    }
+    return [Math.max(0, Math.min(255, Math.round(r))), Math.max(0, Math.min(255, Math.round(g))), Math.max(0, Math.min(255, Math.round(b)))];
+  }
+
+  function rgbToHsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    var mx = Math.max(r, g, b), mn = Math.min(r, g, b), h = 0, s = 0, l = (mx + mn) / 2;
+    if (mx !== mn) {
+      var d = mx - mn;
+      s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+      if (mx === r) h = (g - b) / d + (g < b ? 6 : 0);
+      else if (mx === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h *= 60;
+    }
+    return [h, s * 100, l * 100];
+  }
+
+  function hslToRgb(h, s, l) {
+    h = ((h % 360) + 360) % 360; s = Math.max(0, Math.min(100, s)) / 100; l = Math.max(0, Math.min(100, l)) / 100;
+    var c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2;
+    var r = 0, g = 0, b = 0;
+    if (h < 60) { r = c; g = x; b = 0; }
+    else if (h < 120) { r = x; g = c; b = 0; }
+    else if (h < 180) { r = 0; g = c; b = x; }
+    else if (h < 240) { r = 0; g = x; b = c; }
+    else if (h < 300) { r = x; g = 0; b = c; }
+    else { r = c; g = 0; b = x; }
+    return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
+  }
+
+  // agentInputColor 在默认终端前景色上按输入 ID 施加小幅确定性随机扰动（±14° 色相、±4% 饱和、±3% 亮度）。
+  // 同一个 Agent 输入及其后的返回使用同一颜色，不同输入得到不同的轻微色差；人输入不使用它（保持默认色）。
+  function agentInputColor(id, baseColor) {
+    var n = Math.floor(Math.abs(Number(id) || 0));
+    if (!n) return "";
+    var base = parseCssRgb(baseColor || cssVar("--term-fg", "#d6f1ff"), [214, 241, 255]);
+    var hsl = rgbToHsl(base[0], base[1], base[2]);
+    var h = Math.imul(n, 2654435761) >>> 0;
+    var hue = hsl[0] + (h % 29) - 14;
+    var sat = hsl[1] + (Math.floor(h / 29) % 9) - 4;
+    var light = hsl[2] + (Math.floor(h / 261) % 7) - 3;
+    var rgb = hslToRgb(hue, sat, light);
+    return "rgb(" + rgb[0] + ", " + rgb[1] + ", " + rgb[2] + ")";
+  }
+
+  // agentTagSgr 把输入来源标签转为终端 SGR 前缀：Agent 用真彩色轻微微调色，人工/默认用 39 复位默认前景色。
+  function agentTagSgr(tag) {
+    if (!tag) return "";
+    if (tag.kind === "agent" && tag.id) {
+      var rgb = parseCssRgb(agentInputColor(tag.id), [214, 241, 255]);
+      return "\x1b[38;2;" + rgb[0] + ";" + rgb[1] + ";" + rgb[2] + "m";
+    }
+    if (tag.kind === "human") return "\x1b[39m";
+    return "";
+  }
+
+  // tintTerminalText 只注入显示层的 SGR 颜色，不改原始日志字节；Agent 颜色在板卡自身重置色号后自动补回。
+  function tintTerminalText(text, tag) {
+    if (!text || !tag) return text;
+    var sgr = agentTagSgr(tag);
+    if (!sgr) return text;
+    if (tag.kind === "agent") return sgr + String(text).replace(/(\x1b\[[0-9;?]*m)/g, "$1" + sgr);
+    return sgr + text;
+  }
+
   function FallbackTerminal(host, opts) {
     opts = opts || {};
     this.host = host;
@@ -55,19 +173,22 @@
     this.fontSize = opts.fontSize || 14;
     this.mode = opts.mode || "raw";
     this.maxLines = 5000;
-    this.lines = [""]; this.row = 0; this.col = 0;
+    this.lines = [""]; this.lineFg = [""]; this.curFg = ""; this.row = 0; this.col = 0;
     this.autoScroll = true; this.raf = 0;
     this.decCkm = false; this.bracketedPaste = false;
     this.pending = "";
     this.rawBuf = "";
     this.altSaved = null;
+    this.highlight = opts.highlight !== false;
+    this._hlColors = terminalHighlightColors();
     this.onScroll = opts.onScroll || null;
     this.onCursor = opts.onCursor || null;
     var pre = host.querySelector(".term");
     if (!pre) { pre = document.createElement("pre"); pre.className = "term serial"; host.appendChild(pre); }
     this.pre = pre;
-    pre.style.fontSize = this.fontSize + "px";
-    pre.classList.toggle("ssh", this.cols !== 80);
+    this.pre.style.fontSize = this.fontSize + "px";
+    this.pre.classList.toggle("ssh", this.cols !== 80);
+    this._applyHighlightVars();
     var self = this;
     this._scrollBound = function () {
       if (!self.onScroll) return;
@@ -79,9 +200,31 @@
   }
   FallbackTerminal.prototype.className = function () { return this.cols === 80 ? "term serial" : "term ssh"; };
   FallbackTerminal.prototype.reset = function () {
-    this.lines = [""]; this.row = 0; this.col = 0; this.rawBuf = ""; this.pending = "";
+    this.lines = [""]; this.lineFg = [""]; this.curFg = ""; this.row = 0; this.col = 0; this.rawBuf = ""; this.pending = ""; this._lastOut = null;
     this.altSaved = null; this.decCkm = false; this.bracketedPaste = false;
     this.autoScroll = true;
+    this.render();
+  };
+  FallbackTerminal.prototype._applyHighlightVars = function () {
+    if (!this.pre) return;
+    try {
+      this.pre.style.setProperty("--term-hl-error", this._hlColors.error);
+      this.pre.style.setProperty("--term-hl-warn", this._hlColors.warn);
+    } catch (e) {}
+  };
+  FallbackTerminal.prototype.setHighlight = function (on) {
+    on = on !== false;
+    if (this.highlight === on) return;
+    this.highlight = on;
+    this._lastOut = null;
+    this.render();
+  };
+  FallbackTerminal.prototype.refreshHighlightColors = function () {
+    var next = terminalHighlightColors();
+    if (next.error === this._hlColors.error && next.warn === this._hlColors.warn) return;
+    this._hlColors = next;
+    this._applyHighlightVars();
+    this._lastOut = null;
     this.render();
   };
   FallbackTerminal.prototype.appendRaw = function (text) {
@@ -100,7 +243,7 @@
     if (!mode || mode === this.mode) return;
     this.mode = mode;
     var raw = this.rawBuf;
-    this.lines = [""]; this.row = 0; this.col = 0; this.pending = ""; this.altSaved = null; this.decCkm = false; this.bracketedPaste = false;
+    this.lines = [""]; this.lineFg = [""]; this.curFg = ""; this.row = 0; this.col = 0; this.pending = ""; this.altSaved = null; this.decCkm = false; this.bracketedPaste = false;
     this._feedDisplay(transformText(raw, this.mode));
   };
   FallbackTerminal.prototype.setFontSize = function (px) {
@@ -178,7 +321,7 @@
         } else if (k === "(" || k === ")" || k === "*" || k === "+") {
           i += 2; continue;
         } else if (k === "M") { // reverse index
-          if (this.row > 0) this.row--; else this.lines.unshift("");
+          if (this.row > 0) this.row--; else { this.lines.unshift(""); this.lineFg.unshift(""); }
           i++; continue;
         } else if (k === "D") { this.newline(); i++; continue; }
         else if (k === "E") { this.col = 0; this.newline(); i++; continue; }
@@ -213,22 +356,23 @@
     arr[col] = ch;
     if (w === 2) arr[col + 1] = "\u200b";
     this.lines[this.row] = arr.join("").replace(/\u0000/g, "");
+    this.lineFg[this.row] = this.curFg || "";
   };
   FallbackTerminal.prototype.newline = function () {
     this.row++; this.col = 0;
-    if (this.row >= this.lines.length) this.lines.push("");
+    if (this.row >= this.lines.length) { this.lines.push(""); this.lineFg.push(this.curFg || ""); }
     if (this.lines.length > this.maxLines) {
       var drop = this.lines.length - this.maxLines;
-      this.lines.splice(0, drop); this.row = Math.max(0, this.row - drop);
+      this.lines.splice(0, drop); this.lineFg.splice(0, drop); this.row = Math.max(0, this.row - drop);
     }
   };
   FallbackTerminal.prototype.eraseLine = function (mode) {
     var line = this.lines[this.row] || "";
     if (mode === 1) this.lines[this.row] = new Array(this.col).fill(" ").join("") + line.slice(this.col);
-    else if (mode === 2) this.lines[this.row] = "";
+    else if (mode === 2) { this.lines[this.row] = ""; this.lineFg[this.row] = ""; }
     else this.lines[this.row] = line.slice(0, this.col);
   };
-  FallbackTerminal.prototype.saveCursor = function () { this.saved = { row: this.row, col: this.col, lines: this.lines.slice() }; };
+  FallbackTerminal.prototype.saveCursor = function () { this.saved = { row: this.row, col: this.col, lines: this.lines.slice(), lineFg: this.lineFg.slice() }; };
   FallbackTerminal.prototype.restoreCursor = function () { if (this.saved) { this.row = Math.min(this.saved.row, this.lines.length - 1); this.col = this.saved.col; } };
   FallbackTerminal.prototype.csi = function (finalCh, p, priv) {
     var a = function (idx, def) { return (p[idx] == null || isNaN(p[idx]) || p[idx] <= 0) ? def : p[idx]; };
@@ -240,8 +384,8 @@
           if (v === 1) self.decCkm = on;
           else if (v === 2004) self.bracketedPaste = on;
           else if (v === 1049) {
-            if (on) { self.altSaved = { lines: self.lines, row: self.row, col: self.col }; self.lines = [""]; self.row = 0; self.col = 0; }
-            else if (self.altSaved) { self.lines = self.altSaved.lines; self.row = self.altSaved.row; self.col = self.altSaved.col; self.altSaved = null; }
+            if (on) { self.altSaved = { lines: self.lines, lineFg: self.lineFg, row: self.row, col: self.col }; self.lines = [""]; self.lineFg = [""]; self.curFg = ""; self.row = 0; self.col = 0; }
+            else if (self.altSaved) { self.lines = self.altSaved.lines; self.lineFg = self.altSaved.lineFg; self.row = self.altSaved.row; self.col = self.altSaved.col; self.altSaved = null; }
           }
         });
       }
@@ -258,27 +402,27 @@
       case "H": case "f": {
         var tr = a(0, 1), tc = a(1, 1);
         if (tr > this.rows || tc > this.cols) break;
-        while (this.lines.length < tr) this.lines.push("");
+        while (this.lines.length < tr) { this.lines.push(""); this.lineFg.push(this.curFg || ""); }
         this.row = tr - 1;
         this.col = tc - 1;
         break;
       }
-      case "d": this.row = Math.min(Math.max(0, a(0, 1) - 1), Math.max(this.lines.length - 1, a(0, 1) - 1)); while (this.row >= this.lines.length) this.lines.push(""); break;
+      case "d": this.row = Math.min(Math.max(0, a(0, 1) - 1), Math.max(this.lines.length - 1, a(0, 1) - 1)); while (this.row >= this.lines.length) { this.lines.push(""); this.lineFg.push(this.curFg || ""); } break;
       case "J":
         var jm = p[0] || 0;
-        if (jm === 2 || jm === 3) { this.lines = [""]; this.row = 0; this.col = 0; }
-        else if (jm === 0) { this.eraseLine(0); this.lines = this.lines.slice(0, this.row + 1); }
-        else if (jm === 1) { for (var r = 0; r < this.row; r++) this.lines[r] = ""; this.eraseLine(1); }
+        if (jm === 2 || jm === 3) { this.lines = [""]; this.lineFg = [""]; this.row = 0; this.col = 0; }
+        else if (jm === 0) { this.eraseLine(0); this.lines = this.lines.slice(0, this.row + 1); this.lineFg = this.lineFg.slice(0, this.row + 1); }
+        else if (jm === 1) { for (var r = 0; r < this.row; r++) { this.lines[r] = ""; this.lineFg[r] = ""; } this.eraseLine(1); }
         break;
       case "K": this.eraseLine(p[0] || 0); break;
       case "L": {
-        var n = a(0, 1); while (n-- > 0) this.lines.splice(this.row, 0, "");
-        if (this.lines.length > this.maxLines) this.lines.length = this.maxLines;
+        var n = a(0, 1); while (n-- > 0) { this.lines.splice(this.row, 0, ""); this.lineFg.splice(this.row, 0, this.curFg || ""); }
+        if (this.lines.length > this.maxLines) { this.lines.length = this.maxLines; this.lineFg.length = this.maxLines; }
         break;
       }
       case "M": {
-        var m = a(0, 1); while (m-- > 0 && this.row < this.lines.length) this.lines.splice(this.row, 1);
-        if (this.row >= this.lines.length) this.lines.push("");
+        var m = a(0, 1); while (m-- > 0 && this.row < this.lines.length) { this.lines.splice(this.row, 1); this.lineFg.splice(this.row, 1); }
+        if (this.row >= this.lines.length) { this.lines.push(""); this.lineFg.push(this.curFg || ""); }
         break;
       }
       case "P": {
@@ -298,12 +442,56 @@
         this.lines[this.row] = xl.slice(0, this.col) + new Array(xn + 1).join(" ") + xl.slice(this.col + xn);
         break;
       }
+      case "m": {
+        var vals = p && p.length ? p : [0];
+        for (var k = 0; k < vals.length; k++) {
+          var v = vals[k] || 0;
+          if (v === 0 || v === 39) { this.curFg = ""; }
+          else if (v === 38 && vals[k + 1] === 2 && k + 4 < vals.length) {
+            var rr = Math.max(0, Math.min(255, vals[k + 2] || 0));
+            var gg = Math.max(0, Math.min(255, vals[k + 3] || 0));
+            var bb = Math.max(0, Math.min(255, vals[k + 4] || 0));
+            this.curFg = "rgb(" + rr + ", " + gg + ", " + bb + ")";
+            k += 4;
+          } else if (v === 38 && vals[k + 1] === 5 && k + 2 < vals.length) {
+            this.curFg = "";
+            k += 2;
+          }
+        }
+        break;
+      }
       default: break;
     }
   };
   FallbackTerminal.prototype.render = function () {
-    var out = this.lines.map(function (l) { return l.replace(/\s+$/, ""); }).join("\n");
-    if (out !== this._lastOut) { this.pre.textContent = out; this._lastOut = out; }
+    var shown = this.lines.map(function (l) { return l.replace(/\s+$/, ""); });
+    var out = shown.join("\n");
+    var hasColor = false;
+    for (var ci = 0; ci < this.lineFg.length; ci++) { if (this.lineFg[ci]) { hasColor = true; break; } }
+    var key = (this.highlight ? "hl1" : "hl0") + (hasColor ? "c1" : "c0") + "\u0000" + this.lineFg.join("|") + "\u0000" + out;
+    if (key !== this._lastOut) {
+      this._lastOut = key;
+      if (this.highlight || hasColor) {
+        var frag = document.createDocumentFragment();
+        for (var i = 0; i < shown.length; i++) {
+          var cls = highlightLevel(shown[i]);
+          var col = cls ? "" : (this.lineFg[i] || "");
+          if (cls || col) {
+            var span = document.createElement("span");
+            span.className = "term-line" + (cls ? " term-hl-" + cls : "");
+            if (col) span.style.color = col;
+            span.textContent = shown[i];
+            frag.appendChild(span);
+          } else {
+            frag.appendChild(document.createTextNode(shown[i]));
+          }
+          if (i < shown.length - 1) frag.appendChild(document.createTextNode("\n"));
+        }
+        this.pre.replaceChildren(frag);
+      } else {
+        this.pre.textContent = out;
+      }
+    }
     if (this.autoScroll) this.scrollBottom();
     if (this.onCursor) this.onCursor(this.getCursor());
   };
@@ -321,6 +509,7 @@
   FallbackTerminal.prototype.focus = function () { try { this.host.focus(); } catch (e) {} };
   FallbackTerminal.prototype.find = function (q) {
     if (!q) return { count: 0, index: -1 };
+    var self = this;
     var hits = [];
     for (var i = 0; i < this.lines.length; i++) {
       var idx = 0, line = this.lines[i];
@@ -337,10 +526,22 @@
     this.host.scrollTop = Math.max(0, h.row * lh - this.host.clientHeight / 3);
     if (this.onScroll) this.onScroll(false);
     try {
-      var node = this.pre.firstChild;
-      if (node && node.nodeType === 3) {
-        var off = 0; for (var r = 0; r < h.row; r++) off += this.lines[r].replace(/\s+$/, "").length + 1;
-        var range = document.createRange(); range.setStart(node, off + h.col); range.setEnd(node, Math.min(node.length, off + h.col + q.length));
+      var off = 0; for (var r = 0; r < h.row; r++) off += this.lines[r].replace(/\s+$/, "").length + 1;
+      var startOff = off + h.col, endOff = startOff + q.length;
+      var locate = function (abs) {
+        var walker = document.createTreeWalker(self.pre, NodeFilter.SHOW_TEXT, null, false);
+        var node, pos = 0, last = null;
+        while ((node = walker.nextNode())) {
+          last = node;
+          var len = node.nodeValue.length;
+          if (abs <= pos + len) return { node: node, off: Math.max(0, abs - pos) };
+          pos += len;
+        }
+        return last ? { node: last, off: last.nodeValue.length } : null;
+      };
+      var a = locate(startOff), b = locate(endOff);
+      if (a && b) {
+        var range = document.createRange(); range.setStart(a.node, a.off); range.setEnd(b.node, b.off);
         var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
       }
     } catch (e) {}
@@ -437,6 +638,10 @@
     this._viewportScrollBound = null; this._viewportWheelBound = null;
     this._viewportPointerDownBound = null; this._viewportPointerUpBound = null; this._viewportTouchBound = null;
     this._pointerOnScrollbar = false; this._pointerHitBottom = false; this._pointerUpTimer = 0; this._syncingBuffer = false;
+    this.highlight = opts.highlight !== false;
+    this._hlColors = terminalHighlightColors();
+    this._hlDecos = [];
+    this._hlLastLineMarker = null;
     var pre = host.querySelector(".term"); if (pre) pre.style.display = "none";
     var box = document.createElement("div"); box.className = "xterm-host"; host.appendChild(box);
     this.box = box;
@@ -698,8 +903,116 @@
     this.scrollBottom();
     if (this.onScroll) this.onScroll(true);
   };
+  XtermAdapter.prototype._clearHighlights = function () {
+    var list = this._hlDecos || [];
+    for (var i = 0; i < list.length; i++) {
+      try { if (list[i].deco) list[i].deco.dispose(); } catch (e) {}
+      try { if (list[i].marker) list[i].marker.dispose(); } catch (e) {}
+    }
+    this._hlDecos = [];
+    try { if (this._hlLastLineMarker) this._hlLastLineMarker.dispose(); } catch (e) {}
+    this._hlLastLineMarker = null;
+  };
+  XtermAdapter.prototype.setHighlight = function (on) {
+    on = on !== false;
+    if (this.highlight === on) return;
+    this.highlight = on;
+    this._clearHighlights();
+    if (on && !this._disposed) this._scanHighlights();
+  };
+  XtermAdapter.prototype.refreshHighlightColors = function () {
+    var next = terminalHighlightColors();
+    if (next.error === this._hlColors.error && next.warn === this._hlColors.warn) return;
+    this._hlColors = next;
+    if (!this.highlight || this._disposed) return;
+    this._clearHighlights();
+    this._scanHighlights();
+  };
+  XtermAdapter.prototype._rebuildHighlights = function () {
+    this._clearHighlights();
+    if (this.highlight && !this._disposed) this._scanHighlights();
+  };
+  // 扫描当前活动缓冲区里从上次扫到的最后一行到光标行的日志，按逻辑行（含换行折行）
+  // 给 error/fail 行加红色、warning 行加黄色顶层 decoration；只维护必要行的 marker，增量 O(新增行)。
+  XtermAdapter.prototype._scanHighlights = function () {
+    if (!this.highlight || this._disposed || !this.term) return;
+    if (typeof this.term.registerMarker !== "function" || typeof this.term.registerDecoration !== "function") return;
+    var b;
+    try { b = this.term.buffer.active; } catch (e) { return; }
+    if (!b || typeof b.getLine !== "function") return;
+    var total = b.length || 0;
+    if (!total) return;
+    var cursorAbs = (b.baseY || 0) + (b.cursorY || 0);
+    var end = Math.min(total - 1, cursorAbs);
+    if (end < 0) return;
+    var term = this.term, self = this;
+    var colors = this._hlColors || terminalHighlightColors();
+    var dropRec = function (rec) {
+      if (!rec) return;
+      try { if (rec.deco) rec.deco.dispose(); } catch (e) {}
+      try { if (rec.marker) rec.marker.dispose(); } catch (e) {}
+    };
+    var byLine = {}, i, rec, ln;
+    for (i = 0; i < this._hlDecos.length; i++) {
+      rec = this._hlDecos[i];
+      ln = rec.marker ? rec.marker.line : -1;
+      if (ln >= 0 && ln < total && !byLine[ln]) byLine[ln] = rec;
+      else dropRec(rec);
+    }
+    var lastLine = this._hlLastLineMarker ? this._hlLastLineMarker.line : -1;
+    var start = 0;
+    if (lastLine >= 0 && lastLine <= end) start = lastLine;
+    else if (lastLine > end) start = 0;
+    // 若起点落在折行中间，回到该逻辑行首行。
+    while (start > 0) {
+      var sl = b.getLine(start);
+      if (!sl || !sl.isWrapped) break;
+      start--;
+    }
+    var r, old, cls;
+    while (start <= end) {
+      var line = b.getLine(start);
+      if (!line) break;
+      var text = line.translateToString(true);
+      var j = start;
+      while (j + 1 <= end) {
+        var next = b.getLine(j + 1);
+        if (!next || !next.isWrapped) break;
+        j++;
+        text += next.translateToString(true);
+      }
+      cls = highlightLevel(text);
+      for (r = start; r <= j; r++) {
+        old = byLine[r];
+        if (old && old.cls === cls) continue;
+        if (old) { dropRec(old); delete byLine[r]; }
+        if (cls) {
+          try {
+            var marker = term.registerMarker(r - cursorAbs);
+            var deco = marker && term.registerDecoration({
+              marker: marker, x: 0, width: Math.max(1, self.cols || term.cols || 80),
+              foregroundColor: colors[cls], layer: "top"
+            });
+            if (deco) byLine[r] = { cls: cls, marker: marker, deco: deco };
+            else if (marker) marker.dispose();
+          } catch (e) {}
+        }
+      }
+      start = j + 1;
+    }
+    var nextList = [];
+    Object.keys(byLine).forEach(function (k) { nextList.push(byLine[k]); });
+    this._hlDecos = nextList;
+    try { if (this._hlLastLineMarker) this._hlLastLineMarker.dispose(); } catch (e) {}
+    this._hlLastLineMarker = null;
+    try {
+      var lm = term.registerMarker(end - cursorAbs);
+      if (lm) this._hlLastLineMarker = lm;
+    } catch (e) {}
+  };
   XtermAdapter.prototype.reset = function () {
     this.rawBuf = ""; this.autoScroll = true; this._stickUntil = 0;
+    this._clearHighlights();
     try { this.term.reset(); this.term.clear(); } catch (e) {}
   };
   XtermAdapter.prototype.feed = function (text, noCapture, suppressInput) {
@@ -709,6 +1022,7 @@
     var self = this;
     var afterWrite = function () {
       if (self.autoScroll) self.scrollBottom();
+      if (self.highlight) self._scanHighlights();
     };
     if (suppressInput) {
       this._suppressDepth++;
@@ -740,10 +1054,15 @@
     this.mode = mode;
     var raw = this.rawBuf;
     var self = this;
+    this._clearHighlights();
     this._suppressDepth++;
     try {
       this.term.reset(); this.term.clear();
-      this.term.write(transformText(raw, mode), function () { if (self._suppressDepth > 0) self._suppressDepth--; });
+      this.term.write(transformText(raw, mode), function () {
+        if (self._suppressDepth > 0) self._suppressDepth--;
+        if (self.autoScroll) self.scrollBottom();
+        if (self.highlight) self._scanHighlights();
+      });
     } catch (e) {
       if (this._suppressDepth > 0) this._suppressDepth--;
     }
@@ -778,6 +1097,7 @@
       try { this.term.resize(this.cols, this.rows); } catch (e) {}
       this._resizing = false;
       this._bindViewportEvents();
+      if (this.highlight) this._rebuildHighlights();
     }
     if (stick) {
       this.autoScroll = true;
@@ -824,6 +1144,7 @@
   };
   XtermAdapter.prototype.dispose = function () {
     this._disposed = true;
+    this._clearHighlights();
     if (this._refreshTimer) { clearTimeout(this._refreshTimer); this._refreshTimer = 0; }
     if (this._pointerUpTimer) { clearTimeout(this._pointerUpTimer); this._pointerUpTimer = 0; }
     try {
@@ -877,6 +1198,7 @@
 
   SB.Term = {
     FallbackTerminal: FallbackTerminal, XtermAdapter: XtermAdapter, create: create, preloadXterm: preloadXterm,
-    keyEventToBytes: keyEventToBytes, transformText: transformText
+    keyEventToBytes: keyEventToBytes, transformText: transformText, highlightLevel: highlightLevel,
+    agentInputColor: agentInputColor, agentTagSgr: agentTagSgr, tintTerminalText: tintTerminalText
   };
 })();

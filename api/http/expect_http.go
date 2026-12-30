@@ -280,6 +280,7 @@ func (s *Server) handleExpect(w http.ResponseWriter, r *http.Request) {
 	defer s.expectCount.Add(-1)
 	ch.BeginTask()
 	defer ch.EndTask()
+	s.recordChannelInput(ch, r, m)
 
 	req := wait.ExpectRequest{Steps: steps, TimeoutMs: timeoutMs, HasSince: hasSince, Since: reqSince, Epoch: reqEpoch}
 	resp, cerr, serr, alive := wait.RunExpect(r.Context(), ch, name, req)

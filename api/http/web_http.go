@@ -410,6 +410,14 @@ func (s *Server) handleUISettings(w http.ResponseWriter, r *http.Request) {
 		}
 		patch["auto_bottom_idle_seconds"] = int(f)
 	}
+	if v, exists := m["log_highlight"]; exists {
+		b, ok := v.(bool)
+		if !ok {
+			WriteError(w, http.StatusBadRequest, "invalid log_highlight")
+			return
+		}
+		patch["log_highlight"] = b
+	}
 	if v, exists := m["macros"]; exists {
 		clean, ok := cleanMacros(v)
 		if !ok {

@@ -230,6 +230,8 @@
 
 **`GET /agent/state`**：probe + 按钮摘要 + `log_bytes`。
 
+**`GET /agent/context`**：一次拿齐 AI 当前上下文（只读，不移动 mark、不清视图）：probe + 按钮 + `log`（`epoch`/`cursor`/`view_bytes`/`cap`/`truncated`/`dropped`/`has_mark`/`mark`）+ `recent`（`lines`/`text`/`line_count`/`total_lines`/`truncated`/`last_line`/`last_nonempty_line`）。`recent` 是已按通道编码解码、去掉 ANSI/OSC/C0 控制符、处理退格并统一换行的当前可见串口文本尾部；`lines` 取 1–200（默认 40）。`cursor` 可直接用作后续 `/log?since=<cursor>&epoch=<epoch>` 增量读取起点。
+
 **`GET /log/download`**：把 ring 存成文件；默认去 ANSI；`?raw=1` 原样。
 
 注：查通道状态
@@ -240,6 +242,9 @@
 
 注：探测终端态
 {{CURL}} -s "{{BASE}}/agent/probe?board=<板名>"
+
+注：一次拿齐终端态 + 最近可见串口文本 + 日志游标（默认最近 40 行，可改 `lines=1..200`）
+{{CURL}} -s "{{BASE}}/agent/context?board=<板名>&lines=40"
 
 ### 3.9 POST `/channel/configure` — 通道配置
 
@@ -293,7 +298,7 @@
 人类在网页会话顶条点击「暂停 Agent」时，前端调用 `POST /agent/pause`（`{board|link}`；按当前通道开始或重置倒计时，时长取配置 `agent.pause_seconds`，1–3600 秒，默认 10 秒）。**暂停是人的临时优先权，不修改 `agent_lock`**：
 
 - **拦截行为**：暂停期间该通道（不影响其它通道）的 Agent 写/控制请求——`/command` `/command_block` `/agent/exec` `/send_keys` `/expect` `/write`（带 SID）、`/send_file` `/action`、`/log/clear` `/reconnect` `/serial/*` `/channel/configure` `/link/configure` `/log/disk` `/resize` 等——直接返回 **423**，响应含 `error:"agent_paused"`、`paused:true`、`message:"当前人在使用，暂停一会儿，还有 N 秒可以继续使用"`、`remaining_ms`、`remaining_seconds`、`retry_after_seconds`、`duration_seconds`，并带 `Retry-After` 响应头；请求**不会进入 cmdq**，可等待 `retry_after_seconds` 后重试。
-- **不拦截**：只读接口（`/status` `/log` `/agent/log` `/agent/probe` `/agent/state` `/channel/stats` `/events` `/wait` 等）、网页人工操作（前端请求带 `X-Human-UI: 1` 或旧版 `web-` 前缀 SID，后端放行）、无 SID 的 `/write`、`/ws/log` 键入与入站 SSH。`/agent/pause` 本身也不受暂停拦截；倒计时到期自动恢复，再次点击重新计时。
+- **不拦截**：只读接口（`/status` `/log` `/agent/log` `/agent/probe` `/agent/state` `/agent/context` `/channel/stats` `/events` `/wait` 等）、网页人工操作（前端请求带 `X-Human-UI: 1` 或旧版 `web-` 前缀 SID，后端放行）、无 SID 的 `/write`、`/ws/log` 键入与入站 SSH。`/agent/pause` 本身也不受暂停拦截；倒计时到期自动恢复，再次点击重新计时。
 - **查询**：`GET /status?board=<名>` → `agent_pause`（未暂停 `null`；暂停中 `{paused:true, remaining_ms, remaining_seconds, retry_after_seconds, duration_seconds, until}`）。
 
 ### 3.12 SSH-Link 换键与配置
@@ -565,7 +570,7 @@ booti ${kernel_addr_r} ${ramdisk_addr_r}:${SIZE} ${fdt_addr_r}
 |------|------|------|
 | GET | `/agent-help` `/agent-help/<名>` | 本手册 / 单板命令（`/docs` `/help` 是兼容别名，Agent 只用 `/agent-help`） |
 | GET | `/api/help` `/operations` | JSON operations |
-| GET | `/status?view=agent` `/agent/scan` `/agent/probe` | 状态 / 扫描 / 终端态 |
+| GET | `/status?view=agent` `/agent/scan` `/agent/probe` `/agent/context` | 状态 / 扫描 / 终端态 / 最近可见输出上下文 |
 | POST | `/command` | 异步下发 |
 | POST | `/command_block` `/agent/exec` | 短阻塞 / 标记阻塞 |
 | GET | `/log` | 读 ring |

@@ -149,6 +149,7 @@
       stop_1: "1 位", stop_1_5: "1.5 位", stop_2: "2 位", bits_n: "{n} 位",
       nav_same: "当前窗口", nav_blank: "新标签页", nav_browser: "浏览器窗口",
       auto_bottom_idle_seconds: "终端空闲自动回底", auto_bottom_idle_off: "关闭", auto_bottom_idle_15s: "15 秒", auto_bottom_idle_30s: "30 秒", auto_bottom_idle_1m: "1 分钟", auto_bottom_idle_2m: "2 分钟", auto_bottom_idle_5m: "5 分钟",
+      log_highlight: "错误/警告日志高亮", log_highlight_help: "开启后，输出中包含 error/fail 的整行标红，包含 warning 的整行标黄；仅影响网页终端显示，不改原始日志", cfg_hl_on: "开启", cfg_hl_off: "关闭",
       no_relays: "未配置继电器，请先到“继电器”页添加",
       paste: "粘贴", stty_shell_only_title: "仅 shell 状态可用（当前探测状态: {state}）", stty_shell_only: "仅 shell 状态可发送 stty sane",
       tool_channel: "通道", tool_log: "日志", tool_view: "视图", term_wrap_title: "终端（流式输入）：键盘按键即时发送，Enter 发送回车",
@@ -299,7 +300,7 @@
       "port_optional": "留空（不設定）", "port_fallback": "留空（回退 port）", "serial_kind_onboard": "板載序列埠 {n}", "serial_kind_usb": "USB 轉序列埠 {n}", "serial_kind_acm": "USB 虛擬序列埠 {n}",
       "serial_kind_pts": "偽終端 PTY {n}", "serial_kind_console": "控制台序列埠 {n}", "serial_kind_com": "Windows 序列埠 {n}", "parity_none": "無校驗", "parity_even": "偶校驗", "parity_odd": "奇校驗",
       "parity_mark": "Mark 校驗", "parity_space": "Space 校驗", "flow_none": "無流控", "flow_rtscts": "RTS/CTS 硬體流控", "flow_xonxoff": "軟體 XON/XOFF", "stop_1": "1 位", "stop_1_5": "1.5 位",
-      "stop_2": "2 位", "bits_n": "{n} 位", "nav_same": "當前視窗", "nav_blank": "新標籤頁", "nav_browser": "瀏覽器視窗", "auto_bottom_idle_seconds": "終端閒置自動回底", "auto_bottom_idle_off": "關閉", "auto_bottom_idle_15s": "15 秒", "auto_bottom_idle_30s": "30 秒", "auto_bottom_idle_1m": "1 分鐘", "auto_bottom_idle_2m": "2 分鐘", "auto_bottom_idle_5m": "5 分鐘", "no_relays": "未配置繼電器，請先到“繼電器”頁新增", "paste": "貼上",
+      "stop_2": "2 位", "bits_n": "{n} 位", "nav_same": "當前視窗", "nav_blank": "新標籤頁", "nav_browser": "瀏覽器視窗", "auto_bottom_idle_seconds": "終端閒置自動回底", "auto_bottom_idle_off": "關閉", "auto_bottom_idle_15s": "15 秒", "auto_bottom_idle_30s": "30 秒", "auto_bottom_idle_1m": "1 分鐘", "auto_bottom_idle_2m": "2 分鐘", "auto_bottom_idle_5m": "5 分鐘", "log_highlight": "錯誤/警告日誌高亮", "log_highlight_help": "開啟後，輸出中包含 error/fail 的整行標紅，包含 warning 的整行標黃；僅影響網頁終端顯示，不改原始日誌", "cfg_hl_on": "開啟", "cfg_hl_off": "關閉", "no_relays": "未配置繼電器，請先到“繼電器”頁新增", "paste": "貼上",
       "stty_shell_only_title": "僅 shell 狀態可用（當前探測狀態: {state}）", "stty_shell_only": "僅 shell 狀態可傳送 stty sane", "tool_channel": "通道", "tool_log": "日誌", "tool_view": "檢視",
       "term_wrap_title": "終端（流式輸入）：鍵盤按鍵即時傳送，Enter 傳送回車", "cmd_empty": "命令不能為空", "cmd_locked": "通道被 Agent 鎖佔用：{sid}，剩餘 {ms}", "search_fields": "搜尋欄位…",
       "json_syntax_error": "JSON 語法錯誤: {err}", "macros_help": "JSON 陣列", "macros_invalid_json": "宏配置不是合法 JSON，需要陣列格式", "feedback_kind_msg": "訊息", "feedback_kind_advice": "建議",
@@ -460,6 +461,7 @@
       stop_1: "1 bit", stop_1_5: "1.5 bits", stop_2: "2 bits", bits_n: "{n} bits",
       nav_same: "Same window", nav_blank: "New tab", nav_browser: "Browser window",
       auto_bottom_idle_seconds: "Terminal idle auto-bottom", auto_bottom_idle_off: "Off", auto_bottom_idle_15s: "15 seconds", auto_bottom_idle_30s: "30 seconds", auto_bottom_idle_1m: "1 minute", auto_bottom_idle_2m: "2 minutes", auto_bottom_idle_5m: "5 minutes",
+      log_highlight: "Highlight error/warning lines", log_highlight_help: "Color entire lines red when they contain error/fail and yellow when they contain warning; affects only the web terminal display, not raw logs", cfg_hl_on: "On", cfg_hl_off: "Off",
       no_relays: "No relays configured. Add one on the Relays page first",
       paste: "Paste", stty_shell_only_title: "Shell state only (current probe state: {state})", stty_shell_only: "stty sane is allowed only in shell state",
       tool_channel: "Channel", tool_log: "Log", tool_view: "View", term_wrap_title: "Terminal (live stream): each key is sent immediately; Enter sends CR",
@@ -482,9 +484,9 @@
   };
 
   var state = {
-    ui: { theme: "aurora", lang: "zh-CN", nav_open: "same", density: "comfortable", auto_bottom_idle_seconds: 60, macros: [] },
+    ui: { theme: "aurora", lang: "zh-CN", nav_open: "same", density: "comfortable", auto_bottom_idle_seconds: 60, log_highlight: true, macros: [] },
     themes: ["aurora"], themeNames: {}, schema: null, status: null, agentState: null, current: null,
-    ws: null, wsState: "connecting", wsStateKey: "connecting", epoch: 0, total: 0,
+    ws: null, wsState: "connecting", wsStateKey: "connecting", epoch: 0, total: 0, activeTag: null,
     pollTimer: null, reconnectTimer: null, reconnectAttempt: 0, term: null, xtermTried: false, xtermReady: false,
     fontSize: parseInt(localStorage.getItem("sb_font") || "14", 10) || 14,
     displayMode: localStorage.getItem("sb_mode") || "raw",
@@ -1180,6 +1182,7 @@
     document.documentElement.lang = effLang;
     document.documentElement.dataset.density = state.ui.density || "comfortable";
     applyTheme(state.ui.theme || "aurora");
+    if (window.SB && SB.Dash && SB.Dash.applyHighlightSettings) SB.Dash.applyHighlightSettings();
     var ts = $("theme-select");
     if (ts && ts.options.length !== state.themes.length) {
       clear(ts);

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -103,6 +104,114 @@ func TestLogDefaultFullLinesChars(t *testing.T) {
 		if rec.Code != wantCode {
 			t.Fatalf("%s 应为 %d: %d %q", path, wantCode, rec.Code, rec.Body.String())
 		}
+	}
+}
+
+func TestLogTagsModeJSON(t *testing.T) {
+	s, mgr := newLogTestServer(t, nil)
+	ch, _ := mgr.SerialChannel("A")
+	if id := ch.RecordInput(bridge.InputKindAgent); id != 1 {
+		t.Fatalf("agent id=%d", id)
+	}
+	ch.Ring().Append([]byte("A1\n"))
+	ch.RecordInput(bridge.InputKindHuman)
+	ch.Ring().Append([]byte("H1\n"))
+	if id := ch.RecordInput(bridge.InputKindAgent); id != 2 {
+		t.Fatalf("agent id=%d", id)
+	}
+	ch.Ring().Append([]byte("A2\n"))
+	h := s.Handler()
+
+	// 默认模式保持原文 text/plain，不受标签影响。
+	if rec := rawReq(t, h, "GET", "/log?board=A", ""); rec.Code != 200 || rec.Body.String() != "A1\nH1\nA2\n" {
+		t.Fatalf("raw log = %d %q", rec.Code, rec.Body.String())
+	}
+
+	rec := rawReq(t, h, "GET", "/log?board=A&chars=5&tags=1", "")
+	if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Type"), "application/json") {
+		t.Fatalf("tags JSON = %d %q %v", rec.Code, rec.Body.String(), rec.Header())
+	}
+	var out struct {
+		OK        bool              `json:"ok"`
+		Epoch     uint32            `json:"epoch"`
+		EpochOK   bool              `json:"epoch_ok"`
+		Total     uint64            `json:"total"`
+		Start     uint64            `json:"start"`
+		Bytes     string            `json:"bytes"`
+		Tags      []bridge.InputTag `json:"tags"`
+		Truncated bool              `json:"truncated"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if !out.OK || !out.EpochOK || out.Epoch != 0 || out.Total != 9 || out.Start != 4 ||
+		out.Bytes != base64.StdEncoding.EncodeToString([]byte("1\nA2\n")) || out.Truncated {
+		t.Fatalf("JSON payload = %+v", out)
+	}
+	if len(out.Tags) != 2 || out.Tags[0].Kind != bridge.InputKindHuman || out.Tags[0].Offset != 3 ||
+		out.Tags[1].Kind != bridge.InputKindAgent || out.Tags[1].ID != 2 || out.Tags[1].Offset != 6 {
+		t.Fatalf("tags = %+v", out.Tags)
+	}
+
+	rec = rawReq(t, h, "GET", "/log?board=A&since=6&epoch=0&tags=1", "")
+	if rec.Code != 200 {
+		t.Fatalf("incremental tags JSON = %d %q", rec.Code, rec.Body.String())
+	}
+	out.Tags = nil
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatalf("decode incremental: %v", err)
+	}
+	if out.Start != 6 || out.Total != 9 || out.Bytes != base64.StdEncoding.EncodeToString([]byte("A2\n")) || len(out.Tags) != 1 || out.Tags[0].ID != 2 {
+		t.Fatalf("incremental payload = %+v", out)
+	}
+	// tags=0 不应触发 JSON 模式。
+	if rec := rawReq(t, h, "GET", "/log?board=A&tags=0", ""); rec.Code != 200 || rec.Body.String() != "A1\nH1\nA2\n" {
+		t.Fatalf("tags=0 = %d %q", rec.Code, rec.Body.String())
+	}
+}
+
+func TestWriteRecordsAgentAndHumanInputTags(t *testing.T) {
+	s, mgr := newLogTestServer(t, nil)
+	ch, _ := mgr.SerialChannel("A")
+	h := s.Handler()
+	post := func(body, sid, human string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("POST", "/write", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		if sid != "" {
+			req.Header.Set("X-Agent-Session", sid)
+		}
+		if human != "" {
+			req.Header.Set("X-Human-UI", human)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+
+	if rec := post(`{"board":"A","data":"x"}`, "ag-1", ""); rec.Code != http.StatusAccepted {
+		t.Fatalf("agent /write = %d %q", rec.Code, rec.Body.String())
+	}
+	ch.Ring().Append([]byte("out\n"))
+	if rec := post(`{"board":"A","data":"y"}`, "web-1", "1"); rec.Code != http.StatusAccepted {
+		t.Fatalf("human /write = %d %q", rec.Code, rec.Body.String())
+	}
+	ch.Ring().Append([]byte("human\n"))
+	if rec := post(`{"board":"A","data":"z"}`, "ag-2", ""); rec.Code != http.StatusAccepted {
+		t.Fatalf("second agent /write = %d %q", rec.Code, rec.Body.String())
+	}
+
+	tags := ch.InputTagsRange(0, ch.Ring().Total())
+	if len(tags) != 3 {
+		t.Fatalf("tags = %+v", tags)
+	}
+	if tags[0].Kind != bridge.InputKindAgent || tags[0].ID != 1 || tags[0].Offset != 0 {
+		t.Fatalf("tags[0] = %+v", tags[0])
+	}
+	if tags[1].Kind != bridge.InputKindHuman || tags[1].Offset != 4 {
+		t.Fatalf("tags[1] = %+v", tags[1])
+	}
+	if tags[2].Kind != bridge.InputKindAgent || tags[2].ID != 2 || tags[2].Offset != 10 {
+		t.Fatalf("tags[2] = %+v", tags[2])
 	}
 }
 

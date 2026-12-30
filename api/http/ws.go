@@ -5,6 +5,7 @@ import (
 	"crypto/sha1"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -122,6 +123,42 @@ func (w *wsWriter) sendData(p []byte) bool {
 	}
 }
 
+// sendBatch 原子地把一组按顺序排列的数据帧（BINARY/TEXT 混排）入队：
+// 待发字节超过 256KiB 时整批拒绝，调用方跳过本轮且不推进游标，避免半批发送导致下一轮重复。
+func (w *wsWriter) sendBatch(frames []wsFrame) bool {
+	if len(frames) == 0 {
+		return true
+	}
+	var total int64
+	for _, f := range frames {
+		total += int64(len(f.payload))
+	}
+	if w.pending.Load()+total > wsMaxPending {
+		return false
+	}
+	w.pending.Add(total)
+	for i, f := range frames {
+		select {
+		case w.data <- f:
+		case <-w.done:
+			w.pending.Add(-batchBytes(frames[i:]))
+			return false
+		case <-w.stop:
+			w.pending.Add(-batchBytes(frames[i:]))
+			return false
+		}
+	}
+	return true
+}
+
+func batchBytes(frames []wsFrame) int64 {
+	var n int64
+	for _, f := range frames {
+		n += int64(len(f.payload))
+	}
+	return n
+}
+
 func (w *wsWriter) enqueueCtrl(f wsFrame) bool {
 	select {
 	case w.ctrl <- f:
@@ -203,6 +240,8 @@ func (w *wsWriter) readLoop(ch *bridge.SerialChannel) {
 			return false
 		}
 		if len(data) > 0 {
+			// 网页键入/粘贴属于人工输入：恢复默认色并记输入边界。
+			ch.RecordInput(bridge.InputKindHuman)
 			// 大段粘贴可能瞬间超过 64KiB TX 队列；等待 TX 腾出空间后顺序入队，绝不静默丢弃。
 			_ = ch.WriteBytesWait(data, w.stop)
 		}
@@ -335,6 +374,7 @@ func (s *Server) handleWSLog(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	hasSince := q.Has("since")
 	hasEpoch := q.Has("epoch")
+	tagsMode := truthyParam(q.Get("tags"))
 	if hasSince != hasEpoch {
 		WriteError(w, http.StatusBadRequest, "since and epoch required together")
 		return
@@ -411,6 +451,45 @@ func (s *Server) handleWSLog(w http.ResponseWriter, r *http.Request) {
 	closeReason := ""
 	var cursor uint64
 	var connEpoch uint32
+	// sendChunk 在 tags=1 模式下把一段原始日志按输入来源标签切分：
+	// 先发 TEXT 帧 {"type":"input_tag",...}，再发该段 BINARY 字节；默认模式原样发 BINARY。
+	sendChunk := func(data []byte, start uint64) bool {
+		if len(data) == 0 {
+			return true
+		}
+		if !tagsMode {
+			return ws.sendData(data)
+		}
+		end := start + uint64(len(data))
+		tags := ch.InputTagsRange(start, end)
+		frames := make([]wsFrame, 0, 1+len(tags)*2)
+		pos := uint64(0)
+		flush := func(upto uint64) {
+			if upto <= pos {
+				return
+			}
+			frames = append(frames, wsFrame{opcode: wsOpBinary, payload: data[pos:upto]})
+			pos = upto
+		}
+		for _, tag := range tags {
+			p := uint64(0)
+			if tag.Offset > start {
+				p = tag.Offset - start
+			}
+			if p > uint64(len(data)) {
+				p = uint64(len(data))
+			}
+			if p > pos {
+				flush(p)
+			}
+			raw, _ := json.Marshal(map[string]any{
+				"type": "input_tag", "offset": tag.Offset, "id": tag.ID, "kind": tag.Kind,
+			})
+			frames = append(frames, wsFrame{opcode: wsOpText, payload: raw})
+		}
+		flush(uint64(len(data)))
+		return ws.sendBatch(frames)
+	}
 
 	if hasSince {
 		res, cerr := ch.LogCursor(since, wantEpoch)
@@ -424,7 +503,7 @@ func (s *Server) handleWSLog(w http.ResponseWriter, r *http.Request) {
 		default:
 			cursor, connEpoch = res.Total, res.Epoch
 			if len(res.Data) > 0 {
-				ws.sendData(res.Data)
+				_ = sendChunk(res.Data, since)
 			}
 		}
 	} else {
@@ -458,7 +537,7 @@ func (s *Server) handleWSLog(w http.ResponseWriter, r *http.Request) {
 				break loop
 			}
 			if len(res.Data) > 0 {
-				if ws.sendData(res.Data) {
+				if sendChunk(res.Data, cursor) {
 					cursor += uint64(len(res.Data))
 				} else {
 					// 背压：本轮跳过且不推进游标，稍候重试；期间若游标被覆盖，下一轮以 truncated 关闭。

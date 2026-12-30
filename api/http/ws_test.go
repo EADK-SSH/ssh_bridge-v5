@@ -16,6 +16,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"ssh-bridge-v5/core/bridge"
 )
 
 type wsTestClient struct {
@@ -160,6 +162,67 @@ func closeCodeOf(t *testing.T, payload []byte) (uint16, string) {
 		t.Fatalf("close 帧载荷不足 2 字节: %q", payload)
 	}
 	return binary.BigEndian.Uint16(payload[:2]), string(payload[2:])
+}
+
+func TestWSLogTagsModeInterleavesInputTagFrames(t *testing.T) {
+	s, mgr := newLogTestServer(t, nil)
+	ch, _ := mgr.SerialChannel("A")
+	if id := ch.RecordInput(bridge.InputKindAgent); id != 1 {
+		t.Fatalf("agent id=%d", id)
+	}
+	ch.Ring().Append([]byte("hello"))
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+
+	c, code, _, body := dialWS(t, srv.URL, "/ws/log?board=A&since=0&epoch=0&tags=1")
+	if code != 101 {
+		t.Fatalf("upgrade code=%d body=%s", code, body)
+	}
+	defer c.close()
+	expectInputTag := func(wantKind string, wantID uint64, wantOffset uint64) {
+		t.Helper()
+		op, payload, err := c.readFrame(2 * time.Second)
+		if err != nil || op != wsOpText {
+			t.Fatalf("tag frame: op=%d err=%v payload=%q", op, err, payload)
+		}
+		var msg struct {
+			Type   string `json:"type"`
+			Kind   string `json:"kind"`
+			ID     uint64 `json:"id"`
+			Offset uint64 `json:"offset"`
+		}
+		if err := json.Unmarshal(payload, &msg); err != nil {
+			t.Fatalf("tag JSON: %v (%q)", err, payload)
+		}
+		if msg.Type != "input_tag" || msg.Kind != wantKind || msg.ID != wantID || msg.Offset != wantOffset {
+			t.Fatalf("tag msg=%+v want kind=%s id=%d off=%d", msg, wantKind, wantID, wantOffset)
+		}
+	}
+	expectInputTag(bridge.InputKindAgent, 1, 0)
+	op, payload, err := c.readFrame(2 * time.Second)
+	if err != nil || op != wsOpBinary || string(payload) != "hello" {
+		t.Fatalf("history data: op=%d err=%v payload=%q", op, err, payload)
+	}
+
+	// 人工输入边界后输出：先推 human 标签再推字节。
+	ch.RecordInput(bridge.InputKindHuman)
+	ch.Ring().Append([]byte("human\n"))
+	expectInputTag(bridge.InputKindHuman, 0, 5)
+	op, payload, err = c.readFrame(2 * time.Second)
+	if err != nil || op != wsOpBinary || string(payload) != "human\n" {
+		t.Fatalf("human data: op=%d err=%v payload=%q", op, err, payload)
+	}
+
+	// 第二次 Agent 输入：ID 递增，颜色种子不同。
+	if id := ch.RecordInput(bridge.InputKindAgent); id != 2 {
+		t.Fatalf("second agent id=%d", id)
+	}
+	ch.Ring().Append([]byte("out2"))
+	expectInputTag(bridge.InputKindAgent, 2, 11)
+	op, payload, err = c.readFrame(2 * time.Second)
+	if err != nil || op != wsOpBinary || string(payload) != "out2" {
+		t.Fatalf("second agent data: op=%d err=%v payload=%q", op, err, payload)
+	}
 }
 
 func TestWSLogHandshakePushUplinkPingClose(t *testing.T) {

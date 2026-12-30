@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/http"
@@ -121,6 +122,7 @@ func (s *Server) handleLog(w http.ResponseWriter, r *http.Request) {
 	full := truthyParam(q.Get("full"))
 	linesSet := q.Has("lines")
 	charsVal, charsKey, charsSet := firstQuery(q, "chars", "n", "count", "tail")
+	tagsMode := truthyParam(q.Get("tags"))
 
 	if hasSince != hasEpoch {
 		WriteError(w, http.StatusBadRequest, "since and epoch required together")
@@ -148,6 +150,24 @@ func (s *Server) handleLog(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		setLogHeaders(w, res.Epoch, res.Total, res.Mark, res.HasMark, res.Truncated, res.Dropped, len(res.Data))
+		if tagsMode {
+			start := uint64(0)
+			if uint64(len(res.Data)) <= res.Total {
+				start = res.Total - uint64(len(res.Data))
+			}
+			WriteJSON(w, http.StatusOK, map[string]any{
+				"ok":        true,
+				"epoch":     res.Epoch,
+				"epoch_ok":  res.EpochOK,
+				"total":     res.Total,
+				"start":     start,
+				"truncated": res.Truncated,
+				"dropped":   res.Dropped,
+				"bytes":     base64.StdEncoding.EncodeToString(res.Data),
+				"tags":      ch.InputTagsRange(start, res.Total),
+			})
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(res.Data)
 		return
@@ -184,6 +204,24 @@ func (s *Server) handleLog(w http.ResponseWriter, r *http.Request) {
 		data = logbuf.TailBytes(data, charsN)
 	}
 	setLogHeaders(w, snap.Epoch, snap.Total, snap.Mark, snap.HasMark, false, 0, len(data))
+	if tagsMode {
+		start := uint64(0)
+		if uint64(len(data)) <= snap.Total {
+			start = snap.Total - uint64(len(data))
+		}
+		WriteJSON(w, http.StatusOK, map[string]any{
+			"ok":        true,
+			"epoch":     snap.Epoch,
+			"epoch_ok":  true,
+			"total":     snap.Total,
+			"start":     start,
+			"truncated": false,
+			"dropped":   uint64(0),
+			"bytes":     base64.StdEncoding.EncodeToString(data),
+			"tags":      ch.InputTagsRange(start, snap.Total),
+		})
+		return
+	}
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
 }

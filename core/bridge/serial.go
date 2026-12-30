@@ -87,6 +87,11 @@ type SerialChannel struct {
 
 	authFailures      atomic.Uint64
 	keepaliveFailures atomic.Uint64
+
+	// 输入来源标签（网页终端着色用；不进入日志字节，不影响 /log 原文与下载）。
+	tagMu          sync.Mutex
+	inputTags      []InputTag
+	nextInputTagID uint64
 }
 
 func newSerialChannel(spec SerialSpec, epoch uint32, provider common.SerialProvider, now func() time.Time, logDir string) *SerialChannel {

@@ -321,7 +321,7 @@ func (s *Server) registerRoutes() {
 		"bearer", "", s.handleChannelStats)
 
 	// S-3 日志完整面（设计文档 §2.4、§2.6、§2.8、§4.4.2）
-	s.op("log", "GET", "/log", "读取通道日志（默认视图/full=1/lines/chars/增量 since+epoch），附 X-Log-* 头",
+	s.op("log", "GET", "/log", "读取通道日志（默认视图/full=1/lines/chars/增量 since+epoch）；tags=1 返回 JSON（base64 字节 + 输入来源标签），附 X-Log-* 头",
 		"bearer", "", s.handleLog)
 	s.op("clear_log", "POST", "/log/clear", "软清通道日志默认视图（epoch+1，不清环字节/磁盘/mark）",
 		"bearer", "", s.handleLogClear)
@@ -333,7 +333,7 @@ func (s *Server) registerRoutes() {
 		"bearer", "", s.handleAgentMark)
 	s.op("log_disk", "POST", "/log/disk", "运行期开关通道磁盘日志（enabled 缺省 true；开启回填整环）",
 		"bearer", "", s.handleLogDisk)
-	s.op("ws_log", "GET", "/ws/log", "WebSocket 实时日志流（?board=&since=&epoch=；上行 TEXT/BINARY 帧写入通道）",
+	s.op("ws_log", "GET", "/ws/log", "WebSocket 实时日志流（?board=&since=&epoch=；上行 TEXT/BINARY 帧写入通道；tags=1 时先发 input_tag TEXT 再发 BINARY）",
 		"bearer", "", s.handleWSLog)
 
 	// S-4 M3 锁 / 探测 / 等待 / 序列 / 时间线 / 通道增删改
@@ -345,6 +345,8 @@ func (s *Server) registerRoutes() {
 		"bearer", "", s.handleAgentProbe)
 	s.op("agent_state", "GET", "/agent/state", "Agent 视图：全部通道或单通道探测 + 按钮摘要 + log_bytes",
 		"bearer", "", s.handleAgentState)
+	s.op("agent_context", "GET", "/agent/context", "AI 上下文快照：单通道探测 + 按钮 + 日志游标 + 已清洗的最近可见串口文本（lines=1-200，默认 40；只读）",
+		"bearer", "", s.handleAgentContext)
 	s.op("agent_pause", "POST", "/agent/pause", "人类暂停 Agent 工作：按通道开始/重置倒计时，期间 Agent 写请求返回 423 agent_paused（不进入 cmdq）",
 		"bearer", "", s.handleAgentPause)
 	s.op("agent_exec", "POST", "/agent/exec", "持 exec_mutex 执行命令并以标记精确截取输出",
