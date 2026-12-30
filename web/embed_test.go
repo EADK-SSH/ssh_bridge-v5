@@ -113,3 +113,19 @@ func TestTerminalLayoutUsesActualCellAndBottomAnchor(t *testing.T) {
 		t.Fatal("resize 监听只能在页面 cleanup 时移除一次，切换通道/改编码不得移除")
 	}
 }
+
+// 对齐右键菜单二级目录：子菜单内部项悬停不得触发 scheduleCtxSubHide，否则鼠标移入子菜单后会自动隐藏。
+func TestContextSubmenuChildHoverDoesNotHideSelf(t *testing.T) {
+	app, err := fs.ReadFile(Static(), "app.js")
+	if err != nil {
+		t.Fatalf("读取 app.js 失败: %v", err)
+	}
+	js := string(app)
+	want := `if (cm.id === "ctx-menu") b.addEventListener("mouseenter", function () { if (ctxSubBtn) scheduleCtxSubHide(); });`
+	if !strings.Contains(js, want) {
+		t.Fatal("右键菜单子菜单内部项不能注册“悬停收起自身子菜单”的处理")
+	}
+	if strings.Contains(js, `if (b.addEventListener) b.addEventListener("mouseenter", function () { if (ctxSubBtn) scheduleCtxSubHide(); });`) {
+		t.Fatal("app.js 仍存在子菜单内部项悬停触发自身隐藏的旧逻辑")
+	}
+}

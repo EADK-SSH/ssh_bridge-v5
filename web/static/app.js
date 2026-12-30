@@ -155,7 +155,9 @@
         } else openCtxSub(b, opts.submenu);
       });
     } else {
-      if (b.addEventListener) b.addEventListener("mouseenter", function () { if (ctxSubBtn) scheduleCtxSubHide(); });
+      // 只有主菜单里的普通项在悬停时才收起已展开的子菜单；子菜单内部自己的项不能触发收起，
+      // 否则鼠标进入子菜单后 ctxSubBtn 仍指向父项，180ms 后会把当前子菜单自己隐藏。
+      if (cm.id === "ctx-menu") b.addEventListener("mouseenter", function () { if (ctxSubBtn) scheduleCtxSubHide(); });
       if (!opts.disabled) b.addEventListener("click", function (ev) { ev.stopPropagation(); closeCtxMenus(); fn(); });
     }
     cm.appendChild(b); return b;
