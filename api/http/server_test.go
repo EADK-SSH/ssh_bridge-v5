@@ -145,7 +145,7 @@ func TestRouteRegistry(t *testing.T) {
 		"GET /log", "POST /log/clear", "GET /log/download", "GET /agent/log",
 		"POST /agent/mark", "POST /log/disk", "GET /ws/log",
 		// S-4 新增锁/探测/等待/序列/时间线/通道增删改路由
-		"POST /lock", "POST /unlock", "GET /agent/probe", "GET /agent/state", "GET /agent/context",
+		"POST /lock", "POST /unlock", "GET /agent/probe", "GET /agent/state",
 		"POST /agent/exec", "POST /send_keys", "POST /wait", "POST /expect",
 		"GET /events", "GET /boards", "POST /boards",
 		// S-7 新增设备控制面路由

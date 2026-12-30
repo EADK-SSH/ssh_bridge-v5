@@ -111,7 +111,6 @@ var curatedExamples = map[string]string{
 	"agent_log":         `curl -s "{base}/agent/log?{key}={ch}&all=1"`,
 	"agent_probe":       `curl -s "{base}/agent/probe?{key}={ch}"`,
 	"agent_state":       `curl -s "{base}/agent/state?{key}={ch}"`,
-	"agent_context":     `curl -s "{base}/agent/context?{key}={ch}&lines=40"`,
 	"agent_help":        `curl -s "{base}/agent-help?{key}={ch}&format=md"`,
 	"channel_help":      `curl -s "{base}/agent-help/{ch}"`,
 	"actions":           `curl -s "{base}/actions?{key}={ch}"`,

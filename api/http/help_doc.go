@@ -659,7 +659,7 @@ func helpCapabilityTable(c helpChannelInfo) string {
 	}
 	var b strings.Builder
 	b.WriteString("| 能力 | 本通道 | 入口 |\n|---|---|---|\n")
-	b.WriteString("| 状态 / 探测 / 日志 / 统计 / 事件 | + | `GET /status` `/agent/probe` `/agent/state` `/agent/context` `/log` `/agent/log` `/channel/stats` `/events` |\n")
+	b.WriteString("| 状态 / 探测 / 日志 / 统计 / 事件 | + | `GET /status` `/agent/probe` `/agent/state` `/log` `/agent/log` `/channel/stats` `/events` |\n")
 	b.WriteString("| 写通道 / 加锁 / 解锁 | + | `POST /lock` `/unlock` `/command` `/command_block` `/agent/exec` `/send_keys` `/write` |\n")
 	b.WriteString("| 等待 / 期望序列 | + | `POST /wait` `/expect`（只读等待不取锁，`/expect` 会发送并过锁） |\n")
 	b.WriteString("| 阻塞执行 `/agent/exec` | " + exec + " | `POST /agent/exec`（须在 shell） |\n")
@@ -771,8 +771,6 @@ func helpChannelLogSection(c helpChannelInfo, env helpEnv) string {
 	fmt.Fprintf(&b, "%s -s \"%s/agent/probe?%s=%s\"\n\n", env.Curl, env.Base, c.Key, c.Name)
 	b.WriteString("注：终端态 + 日志字节 + 按钮摘要（只读）\n")
 	fmt.Fprintf(&b, "%s -s \"%s/agent/state?%s=%s\"\n\n", env.Curl, env.Base, c.Key, c.Name)
-	b.WriteString("注：一次拿齐终端态 + 最近可见串口文本 + 日志游标（已去 ANSI/控制符；默认最近 40 行，`lines=1..200`；只读，不移动 mark）\n")
-	fmt.Fprintf(&b, "%s -s \"%s/agent/context?%s=%s&lines=40\"\n\n", env.Curl, env.Base, c.Key, c.Name)
 	b.WriteString("注：通道健康快照（收发字节/队列水位/重连/错误计数/串口线态；只读）\n")
 	fmt.Fprintf(&b, "%s -s \"%s/channel/stats?%s=%s\"\n\n", env.Curl, env.Base, c.Key, c.Name)
 	b.WriteString("注：可用按钮（完整列表含禁用项；加 `&view=agent` 只看启用项）\n")
