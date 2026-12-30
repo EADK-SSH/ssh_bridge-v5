@@ -44,7 +44,7 @@ ssh-bridge-v5/
 ## 构建
 
 ```bat
-git clone --recursive https://github.com/EADK-SSH/ssh-bridge-v5.git
+git clone --recursive https://github.com/EADK-SSH/ssh_bridge-v5.git
 build\build.bat            :: Windows + Linux 交叉编译，输出到 ..\ssh-bridge-v5_work\output
 build\build.bat test       :: go test ./...
 build\build.bat clean      :: 清理产物
