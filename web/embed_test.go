@@ -81,6 +81,21 @@ func TestDashboardMenuSyncSizeAndNoEditGroup(t *testing.T) {
 	if strings.Contains(js, `disabled: !isLink(ch), title: isLink(ch)`) {
 		t.Fatal("同步窗口大小按钮不应再因通道是串口而永久禁用")
 	}
+	syncTop := `add(m, t("ctx_sync_size"), function () { syncTermSize("context"); }, { disabled: !serialSyncInfo.ok, title: serialSyncInfo.reason });`
+	if strings.Count(js, `syncTermSize("context")`) != 1 || !strings.Contains(js, syncTop) {
+		t.Fatal("同步当前窗口大小到对端必须在终端右键菜单一级目录出现且只出现一次")
+	}
+	if strings.Index(js, syncTop) > strings.Index(js, `add(m, t("ctx_sub_logs")`) {
+		t.Fatal("同步当前窗口大小到对端必须位于终端右键菜单一级目录，不得藏在日志二级菜单内")
+	}
+	logsStart := strings.Index(js, `add(m, t("ctx_sub_logs")`)
+	if logsStart < 0 {
+		t.Fatal("未找到终端右键菜单「日志与缓存…」二级菜单")
+	}
+	logsEnd := strings.Index(js[logsStart:], `add(m, t("ctx_sub_send")`)
+	if logsEnd < 0 || strings.Contains(js[logsStart:logsStart+logsEnd], "ctx_sync_size") {
+		t.Fatal("右键「日志与缓存…」二级菜单不应再包含同步当前窗口大小到对端")
+	}
 
 	core, err := fs.ReadFile(Static(), "core.js")
 	if err != nil {

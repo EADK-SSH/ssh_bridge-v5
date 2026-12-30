@@ -1344,6 +1344,7 @@
       add(m, t("ctx_clear_local"), function () { if (S.term) { S.term.reset(); measureSizes(); focusTerm(); } });
       sep(m);
       add(m, t("ctx_reconnect_log"), reconnectAndReload);
+      add(m, t("ctx_sync_size"), function () { syncTermSize("context"); }, { disabled: !serialSyncInfo.ok, title: serialSyncInfo.reason });
       add(m, t("ctx_sub_display"), null, { submenu: function (s) {
         [["raw", t("mode_raw")], ["ascii", t("mode_ascii")], ["hex", t("mode_hex")], ["mixed", t("mode_mixed")]].forEach(function (x) {
           add(s, x[1], function () { setDisplayMode(x[0]); }, { checked: S.displayMode === x[0] });
@@ -1364,7 +1365,6 @@
         add(s, t("stty"), function () {
           SB.modalConfirm("stty sane", t("stty_confirm"), function () { runCommand("stty sane"); });
         }, { disabled: !isShell, title: isShell ? t("stty_confirm") : t("stty_shell_only_title", { state: (probe && probe.state) || "unknown" }) });
-        add(s, t("ctx_sync_size"), function () { syncTermSize("context"); }, { disabled: !serialSyncInfo.ok, title: serialSyncInfo.reason });
         add(s, t("ctx_clear_server_item"), clearServerLogView);
         sep(s);
         add(s, t("download_log"), function () { if (!S.current) return; SB.downloadAuth("/log/download?" + addrQuery(S.current, "view=1"), S.current + "-view.log"); });
