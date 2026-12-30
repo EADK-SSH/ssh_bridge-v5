@@ -121,7 +121,7 @@ var curatedExamples = map[string]string{
 	"clear_log":         expectJSON("{base}", "/log/clear", `{"board":"main"}`),
 	"agent_mark":        expectJSON("{base}", "/agent/mark", `{"board":"main"}`),
 	"agent_exec":        expectJSON("{base}", "/agent/exec", `{"board":"main","command":"uname -a","timeout":30}`),
-	"send_keys":         expectJSON("{base}", "/send_keys", `{"board":"main","keys":"<ctrl-c>"}`),
+	"send_keys":         expectJSON("{base}", "/send_keys", `{"board":"main","keys":"<c-c>"}`),
 	"wait":              expectJSON("{base}", "/wait", `{"board":"main","mode":"text","pattern":"login:","timeout_ms":5000}`),
 	"expect":            expectJSON("{base}", "/expect", `{"board":"main","steps":[{"wait":{"pattern":"login:","timeout_ms":5000},"send":{"text":"root\n"}}]}`),
 	"resize":            expectJSON("{base}", "/resize", `{"board":"main","cols":120,"rows":40}`),

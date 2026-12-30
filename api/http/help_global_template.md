@@ -1,6 +1,6 @@
 # SSH Bridge v5 — Agent 控制手册（HTTP）
 
-运行平台：**{{OS_NAME}}** · 本页由运行中的桥实时生成：通道名、IP、端口取当前配置。
+运行平台：**{{OS_NAME}}** · 本页由运行中的桥实时生成：通道名、IP、端口取当前配置。**同一种功能只保留一条指令示例**，参数变体写在该条下面，不再重复堆相同命令。
 
 ## 先读
 
@@ -15,22 +15,16 @@
 
 **优先**用 `eadk_board.py`（说明见同目录 `eadk_board.md`；与 V5 HTTP 同名封装：`list/scan/status/log/log_clear/mark/command/command_block/agent_exec/send_keys/write/timestamp/reconnect/serial/probe/health/state/login/ensure/soft-reboot/uboot/bootlog/action/put/ls/mkdir/md5/abspath/rm/download/discover/help-url/feedback`；**CLI 未封装 `/lock` `/unlock` `/wait` `/expect` `/resize`**，这些直接用 HTTP；`-B` 桥地址、`-b` 通道名，`--session`/`EADK_SESSION` 传 SID（CLI 会自动补 `<本机主机名>-` 前缀，如 `agent-1` 实际发 `<主机名>-agent-1`，与 HTTP 共用锁时 HTTP 需用同一完整 SID），`--token`/`EADK_TOKEN` 传访问令牌）。`login`/`ensure` 会按候选提交账密，执行前必须得到用户明确确认。
 
-注：下载 CLI
+注：下载 CLI 脚本
 {{CURL}} -s -OJ "{{BASE}}/share/tools/eadk_board.py"
 
-注：下载说明
+注：下载 CLI 说明
 {{CURL}} -s -OJ "{{BASE}}/share/tools/eadk_board.md"
 
-控板前先列 share 下 **skills** / **docs**，看有无本板 skill 与使用说明；命中后用 `/share/<相对路径>` 下载再跟做。
+控板前先列 share 下 **skills** / **docs**，看有无本板 skill 与使用说明；命中后用 `/share/<相对路径>` 下载再跟做。列目录只保留下面这一条接口示例，`path=skills` 换成 `path=docs` / 板目录 / `common` 即可：
 
-注：列 skills
+注：列 skills（换 `path=` 看 docs / 板目录 / common）
 {{CURL}} -s "{{BASE}}/tftp/files?path=skills"
-
-注：列 docs
-{{CURL}} -s "{{BASE}}/tftp/files?path=docs"
-
-注：下载命中的 skill（路径以列表为准）
-{{CURL}} -s -OJ "{{BASE}}/share/skills/ok3562-mmc-boot.md"
 
 | 路径 | 内容 |
 |------|------|
@@ -55,8 +49,7 @@
 | 板（含 U-Boot） | 桥在板网的本机 IP（当前 `{{BOARD_HOST_IP}}`；TFTP `serverip={{SERVERIP}}`） |
 | Agent | 外网/本机可达 IP（当前 `{{AGENT_IP}}`） |
 
-注：全部通道精简状态
-{{CURL}} -s {{BASE}}/status?view=agent
+全部通道精简状态用 `GET /status?view=agent`（单通道示例见 §3.8，本节不重复列命令）。
 
 注：扫描全板（含网段、登录候选）
 {{CURL}} -s {{BASE}}/agent/scan
@@ -102,7 +95,7 @@
 
 **关键**：`POST /command` 只进 cmdq 就返回（异步）。节奏：发命令 → `sleep` 或 `/wait` → `GET /log` 读 ring。一次 HTTP 带回输出见 `/command_block`、`/agent/exec`。
 
-### 3.0 当前通道快速闭环（已填真名）
+### 3.0 当前通道上下文（已填真名）
 
 {{CURRENT_CONTEXT}}
 
@@ -120,14 +113,8 @@
 - 精确取「从现在开始的新输出」：先 `POST /agent/mark`，动作后 `GET /agent/log?all=1`（读 `[mark,total)`）。
 - 磁盘日志运行期开关：`POST /log/disk`，`enabled` 缺省 `true`。
 
-注：读末尾 8192 字符
+注：读末尾 8192 字符（换 `lines=200` 读最近 200 行；不带参数读全文；增量按上面的响应头 `since=&epoch=` 成对带）
 {{CURL}} -s "{{BASE}}/log?board=<板名>&chars=8192"
-
-注：读最近 200 行
-{{CURL}} -s "{{BASE}}/log?board=<板名>&lines=200"
-
-注：读全文
-{{CURL}} -s "{{BASE}}/log?board=<板名>"
 
 注：设标记（之后只读新输出）
 {{CURL}} -s -X POST -H "Content-Type: application/json" -d '{"board":"<板名>"}' {{BASE}}/agent/mark
@@ -198,16 +185,10 @@
 | **单发（只发一次）** | `"once":true` | 序列整轮只写出 **1 遍** |
 | 持续轮询 | `duration=5` + `interval=0.2` | 在 duration 秒内按 interval **重复整段序列**（默认 7s / 0.1s） |
 
-交互菜单（`nmtui` / `menuconfig`）**必须用单发**，见 §3.7。抢 U-Boot / 盲打断才用持续轮询。
+交互菜单（`nmtui` / `menuconfig`）**必须用单发**，见 §3.7。抢 U-Boot / 盲打断才用持续轮询；轮询只改模式参数，不再重复列命令。
 
-注：只发一轮 Ctrl+C
+注：只发一轮 Ctrl+C（换成 `<enter>`、方向键或普通长串即可；普通长串需分段）
 {{CURL}} -s -X POST -H "Content-Type: application/json" -H "X-Agent-Session: agent-1" -d '{"board":"<板名>","keys":"<c-c>","once":true}' {{BASE}}/send_keys
-
-注：只发一个回车
-{{CURL}} -s -X POST -H "Content-Type: application/json" -H "X-Agent-Session: agent-1" -d '{"board":"<板名>","keys":"<enter>","once":true}' {{BASE}}/send_keys
-
-注：抢 U-Boot / 打断——轮询空格 + Ctrl+C（板若要其它键，改 `keys`，如 `" <c-c>abcd"`）
-{{CURL}} -s -X POST -H "Content-Type: application/json" -H "X-Agent-Session: agent-1" -d '{"board":"<板名>","keys":" <c-c>","duration":8,"interval":0.05}' {{BASE}}/send_keys
 
 ### 3.6 POST `/write` — 写原始字节
 
@@ -218,7 +199,7 @@
 
 ### 3.7 操作交互界面（`nmtui` / `menuconfig`）
 
-全屏 curses：`/command` 启动 → `/send_keys` **单发**导航 → `GET /log` 看变化。单发用 `"once":true`（默认轮询模式会连发乱跳）。
+全屏 curses：按 §3.3 的 `/command` 启动（把 `command` 换成 `nmtui`）→ 按 §3.5 的 `/send_keys` **单发**导航（把 `keys` 换成 `<down>`/`<enter>`/`<esc>` 等）→ 按 §3.2 的 `/log` 看变化。单发用 `"once":true`（默认轮询模式会连发乱跳）。本节不再重复列这些命令。
 
 | 键 | chord |
 |----|-------|
@@ -227,11 +208,6 @@
 | Tab / 反向 Tab | `<tab>` / `<s-tab>` |
 
 流程：`/log/clear` →（可选 `stty cols 100 rows 35`，对齐网页）→ `/command` 开 `nmtui` → 每次只发一个键 → sleep 或 `/wait` 再 `/log`。网页若色块错位：PTY 与 xterm 尺寸不一致，Agent 以 `/log` 为准。
-
-注：启动 + 下移一行（单发；其它键同参换 `keys`）
-{{CURL}} -s -X POST -H "Content-Type: application/json" -d '{"board":"<板名>","command":"nmtui"}' {{BASE}}/command
-
-{{CURL}} -s -X POST -H "Content-Type: application/json" -d '{"board":"<板名>","keys":"<down>","once":true}' {{BASE}}/send_keys
 
 ### 3.8 状态 / 下载 / 探测
 
@@ -258,10 +234,8 @@
 注：查通道状态
 {{CURL}} -s "{{BASE}}/status?board=<板名>&view=agent"
 
-注：下载 ring
+注：下载 ring（加 `&raw=1` 原样下载）
 {{CURL}} -s -OJ "{{BASE}}/log/download?board=<板名>"
-
-{{CURL}} -s -OJ "{{BASE}}/log/download?board=<板名>&raw=1"
 
 注：探测终端态
 {{CURL}} -s "{{BASE}}/agent/probe?board=<板名>"
@@ -315,15 +289,9 @@
 
 ### 3.12 SSH-Link 换键与配置
 
-把 `"board":"…"` / `board=…` 换成 `"link":"<link名>"` / `link=<link名>`：
+SSH-Link 的异步命令、读日志、交互按键等直接复用 §3.3 `/command`、§3.2 `/log`、§3.5 `/send_keys`：把 `"board":"…"` / `board=…` 换成 `"link":"<link名>"` / `link=<link名>` 即可，本节不再重复列。
 
-注：SSH-Link 异步命令
-{{CURL}} -s -X POST -H "Content-Type: application/json" -d '{"link":"<link名>","command":"uname -a"}' {{BASE}}/command
-
-注：SSH-Link 读日志
-{{CURL}} -s "{{BASE}}/log?link=<link名>&lines=200"
-
-注：改 SSH-Link 远端目标（不传 password 或空=不改密）
+注：改 SSH-Link 远端目标（不传 password 或空=不改密；写回密码在同一 JSON 加 `target_password`）
 {{CURL}} -s -X POST -H "Content-Type: application/json" -d '{"link":"<link名>","target_host":"192.168.0.10","target_port":22,"target_username":"root"}' {{BASE}}/link/configure
 
 注：同步窗口尺寸到远端 PTY（仅 SSH-Link 发 window-change；串口通道调用只确认在线，不改板端列宽）
@@ -340,10 +308,7 @@ V5 能力，优先用它代替固定 `sleep`。**`/wait` 只读等待、不取�
 | 等文本/静默/状态 | `POST /wait` | `mode=text`+`pattern`；`mode=idle`+`idle_ms`/`min_bytes`；`mode=state`+`target`；`timeout_ms` | 超时仍 200 且 `timed_out:true`；并发上限 64 |
 | 期望序列 | `POST /expect` | `steps:[{wait:{...},send?:{text\|keys}}]`，1–16 步，可选 `timeout_ms`（总超时 100–120000ms，默认 60000） | **每步严格先 wait，命中后才执行该步 send**（从第 1 步起逐步入队、不预发、不回滚）；任一步 wait 超时立即停止且**不执行超时步 send、不执行后续步骤**；超时返回 200 `ok:false`+`timed_out:true`；响应 `steps[]` 只回报 `send:{kind,bytes}` 不回显内容；**409 只表示日志游标失效**（`since`/`epoch`）；并发上限 32 |
 
-注：等 shell 提示符出现（等待请求受理后的**新增**输出；已存在的旧提示符不会命中，除非顶层传 `since+epoch` 从旧位置扫描）
-{{CURL}} -s -X POST -H "Content-Type: application/json" -d '{"board":"<板名>","mode":"text","pattern":"# ","timeout_ms":10000}' {{BASE}}/wait
-
-注：等输出静默 300ms（至少 1 字节）
+注：等输出静默 300ms（至少 1 字节；`/wait` 的 `mode` 换成 `text` 配 `pattern`，或 `state` 配 `target:"shell"`，不再重复列命令；`text` 只扫描请求受理后的**新增**输出，已存在的旧提示符不会命中，除非顶层传 `since+epoch`）
 {{CURL}} -s -X POST -H "Content-Type: application/json" -d '{"board":"<板名>","mode":"idle","idle_ms":300,"min_bytes":1,"timeout_ms":30000}' {{BASE}}/wait
 
 注：等待→发送交互序列（两步：先等当前已经是 shell 态 → 发送回车 → 等回车后出现的新提示符；U-Boot 倒计时把第 1 步 wait 改为 `{mode:"text",pattern:"Hit any key to stop autoboot",timeout_ms:5000}`、send 改为空格，第 2 步 wait 改为 `{mode:"state",target:["uboot"],timeout_ms:5000}`）
@@ -409,7 +374,7 @@ Agent 到不了板网时，用本机 OpenSSH 跳板。
 
 说明下载：
 
-{{CURL}} -s -OJ "{{BASE}}/docs/button_script.md"
+{{CURL}} -s -OJ "{{BASE}}/agent-help/button_script.md"
 
 ---
 
@@ -418,7 +383,7 @@ Agent 到不了板网时，用本机 OpenSSH 跳板。
 | 场景 | 做法 |
 |------|------|
 | 同网 scp | Agent：`scp ./Image root@<板IP>:/tmp/Image` |
-| 板主动拉 | 串口 `/command` 下发板上 `scp root@桥板网IP:… /tmp/…`（要密码则再 `/command` 发密，需用户授权） |
+| 板主动拉 | 串口 `/command` 下发板上 `scp root@桥板网IP:… /tmp/…`（要密码则按 §3.5 单发输入，需用户授权） |
 | 需跳板 | §4.2 后再 `scp` |
 | 无跳板、不同网 | §4.3 后 `scp -P (port_base+N)` |
 | 大目录、不占板空间 | **NFS**：Agent 与板都挂本工具 **同一 {{SHARE_ROOT}}**；Agent 往挂载点（或 HTTP 上传）拷文件，板直接读 |
@@ -430,13 +395,8 @@ Agent 到不了板网时，用本机 OpenSSH 跳板。
 注：同网推文件
 scp ./Image root@<板IP>:/tmp/Image
 
-注：经串口让板 scp 拉（主机用板网 IP）
-{{CURL}} -s -X POST -H "Content-Type: application/json" -d '{"board":"<板名>","command":"scp root@{{BOARD_HOST_IP}}:/path/Image /tmp/Image"}' {{BASE}}/command
-
-{{CURL}} -s "{{BASE}}/log?board=<板名>&lines=80"
-
-注：若在要密码，再发一行密码（须用户明确授权）
-{{CURL}} -s -X POST -H "Content-Type: application/json" -d '{"board":"<板名>","command":"your_password"}' {{BASE}}/command
+注：经串口让板 scp 拉文件（主机用板网 IP）：用 §3.3 的 `/command` 把 command 换成下面这条，再按 §3.2 读 `/log` 看输出；要密码时按 §3.5 用 `/send_keys` 单发（须用户明确授权），不要用 `/command` 盲发密码
+scp root@{{BOARD_HOST_IP}}:/path/Image /tmp/Image
 
 ### 6.1 NFS
 
@@ -447,20 +407,17 @@ NFS 监听全网卡，导出的就是工具 **{{SHARE_ROOT}} 根**。Agent（外
 
 {{CURL}} -s -X POST -H "Content-Type: application/json" -d '{"enable":true,"export_alias":"/share"}' {{BASE}}/nfs/config
 
-注：板上挂载（默认板网 IP；以 status 的 export 为准）
-mount -t nfs -o nolock,vers=3,tcp {{BOARD_HOST_IP}}:/share /mnt
-
-注：Agent 侧挂载（外网 IP）后可直接 cp 进 /mnt/<板名>/
-mount -t nfs -o nolock,vers=3,tcp {{AGENT_IP}}:/share /mnt
+注：挂载同一个导出（板端用板可达的桥 IP，Agent 端用外网 IP；两端命令相同，不重复列）
+mount -t nfs -o nolock,vers=3,tcp <桥可达IP>:/share /mnt
 
 ### 6.2 HTTP → share
 
 注意：上传、`/tftp/mkdir`、`/tftp/rename`、`/tftp/delete` 都要求 `tftp.allow_write=true`，否则 403 `{"error":"write not allowed"}`（先用 `GET /tftp/config` 查看，必要时 `POST /tftp/config` 传 `{"allow_write":true}`；该接口只改给出的字段）。`GET /tftp/files?path=<板名>` 若目录尚不存在返回 404，先 `/tftp/mkdir` 建目录（或开启 `create_board_dirs`）。
 
-注：上传到 share/<板名>/（Agent 用外网 Base；裸 body）
+注：上传到 share/<板名>/（Agent 用外网 Base；裸 body；分片用 `?path=&offset=&md5=`）
 {{CURL}} -s -X POST -H "Content-Type: application/octet-stream" --data-binary "@./Image" "{{BASE}}/tftp/upload?path={{EXAMPLE_CHANNEL}}/Image"
 
-注：或 multipart 上传（表单字段 dir，不要用 ?dir=）
+注：或 multipart 上传（表单字段 dir，不要用 ?dir=；可带多个文件字段）
 {{CURL}} -s -X POST -F "dir={{EXAMPLE_CHANNEL}}" -F "file=@./Image" "{{BASE}}/share/upload"
 
 注：板上 wget（默认板网 IP）
@@ -487,29 +444,20 @@ TFTP UDP 监听全网卡；`bind_ip`/`serverip` 是**板侧宣告地址**（默�
 | `common/` | 多板共用（如通用 ramdisk、工具包） |
 | `tools/` / `skills/` / `docs/` | CLI 与 Skill 文档（只读播种或用户自放） |
 
-下列 path 均为相对 share 的路径；需要本机绝对路径时用 `/tftp/abspath`。
+下列 path 均为相对 share 的路径；需要本机绝对路径时用 `/tftp/abspath`。列目录统一用开头的 `GET /tftp/files` 示例（换 `path=` 即可），本节不再重复列。
 
-注：列 / 建板目录
-{{CURL}} -s "{{BASE}}/tftp/files?path={{EXAMPLE_CHANNEL}}"
-
+注：建板目录
 {{CURL}} -s -X POST -H "Content-Type: application/json" -d '{"path":"{{EXAMPLE_CHANNEL}}"}' {{BASE}}/tftp/mkdir
 
-注：相对路径 → 主机绝对路径（工具/脚本要用本地绝对路径时）
+注：相对路径 → 主机绝对路径（任意相对路径同参替换）
 {{CURL}} -s "{{BASE}}/tftp/abspath?path={{EXAMPLE_CHANNEL}}/Image"
 
-{{CURL}} -s "{{BASE}}/tftp/abspath?path=tools"
-
-注：列 common
-{{CURL}} -s "{{BASE}}/tftp/files?path=common"
-
-注：md5 / 删 / 下载 / 多文件上传
+注：md5 / 删 / 下载
 {{CURL}} -s "{{BASE}}/tftp/md5?path={{EXAMPLE_CHANNEL}}/Image"
 
 {{CURL}} -s -X POST -H "Content-Type: application/json" -d '{"path":"{{EXAMPLE_CHANNEL}}/old.bin"}' {{BASE}}/tftp/delete
 
 {{CURL}} -s -OJ "{{BASE}}/share/{{EXAMPLE_CHANNEL}}/Image"
-
-{{CURL}} -s -X POST -F "dir={{EXAMPLE_CHANNEL}}" -F "f1=@uImage" -F "f2=@board.dtb" "{{BASE}}/share/upload"
 
 ### 6.5 串口发文件（`/send_file`）
 
@@ -536,7 +484,7 @@ echo '<B64>' | base64 -d > /tmp/os-release
 
 ## 7. 典型步骤
 
-具体 curl 见 `/agent-help/<板>`。
+具体 curl 见 `/agent-help/<板>`；本节只列顺序，不重复上面的命令。
 
 | 场景 | 步骤 |
 |------|------|
@@ -550,20 +498,10 @@ echo '<B64>' | base64 -d > /tmp/os-release
 
 ### 7.1 U-Boot + TFTP 调内核
 
-1. **先上传**：HTTP 把内核、设备树放到 share 下该板目录（§6.2 / §6.4）。
-
-注：上传 Image / dtb 到 share/{{EXAMPLE_CHANNEL}}/
-{{CURL}} -s -X POST -H "Content-Type: application/octet-stream" --data-binary "@./Image" "{{BASE}}/tftp/upload?path={{EXAMPLE_CHANNEL}}/Image"
-
-{{CURL}} -s -X POST -H "Content-Type: application/octet-stream" --data-binary "@./board.dtb" "{{BASE}}/tftp/upload?path={{EXAMPLE_CHANNEL}}/board.dtb"
-
-2. **确认 TFTP 已开**（`running=true`；未开则 `POST /tftp/config` enable，§6.3）。
-
-注：查 TFTP
-{{CURL}} -s {{BASE}}/tftp/status
-
-3. 重启 + `/send_keys` 抢进 U-Boot。
-4. U-Boot 侧设 IP 后拉文件启动（经 `/command`；镜像和地址名因板而异）：
+1. **先上传**：HTTP 把内核、设备树放到 share 下该板目录（用 §6.2 的同一条 `/tftp/upload`，把文件和 `path=` 换成 Image、dtb 即可，不重复列命令）。
+2. **确认 TFTP 已开**：用 §6.3 的 `/tftp/status` 看 `running=true`；未开则按 §6.3 的 `/tftp/config` enable。
+3. 重启 + 按 §3.5 的 `/send_keys` 抢进 U-Boot。
+4. U-Boot 侧设 IP 后拉文件启动（经 §3.3 `/command` 逐行下发；镜像和地址名因板而异）：
 
 ```text
 setenv serverip {{SERVERIP}}
@@ -574,40 +512,22 @@ tftp ${fdt_addr_r} {{EXAMPLE_CHANNEL}}/board.dtb
 booti ${kernel_addr_r} - ${fdt_addr_r}
 ```
 
-5. **可选：把环境存下来，下次只要重启就会自动 TFTP 启**，推荐先备份一下 `bootcmd`（改 `bootcmd` + `saveenv`；不必每次手敲）：
-
-```text
-setenv bootcmd 'tftp ${kernel_addr_r} {{EXAMPLE_CHANNEL}}/Image; tftp ${fdt_addr_r} {{EXAMPLE_CHANNEL}}/board.dtb; booti ${kernel_addr_r} - ${fdt_addr_r}'
-saveenv
-# 之后：重启板子即可，U-Boot 自动按 bootcmd 拉镜像启动
-```
+5. **可选：把环境存下来，下次只要重启就会自动 TFTP 启**，推荐先备份一下 `bootcmd`：把上面这组 `tftp`/`booti` 命令写成一行放进 `setenv bootcmd '…'`，再 `saveenv`；不必每次手敲（不重复列相同 tftp 命令）。
 
 说明：`ping` / 改 `bootcmd` 均为可选；`kernel_addr_r` / `loadaddr` / `bootm`/`booti` 以该板 U-Boot 为准；恢复原启动需改回原 `bootcmd` 再 `saveenv`。
 
 ### 7.2 TFTP 进 ramdisk 再烧写
 
-与 §7.1 的差别：**多加载一份 ramdisk**，进内存根文件系统（常用于 NFS/`dd` 烧 rootfs）。
+与 §7.1 的差别：**多加载一份 ramdisk**，进内存根文件系统（常用于 NFS/`dd` 烧 rootfs）。§7.1 的 serverip/ipaddr、`tftp` Image/dtb 完全复用，这里只列差异，不重复。
 
 **ramdisk 路径**：与 Image/dtb 一样先放 **`share/<板名>/`**；板目录没有该文件时，再去 **`share/common/`** 找（各板共用兜底）。
 
-1. 上传：板目录放 Image/dtb/**ramdisk**（文件名按现场改）。
-
-注：上传 ramdisk 到板目录（优先）
-{{CURL}} -s -X POST -H "Content-Type: application/octet-stream" --data-binary "@./rootfs.cpio.gz" "{{BASE}}/tftp/upload?path={{EXAMPLE_CHANNEL}}/rootfs.cpio.gz"
-
-注：可选——共用兜底放到 common/
-{{CURL}} -s -X POST -H "Content-Type: application/octet-stream" --data-binary "@./rootfs.cpio.gz" "{{BASE}}/tftp/upload?path=common/rootfs.cpio.gz"
-
-2. 确认 TFTP 已开；抢进 U-Boot（同 §7.1）。
-3. U-Boot 拉三件套后带 ramdisk 启动（地址/文件名因板而异；`SIZE` 用 tftp 打印的 hex；板目录没有再改 `common/…`）：
+1. 上传：用 §6.2 的 `/tftp/upload` 把文件换成 ramdisk，路径依次试 `{{EXAMPLE_CHANNEL}}/rootfs.cpio.gz`、`common/rootfs.cpio.gz`（不重复列命令）。
+2. 确认 TFTP 已开、按 §3.5 抢进 U-Boot（同 §7.1）。
+3. 拉三件套后带 ramdisk 启动；在 §7.1 的 U-Boot 命令里把下面几行插进去（`SIZE` 用 tftp 打印的 hex；板目录没有再改 `common/…`）：
 
 ```text
-setenv serverip {{SERVERIP}}
-setenv ipaddr {{BOARD_EXAMPLE_IP}}
-ping ${serverip}                    # 可选
-tftp ${kernel_addr_r} {{EXAMPLE_CHANNEL}}/Image
 tftp ${ramdisk_addr_r} {{EXAMPLE_CHANNEL}}/rootfs.cpio.gz   # 若失败再试 common/rootfs.cpio.gz
-tftp ${fdt_addr_r} {{EXAMPLE_CHANNEL}}/board.dtb
 setenv bootargs 'console=ttyS0 rdinit=/bin/sh'   # console 按板改；可选
 booti ${kernel_addr_r} ${ramdisk_addr_r}:${SIZE} ${fdt_addr_r}
 ```
@@ -623,7 +543,7 @@ booti ${kernel_addr_r} ${ramdisk_addr_r}:${SIZE} ${fdt_addr_r}
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET | `/agent-help` `/agent-help/<名>` | 本手册 / 单板命令 |
+| GET | `/agent-help` `/agent-help/<名>` | 本手册 / 单板命令（`/docs` `/help` 是兼容别名，Agent 只用 `/agent-help`） |
 | GET | `/api/help` `/operations` | JSON operations |
 | GET | `/status?view=agent` `/agent/scan` `/agent/probe` | 状态 / 扫描 / 终端态 |
 | POST | `/command` | 异步下发 |
@@ -646,14 +566,10 @@ booti ${kernel_addr_r} ${ramdisk_addr_r}:${SIZE} ${fdt_addr_r}
 
 ### 8.3 通道管理（HTTP）
 
-注：新增串口板（同名则合并/覆盖；已有字段保留）
+注：新增串口板（同名则合并/覆盖；已有字段保留；SSH-Link 用 `"op":"add","type":"ssh","name":"link-x","target_host":"…","target_port":22,"target_username":"root"` 同参替换）
 {{CURL}} -s -X POST -H "Content-Type: application/json" -d '{"op":"add","type":"board","name":"board-x","serial_device":"COM1","baudrate":115200}' {{BASE}}/boards
 
-注：新增 SSH-Link
-{{CURL}} -s -X POST -H "Content-Type: application/json" -d '{"op":"add","type":"ssh","name":"link-x","target_host":"192.168.0.10","target_port":22,"target_username":"root"}' {{BASE}}/boards
-
-注：日志行前加时间戳并写回配置
-{{CURL}} -s -X POST -H "Content-Type: application/json" -H "X-Agent-Session: agent-1" -d '{"board":"<板名>","timestamp":true,"persist":true}' {{BASE}}/channel/configure
+通道 `timestamp` 写回复用 §3.9 的同一条 `/channel/configure`，本节不再重复列。
 
 ---
 

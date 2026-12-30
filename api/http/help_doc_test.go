@@ -214,3 +214,110 @@ func TestHelpLoginCandidatesPerChannel(t *testing.T) {
 		}
 	}
 }
+
+// 生成的手册中，同一种功能的指令示例只能保留一条：同一命令行不得重复，
+// 同一 (method, path) 的 curl 示例也不得重复（send_keys 的单发/轮询属于不同模式，
+// action 的不同按钮 id 属于不同按钮，单独区分）。
+func TestHelpNoDuplicateCommandExamples(t *testing.T) {
+	s := newHelpTestServer(t)
+	serial := helpChannelInfo{
+		Name: "SER_A", Kind: "serial", Key: "board", Detail: "COM7@115200", User: "root",
+		State: "shell", Term: "80x24", Buttons: []string{"reboot"},
+		ButtonsFull: []device.Button{{ID: "reboot", Label: "重启", Enable: true, Backend: "commands"}},
+	}
+	ssh := helpChannelInfo{
+		Name: "SSH_A", Kind: "ssh", Key: "link", Detail: "172.16.22.8:22", User: "root",
+		State: "shell", Term: "80x24",
+	}
+	docs := map[string]string{
+		"global": s.buildHelpMarkdownOpts(s.Operations(), "", "http://127.0.0.1:18081", true),
+		"serial": renderHelpChannel(t, s, serial),
+		"ssh":    renderHelpChannel(t, s, ssh),
+	}
+	cmdPrefixes := []string{"curl ", "curl.exe ", "python eadk_board.py ", "ssh ", "scp ", "wget ", "mount ",
+		"setenv ", "tftp ", "booti ", "base64 ", "echo ", "ping "}
+	for name, md := range docs {
+		seenLine := map[string]bool{}
+		seenOp := map[string]bool{}
+		for _, raw := range strings.Split(md, "\n") {
+			line := strings.TrimSpace(raw)
+			if line == "" || strings.HasPrefix(line, "|") {
+				continue
+			}
+			isCmd := false
+			for _, p := range cmdPrefixes {
+				if strings.HasPrefix(line, p) {
+					isCmd = true
+					break
+				}
+			}
+			if !isCmd {
+				continue
+			}
+			if seenLine[line] {
+				t.Errorf("%s 手册存在重复命令行: %s", name, line)
+				continue
+			}
+			seenLine[line] = true
+			if !(strings.HasPrefix(line, "curl ") || strings.HasPrefix(line, "curl.exe ")) {
+				continue
+			}
+			key := helpCurlOpKey(line)
+			if key == "" {
+				continue
+			}
+			if strings.HasSuffix(key, "/send_keys") && strings.Contains(line, `"duration"`) {
+				key += "#poll"
+			}
+			if strings.HasSuffix(key, "/action") {
+				if i := strings.Index(line, `"id":"`); i >= 0 {
+					rest := line[i+6:]
+					if j := strings.Index(rest, `"`); j > 0 {
+						key += "#" + rest[:j]
+					}
+				}
+			}
+			if seenOp[key] {
+				t.Errorf("%s 手册存在同功能重复指令 %s: %s", name, key, line)
+				continue
+			}
+			seenOp[key] = true
+		}
+	}
+}
+
+func helpCurlOpKey(line string) string {
+	method := "GET"
+	if i := strings.Index(line, " -X "); i >= 0 {
+		rest := strings.TrimSpace(line[i+4:])
+		if j := strings.IndexAny(rest, " \t"); j > 0 {
+			method = rest[:j]
+		} else if rest != "" {
+			method = rest
+		}
+	}
+	i := strings.Index(line, "http://")
+	if i < 0 {
+		i = strings.Index(line, "https://")
+	}
+	if i < 0 {
+		return ""
+	}
+	rest := line[i:]
+	if j := strings.IndexAny(rest, "\" \t"); j > 0 {
+		rest = rest[:j]
+	}
+	path := rest
+	if j := strings.IndexAny(path, "?#"); j >= 0 {
+		path = path[:j]
+	}
+	if k := strings.Index(path, "://"); k >= 0 {
+		hostRest := path[k+3:]
+		if j := strings.Index(hostRest, "/"); j >= 0 {
+			path = hostRest[j:]
+		} else {
+			path = "/"
+		}
+	}
+	return method + " " + path
+}
