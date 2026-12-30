@@ -129,7 +129,7 @@ func TestHelpGeneratedJSONTypesAndCompleteness(t *testing.T) {
 	}
 	for _, want := range []string{
 		"/agent/probe", "/agent/state", "/channel/stats", "/events?channel=SER_A",
-		"/agent/mark", "/agent/log", "/log/disk", "/log/download", "/agent/exec", "/command_block",
+		"/agent/mark", "/agent/log", "/log/disk", "/log/named", "/log/download", "/agent/exec", "/command_block",
 		"/lock", "/unlock", "/wait", "/expect", "/send_keys", `<up><down><left><right>`, `<c-c>`, `<ctrl+c>`,
 		"/write", "/channel/configure", "/serial/open", "/serial/close", "/serial/configure",
 		"/serial/lines", "/serial/break", "/reconnect", "/resize", "stty cols 80 rows 24",
@@ -179,7 +179,7 @@ func TestHelpGlobalTemplateAccuracy(t *testing.T) {
 	for _, want := range []string{
 		`"base64":"<文件内容的BASE64>"`, "没有本地 `path` 字段", "/resize", "window-change",
 		"`/expect` 会按步骤发送文本/按键并过锁校验", "timed_out:true",
-		"`<ctrl+c>`", "256 字节", "CLI 未封装",
+		"`<ctrl+c>`", "256 字节", "CLI 未封装", "/log/named", "action:\"start\"",
 	} {
 		if !strings.Contains(md, want) {
 			t.Fatalf("全局手册缺少/不符合口径 %q", want)

@@ -333,6 +333,8 @@ func (s *Server) registerRoutes() {
 		"bearer", "", s.handleAgentMark)
 	s.op("log_disk", "POST", "/log/disk", "运行期开关通道磁盘日志（enabled 缺省 true；开启回填整环）",
 		"bearer", "", s.handleLogDisk)
+	s.op("log_named", "POST", "/log/named", "AI 命名日志：action=start 用 name/description 开启独立文件，finish 追加 result 结束，archive 归档完成日志",
+		"bearer", "", s.handleLogNamed)
 	s.op("ws_log", "GET", "/ws/log", "WebSocket 实时日志流（?board=&since=&epoch=；上行 TEXT/BINARY 帧写入通道；tags=1 时先发 input_tag TEXT 再发 BINARY）",
 		"bearer", "", s.handleWSLog)
 

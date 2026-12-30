@@ -112,6 +112,7 @@
 - 增量：读响应头 `X-Log-Epoch` 与 `X-Log-Total`，下一次只带 `since=<total>&epoch=<epoch>`（成对使用，不要自己造；**增量时不能再带 `chars`/`lines`/`full`，只带 `since` 不给 `epoch` 会返回 400**）。
 - 精确取「从现在开始的新输出」：先 `POST /agent/mark`，动作后 `GET /agent/log?all=1`（读 `[mark,total)`）。
 - 磁盘日志运行期开关：`POST /log/disk`，`enabled` 缺省 `true`。
+- AI 命名日志：`POST /log/named`（不过 Agent 锁、不受 `/agent/pause` 影响）。执行一段操作前发 `action:"start"` + `name` + `description`，此后本通道输出独立写入 `<log_dir>/named/` 文件（头部是名称/描述/起始游标，随后 `===== LOG =====` 与清洗后的日志）；结束后发 `action:"finish"` + `result`（`id` 可省略）追加到尾部 `===== RESULT =====` 并关闭文件；`action:"archive"` + `id` 把已完成日志移到 `<log_dir>/archive/`。每通道同时只允许 1 个活动命名日志，重复 start 返回 409 并带 `active_id`。
 
 注：读末尾 8192 字符（换 `lines=200` 读最近 200 行；不带参数读全文；增量按上面的响应头 `since=&epoch=` 成对带）
 {{CURL}} -s "{{BASE}}/log?board=<板名>&chars=8192"
@@ -121,6 +122,9 @@
 
 注：读标记后增量
 {{CURL}} -s "{{BASE}}/agent/log?board=<板名>&all=1"
+
+注：开启 AI 命名日志（之后输出写入独立文件；结束时用同一路径 `action:"finish"` + `result`）
+{{CURL}} -s -X POST -H "Content-Type: application/json" -d '{"board":"<板名>","action":"start","name":"启动测试","description":"记录本次启动测试全过程"}' {{BASE}}/log/named
 
 ### 3.3 POST `/command` — 异步下发
 
@@ -230,7 +234,7 @@
 
 **`GET /agent/state`**：probe + 按钮摘要 + `log_bytes`。
 
-**`GET /log/download`**：把 ring 存成文件；默认去 ANSI；`?raw=1` 原样。
+**`GET /log/download`**：把 ring 存成文件；默认去 ANSI；`?raw=1` 原样。AI 执行过程的独立命名日志用 `POST /log/named`（文件位于 `<log_dir>/named/`，归档后位于 `<log_dir>/archive/`），不进入 ring 下载。
 
 注：查通道状态
 {{CURL}} -s "{{BASE}}/status?board=<板名>&view=agent"
@@ -274,7 +278,7 @@
 
 **挡什么**：持锁期间其它 SID（或未带 SID）调用 Agent 类写接口——`/command` `/command_block` `/agent/exec` `/expect` `/send_keys` `/write`（带 SID）`/log/clear` `/reconnect` `/serial/*` `/channel/configure` `/link/configure` `/send_file` 等会收到 423（须带同一 SID 才写得进）。无锁时这些接口不强制先取锁，但并发/长任务前应先取锁。
 
-**不挡**：网页/桌面按键（`/ws/log` 或无 SID 的 `/write`）、`/resize`、`/wait`（只读等待）、`/log/disk`、`/config/*`、入站 SSH（`ssh -p {{INBOUND_PORT}} 板名@桥IP`）、`/action`（按钮）**不过 Agent 锁**。`/expect` 会发送且过锁，必须带同一 SID 或等锁释放；`/action` 执行前必须确认用户授权。
+**不挡**：网页/桌面按键（`/ws/log` 或无 SID 的 `/write`）、`/resize`、`/wait`（只读等待）、`/log/disk`、`/log/named`、`/config/*`、入站 SSH（`ssh -p {{INBOUND_PORT}} 板名@桥IP`）、`/action`（按钮）**不过 Agent 锁**。`/expect` 会发送且过锁，必须带同一 SID 或等锁释放；`/action` 执行前必须确认用户授权。
 
 **SID**：约定 `<agent主机名>-<后缀>`（1–95 字符），例 `DESKTOP-4CNEDNT-7f3a`。可通过头 `X-Agent-Session`、query/body `session_id` 传入；V5 以头优先。
 
@@ -293,7 +297,7 @@
 人类在网页会话顶条点击「暂停 Agent」时，前端调用 `POST /agent/pause`（`{board|link}`；按当前通道开始或重置倒计时，时长取配置 `agent.pause_seconds`，1–3600 秒，默认 10 秒）。**暂停是人的临时优先权，不修改 `agent_lock`**：
 
 - **拦截行为**：暂停期间该通道（不影响其它通道）的 Agent 写/控制请求——`/command` `/command_block` `/agent/exec` `/send_keys` `/expect` `/write`（带 SID）、`/send_file` `/action`、`/log/clear` `/reconnect` `/serial/*` `/channel/configure` `/link/configure` `/log/disk` `/resize` 等——直接返回 **423**，响应含 `error:"agent_paused"`、`paused:true`、`message:"当前人在使用，暂停一会儿，还有 N 秒可以继续使用"`、`remaining_ms`、`remaining_seconds`、`retry_after_seconds`、`duration_seconds`，并带 `Retry-After` 响应头；请求**不会进入 cmdq**，可等待 `retry_after_seconds` 后重试。
-- **不拦截**：只读接口（`/status` `/log` `/agent/log` `/agent/probe` `/agent/state` `/channel/stats` `/events` `/wait` 等）、网页人工操作（前端请求带 `X-Human-UI: 1` 或旧版 `web-` 前缀 SID，后端放行）、无 SID 的 `/write`、`/ws/log` 键入与入站 SSH。`/agent/pause` 本身也不受暂停拦截；倒计时到期自动恢复，再次点击重新计时。
+- **不拦截**：只读接口（`/status` `/log` `/agent/log` `/agent/probe` `/agent/state` `/channel/stats` `/events` `/wait` 等）、命名日志簿记 `/log/named`、网页人工操作（前端请求带 `X-Human-UI: 1` 或旧版 `web-` 前缀 SID，后端放行）、无 SID 的 `/write`、`/ws/log` 键入与入站 SSH。`/agent/pause` 本身也不受暂停拦截；倒计时到期自动恢复，再次点击重新计时。
 - **查询**：`GET /status?board=<名>` → `agent_pause`（未暂停 `null`；暂停中 `{paused:true, remaining_ms, remaining_seconds, retry_after_seconds, duration_seconds, until}`）。
 
 ### 3.12 SSH-Link 换键与配置

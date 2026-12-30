@@ -123,7 +123,7 @@ func TestUnknownPathAndMethod(t *testing.T) {
 	}
 }
 
-// 117 个固定 method+path 处理器：覆盖设计 §4.3 固定入口（9 个 /agent-help/*.md|py
+// 119 个固定 method+path 处理器：覆盖设计 §4.3 固定入口（9 个 /agent-help/*.md|py
 // 静态帮助入口由 D3–D5 动态处理器承接，不重复固定注册），并含 2 个 /share/tools/* 工具下载扩展别名。
 func TestRouteRegistry(t *testing.T) {
 	s := newTestServer()
@@ -143,7 +143,7 @@ func TestRouteRegistry(t *testing.T) {
 		"GET /channel/stats",
 		// S-3 新增日志完整面路由
 		"GET /log", "POST /log/clear", "GET /log/download", "GET /agent/log",
-		"POST /agent/mark", "POST /log/disk", "GET /ws/log",
+		"POST /agent/mark", "POST /log/disk", "POST /log/named", "GET /ws/log",
 		// S-4 新增锁/探测/等待/序列/时间线/通道增删改路由
 		"POST /lock", "POST /unlock", "GET /agent/probe", "GET /agent/state",
 		"POST /agent/exec", "POST /send_keys", "POST /wait", "POST /expect",

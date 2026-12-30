@@ -64,11 +64,16 @@ type SerialChannel struct {
 	baker *logbuf.Baker
 	tsOn  atomic.Bool
 
-	// 日志发布与磁盘日志（pubMu 保证 ring.Append 与磁盘入队/回填的顺序一致，无重叠无缺口）。
+	// 日志发布与磁盘日志（pubMu 保证 ring.Append 与磁盘/命名日志入队的顺序一致，无重叠无缺口）。
 	pubMu           sync.Mutex
 	disk            *DiskLogger
 	lastDiskDropped uint64
-	logDir          string // 解析后的绝对日志目录（空 = 不可用，不启用磁盘日志）
+	logDir          string          // 解析后的绝对日志目录（空 = 不可用，不启用磁盘/命名日志）
+	activeNamed     *namedLogWriter // 活动命名日志（由 pubMu 保护，RX 路径仅入队）
+
+	// 命名日志控制面与进程内记录（namedMu 串行化 start/finish/archive；锁序恒为 namedMu → pubMu）。
+	namedMu   sync.Mutex
+	namedLogs map[string]*namedLogRecord
 
 	specMu sync.RWMutex
 	spec   SerialSpec
@@ -153,6 +158,9 @@ func (c *SerialChannel) publishRX(data []byte) {
 	c.ring.Append(data)
 	if c.disk != nil {
 		c.disk.enqueue(data)
+	}
+	if c.activeNamed != nil {
+		c.activeNamed.enqueue(data)
 	}
 	c.pubMu.Unlock()
 }
@@ -529,6 +537,8 @@ func (c *SerialChannel) shutdown() {
 	c.pubMu.Lock()
 	c.diskDisableLocked()
 	c.pubMu.Unlock()
+	// 收尾仍在记录的活动命名日志（追加自动结束说明并关闭文件）。
+	c.shutdownNamedLog()
 }
 
 // applySpec 原地应用非连接字段的变化（Manager 热应用调用；连接字段变化由 Manager 重建通道处理）。

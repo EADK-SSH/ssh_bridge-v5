@@ -136,6 +136,7 @@ var curatedExamples = map[string]string{
 	"command":           expectJSON("{base}", "/command", `{"{key}":"{ch}","command":"uname -a"}`),
 	"command_block":     expectJSON("{base}", "/command_block", `{"{key}":"{ch}","command":"uname -a","timeout":2}`),
 	"log_disk":          expectJSON("{base}", "/log/disk", `{"{key}":"{ch}","enabled":true}`),
+	"log_named":         expectJSON("{base}", "/log/named", `{"{key}":"{ch}","action":"start","name":"<日志名称>","description":"<这段操作的描述>"}`),
 	"clear_log":         expectJSON("{base}", "/log/clear", `{"{key}":"{ch}"}`),
 	"agent_mark":        expectJSON("{base}", "/agent/mark", `{"{key}":"{ch}"}`),
 	"agent_exec":        expectJSON("{base}", "/agent/exec", `{"{key}":"{ch}","command":"uname -a","timeout":30}`),

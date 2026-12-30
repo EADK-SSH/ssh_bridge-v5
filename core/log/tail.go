@@ -47,6 +47,75 @@ func TailLines(b []byte, n int) []byte {
 	return out
 }
 
+// ControlStripper 是 StripControl 的跨块流式版本：状态在多次 Write 间保持，
+// 即使 ANSI 转义序列被拆到不同数据块也能完整剥离（供命名日志流式写盘使用）。
+type ControlStripper struct {
+	state int
+}
+
+const (
+	stripNormal = iota
+	stripEsc
+	stripCSI
+	stripOSC
+	stripOSCEsc
+	stripCharSet
+)
+
+// Write 处理一个数据块并返回剥离控制序列后的字节（不修改入参）。
+func (s *ControlStripper) Write(data []byte) []byte {
+	if len(data) == 0 {
+		return []byte{}
+	}
+	out := make([]byte, 0, len(data))
+	for _, c := range data {
+		switch s.state {
+		case stripNormal:
+			switch {
+			case c == 0x1B:
+				s.state = stripEsc
+			case c < 0x20 && c != '\r' && c != '\n' && c != '\t':
+				// 丢弃其他 C0 控制字节（BEL/NUL 等）
+			default:
+				out = append(out, c)
+			}
+		case stripEsc:
+			switch c {
+			case '[':
+				s.state = stripCSI
+			case ']':
+				s.state = stripOSC
+			case '(', ')', '*', '+', '#', '%':
+				s.state = stripCharSet
+			default:
+				// 其余两字节 ESC 序列：吞掉终止字节后回到正常态
+				s.state = stripNormal
+			}
+		case stripCharSet:
+			s.state = stripNormal
+		case stripCSI:
+			if c >= 0x40 && c <= 0x7E {
+				s.state = stripNormal
+			}
+		case stripOSC:
+			if c == 0x07 {
+				s.state = stripNormal
+			} else if c == 0x1B {
+				s.state = stripOSCEsc
+			}
+		case stripOSCEsc:
+			if c == '\\' {
+				s.state = stripNormal
+			} else if c == 0x1B {
+				s.state = stripOSCEsc
+			} else {
+				s.state = stripOSC
+			}
+		}
+	}
+	return out
+}
+
 // StripControl 实现 /log/download 默认输出（设计文档 §4.4.2）：
 // 去掉 ANSI 转义序列（CSI/OSC/字符集/其它两字节 ESC 序列）以及除 CR(0x0D)、
 // LF(0x0A)、TAB(0x09) 之外的全部 C0 控制字节；保留其他可打印字节与 UTF-8 原样。
@@ -55,64 +124,8 @@ func StripControl(data []byte) []byte {
 	if len(data) == 0 {
 		return []byte{}
 	}
-	out := make([]byte, 0, len(data))
-	const (
-		stNormal = iota
-		stEsc
-		stCSI
-		stOSC
-		stOSCEsc
-		stCharSet
-	)
-	state := stNormal
-	for _, c := range data {
-		switch state {
-		case stNormal:
-			switch {
-			case c == 0x1B: // ESC：进入转义序列解析
-				state = stEsc
-			case c < 0x20 && c != '\r' && c != '\n' && c != '\t':
-				// 丢弃其他 C0 控制字节（BEL/NUL 等）
-			default:
-				out = append(out, c)
-			}
-		case stEsc:
-			switch c {
-			case '[':
-				state = stCSI
-			case ']':
-				state = stOSC
-			case '(', ')', '*', '+', '#', '%':
-				state = stCharSet
-			default:
-				// 其余两字节 ESC 序列（如 ESC M / ESC =）：吞掉终止字节后回到正常态
-				state = stNormal
-			}
-		case stCharSet:
-			// 字符集选择序列：ESC ( B 等，吞掉最后一字节
-			state = stNormal
-		case stCSI:
-			// CSI 参数/中间字节 0x20-0x3F，终结字节 0x40-0x7E
-			if c >= 0x40 && c <= 0x7E {
-				state = stNormal
-			}
-		case stOSC:
-			if c == 0x07 { // BEL 终结
-				state = stNormal
-			} else if c == 0x1B {
-				state = stOSCEsc
-			}
-		case stOSCEsc:
-			if c == '\\' { // ST（ESC \）终结
-				state = stNormal
-			} else if c == 0x1B {
-				state = stOSCEsc
-			} else {
-				state = stOSC
-			}
-		}
-	}
-	return out
+	var s ControlStripper
+	return s.Write(data)
 }
 
 // TrimFinalNewline 返回去掉末尾单个 '\n'（以及其前紧邻的一个 '\r'）的切片，不修改原数组。

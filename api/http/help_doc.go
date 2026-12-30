@@ -783,6 +783,8 @@ func helpChannelLogSection(c helpChannelInfo, env helpEnv) string {
 	fmt.Fprintf(&b, "%s -s \"%s/agent/log?%s=%s&all=1\"\n\n", env.Curl, env.Base, c.Key, c.Name)
 	b.WriteString("注：运行期开启磁盘日志（`enabled` 缺省 true；开启会回填整环）\n")
 	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/log/disk\n\n", env.Curl, jqJSON(c.Key, c.Name, "enabled", true), env.Base)
+	b.WriteString("注：AI 命名日志（`POST /log/named`，不过 Agent 锁、不受 `/agent/pause` 影响）：执行一段操作前 `action=start` 给 `name`+`description` → 此后本通道输出独立写入 `<log_dir>/named/` 文件（头部名称/描述/起始游标 + `===== LOG =====` + 日志，自动清洗 ANSI/C0）；结束后 `action=finish` 带 `result`（`id` 可省略，默认结束当前活动日志）追加到尾部 `===== RESULT =====` 并关闭文件；`action=archive` 带 `id` 把已完成日志移到 `<log_dir>/archive/`。每通道同时仅 1 个活动命名日志（重复 start 返回 409）；通道关闭自动收尾。\n")
+	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -d '%s' %s/log/named\n\n", env.Curl, jqJSON(c.Key, c.Name, "action", "start", "name", "启动测试", "description", "记录本次启动测试全过程"), env.Base)
 	b.WriteString("注：下载完整日志（默认去 ANSI；加 `&raw=1` 原样下载）\n")
 	fmt.Fprintf(&b, "%s -s -OJ \"%s/log/download?%s=%s\"\n\n", env.Curl, env.Base, c.Key, c.Name)
 	b.WriteString("注：查询操作时间线（最近 20 条，仅本通道；`limit` 1–500；可选 `kind`/`actor`/`op`/`after_seq`）\n")
