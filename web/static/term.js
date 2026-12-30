@@ -81,6 +81,7 @@
   FallbackTerminal.prototype.reset = function () {
     this.lines = [""]; this.row = 0; this.col = 0; this.rawBuf = ""; this.pending = "";
     this.altSaved = null; this.decCkm = false; this.bracketedPaste = false;
+    this.autoScroll = true;
     this.render();
   };
   FallbackTerminal.prototype.appendRaw = function (text) {
@@ -426,6 +427,7 @@
     this.cols = opts.cols || 80; this.rows = opts.rows || 24;
     this.fontSize = opts.fontSize || 14; this.mode = opts.mode || "raw";
     this.autoScroll = true; this.rawBuf = ""; this.onScroll = opts.onScroll || null; this.onCursor = opts.onCursor || null;
+    this._resizing = false; this._stickUntil = 0;
     var pre = host.querySelector(".term"); if (pre) pre.style.display = "none";
     var box = document.createElement("div"); box.className = "xterm-host"; host.appendChild(box);
     this.box = box;
@@ -449,6 +451,8 @@
       if (self.opts.onInput) self.opts.onInput(data);
     });
     this.scrollDisp = this.term.onScroll(function () {
+      if (self._resizing) return;
+      if (self._stickUntil && Date.now() <= self._stickUntil) { self.autoScroll = true; return; }
       var b = self.term.buffer.active;
       var near = !b || b.viewportY >= b.baseY;
       self.autoScroll = near;
@@ -466,7 +470,8 @@
     }
   };
   XtermAdapter.prototype.reset = function () {
-    this.rawBuf = ""; try { this.term.reset(); this.term.clear(); } catch (e) {}
+    this.rawBuf = ""; this.autoScroll = true; this._stickUntil = 0;
+    try { this.term.reset(); this.term.clear(); } catch (e) {}
   };
   XtermAdapter.prototype.feed = function (text, noCapture, suppressInput) {
     if (!text) return;
@@ -535,16 +540,31 @@
     return { width: Math.max(1, this.fontSize * 0.61), height: Math.max(12, this.fontSize * 1.35) };
   };
   XtermAdapter.prototype.setSize = function (cols, rows) {
-    if (cols) this.cols = cols; if (rows) this.rows = rows;
+    var changed = (cols && cols !== this.cols) || (rows && rows !== this.rows);
+    if (cols) this.cols = cols;
+    if (rows) this.rows = rows;
     var stick = this.autoScroll;
-    try { this.term.resize(this.cols, this.rows); } catch (e) {}
+    if (changed) {
+      this._resizing = true;
+      try { this.term.resize(this.cols, this.rows); } catch (e) {}
+      this._resizing = false;
+    }
     if (stick) {
+      this.autoScroll = true;
       this.scrollBottom();
-      var self = this;
-      try {
-        requestAnimationFrame(function () { if (self.autoScroll) self.scrollBottom(); });
-        setTimeout(function () { if (self.autoScroll) self.scrollBottom(); }, 0);
-      } catch (e) {}
+      if (changed) {
+        var self = this;
+        this._stickUntil = Date.now() + 120;
+        try {
+          requestAnimationFrame(function () {
+            if (self._stickUntil && Date.now() <= self._stickUntil) { self.autoScroll = true; self.scrollBottom(); }
+          });
+        } catch (e) {}
+        setTimeout(function () {
+          self._stickUntil = 0;
+          if (self.autoScroll) self.scrollBottom();
+        }, 120);
+      }
     }
   };
   XtermAdapter.prototype.scrollBottom = function () { try { this.term.scrollToBottom(); } catch (e) {} };

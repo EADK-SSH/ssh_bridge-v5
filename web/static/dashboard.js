@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   var SB = window.SB, S = SB.state, t = SB.t, el = SB.el, $ = SB.$;
-  var uid = 0, loadSeq = 0, wsStale = 0, resizeTimer = null, resizeObs = null, chunkTimer = null;
+  var uid = 0, loadSeq = 0, wsStale = 0, resizeTimer = null, resizeObs = null, chunkTimer = null, fitRaf = 0;
   // 每通道未提交输入/不确定行状态：用于串口手动尺寸救援时避免把 stty 拼到未提交命令后。
   // 每通道最近一次尺寸同步记录存 localStorage（sb_size_decision_<channel>）并在控制台 console.debug 输出。
   var lineBufByChannel = Object.create(null), sizeSyncLastSent = Object.create(null), sizeSyncBusy = Object.create(null);
@@ -261,18 +261,36 @@
     var ch = chOf(); if (!ch) return;
     var link = isLink(ch);
     var fs = S.fontSize;
-    var view = termViewportSize();
-    var cell = S.term.getCellSize ? S.term.getCellSize() : { width: Math.max(1, fs * 0.61), height: Math.max(12, fs * 1.35) };
-    if (!(cell.width > 0.1)) cell.width = Math.max(1, fs * 0.61);
-    if (!(cell.height > 1)) cell.height = Math.max(12, fs * 1.35);
-    var rows = Math.max(5, Math.floor(view.h / cell.height));
-    if (view.host) {
-      var residual = Math.max(0, view.h - rows * cell.height);
-      view.host.style.paddingTop = (view.basePadTop + residual) + "px";
+    var cols = 80, rows = 24, rowCap = Infinity;
+    for (var pass = 0; pass < 4; pass++) {
+      var view = termViewportSize();
+      var cell = S.term.getCellSize ? S.term.getCellSize() : { width: Math.max(1, fs * 0.61), height: Math.max(12, fs * 1.35) };
+      if (!(cell.width > 0.1)) cell.width = Math.max(1, fs * 0.61);
+      if (!(cell.height > 1)) cell.height = Math.max(12, fs * 1.35);
+      rows = Math.max(5, Math.min(rowCap, Math.floor(view.h / cell.height)));
+      var residual = 0;
+      if (view.host) {
+        residual = Math.max(0, view.h - rows * cell.height);
+        view.host.style.paddingTop = (view.basePadTop + residual) + "px";
+      }
+      cols = link ? Math.max(20, Math.min(500, Math.floor(view.w / cell.width))) : 80;
+      S.term.setSize(cols, rows);
+      if (!S.term.isXterm || !view.host) break;
+      var screen = view.host.querySelector(".xterm-screen");
+      if (!screen) break;
+      var cs = window.getComputedStyle(view.host);
+      var padBottom = parseFloat(cs.paddingBottom) || 0;
+      var hostRect = view.host.getBoundingClientRect();
+      var clientBottom = hostRect.top + (view.host.clientTop || 0) + view.host.clientHeight - padBottom;
+      var overflow = screen.getBoundingClientRect().bottom > clientBottom + 0.5;
+      var fresh = termViewportSize();
+      var layoutChanged = Math.abs(fresh.h - view.h) > 0.5 || Math.abs(fresh.w - view.w) > 0.5;
+      if (!overflow && !layoutChanged) break;
+      if (overflow) {
+        if (rows <= 5) break;
+        rowCap = rows - 1;
+      }
     }
-    var cols = link ? Math.max(20, Math.min(500, Math.floor(view.w / cell.width))) : 80;
-    if (S.term.isXterm) S.term.setSize(cols, rows);
-    else { S.term.setSize(cols, rows); }
     updateCursor();
     if (link) {
       clearTimeout(resizeTimer);
@@ -283,6 +301,16 @@
         });
       }, 150);
     }
+  }
+  function scheduleTermFit(closeMenu) {
+    if (fitRaf) return;
+    var run = function () {
+      fitRaf = 0;
+      if (S.term && ui.wrap) setTermSizes();
+      if (closeMenu && window.innerWidth > 800) closeMore();
+    };
+    if (window.requestAnimationFrame) fitRaf = window.requestAnimationFrame(run);
+    else fitRaf = setTimeout(run, 0);
   }
   function focusTerm() {
     if (!S.term) return;
@@ -363,6 +391,7 @@
   }
   function cleanup() {
     closeStream(); closeMore(); actionsSeq++;
+    if (fitRaf) { try { if (window.cancelAnimationFrame) window.cancelAnimationFrame(fitRaf); } catch (e) {} clearTimeout(fitRaf); fitRaf = 0; }
     if (resizeObs) { try { resizeObs.disconnect(); } catch (e) {} resizeObs = null; }
     if (window._sbResize) { try { window.removeEventListener("resize", window._sbResize); } catch (e) {} window._sbResize = null; }
     if (S.term) { try { S.term.dispose(); } catch (e) {} S.term = null; }
@@ -634,6 +663,7 @@
     S.term = SB.Term.create(host, opts);
     S.term.setMode(S.displayMode);
     setTermSizes();
+    scheduleTermFit();
   }
   function upgradeToXterm() {
     if (!S.term || S.term.isXterm || document.body.dataset.page !== "dashboard" || !ui.wrap) return;
@@ -649,6 +679,7 @@
     S.term.feed(raw, true, true);
     setTermSizes();
     S.term.scrollBottom();
+    scheduleTermFit();
   }
   function applyTermTheme() {
     if (S.term && S.term.isXterm) {
@@ -1835,10 +1866,10 @@
 
     if (window.ResizeObserver) {
       if (resizeObs) try { resizeObs.disconnect(); } catch (e) {}
-      resizeObs = new ResizeObserver(SB.debounce(setTermSizes, 80));
+      resizeObs = new ResizeObserver(function () { scheduleTermFit(); });
       resizeObs.observe(ui.wrap);
     }
-    window.addEventListener("resize", window._sbResize = SB.debounce(function () { setTermSizes(); if (window.innerWidth > 800) closeMore(); }, 120));
+    window.addEventListener("resize", window._sbResize = function () { scheduleTermFit(true); });
 
     updateToolbarState(); updateStatusBar(); buildQuickControls(); loadBoardActions(true);
     if (S.current) {
@@ -1850,6 +1881,7 @@
         loadHistory(false);
       }
     }
+    scheduleTermFit();
     setTimeout(function () { if (S.term) S.term.focus(); }, 40);
   }
   function measureSizes() { setTermSizes(); updateStatusBar(); }

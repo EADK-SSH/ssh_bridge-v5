@@ -111,11 +111,16 @@ func TestTerminalLayoutUsesActualCellAndBottomAnchor(t *testing.T) {
 		"XtermAdapter.prototype.getCellSize",
 		"this.term.resize(this.cols, this.rows);",
 		"afterWrite();",
-		"requestAnimationFrame(function () { if (self.autoScroll) self.scrollBottom(); });",
+		"if (self._resizing) return;",
+		"self._stickUntil && Date.now() <= self._stickUntil",
+		"self.scrollBottom();",
 	} {
 		if !strings.Contains(tjs, want) {
 			t.Fatalf("term.js 缺少终端尺寸/贴底实现: %s", want)
 		}
+	}
+	if strings.Contains(tjs, "this.autoScroll = near;\n      if (self.onScroll)") && !strings.Contains(tjs, "if (self._resizing) return;") {
+		t.Fatal("term.js resize 触发的滚动事件不应清除自动贴底状态")
 	}
 
 	dash, err := fs.ReadFile(Static(), "dashboard.js")
@@ -128,16 +133,30 @@ func TestTerminalLayoutUsesActualCellAndBottomAnchor(t *testing.T) {
 		"Math.floor(view.h / cell.height)",
 		"view.host.style.paddingTop = (view.basePadTop + residual)",
 		"function changeFont(delta)",
+		"function scheduleTermFit(closeMenu)",
+		"resizeObs = new ResizeObserver(function () { scheduleTermFit(); });",
+		"screen.getBoundingClientRect().bottom > clientBottom + 0.5",
+		"rowCap = rows - 1",
 	} {
 		if !strings.Contains(djs, want) {
 			t.Fatalf("dashboard.js 缺少终端贴底尺寸计算: %s", want)
 		}
+	}
+	if strings.Contains(djs, "resizeObs = new ResizeObserver(SB.debounce(setTermSizes, 80))") {
+		t.Fatal("ResizeObserver 不应使用 80ms 防抖导致拖拽期间终端网格滞后与底部裁切")
 	}
 	if strings.Contains(djs, "fs * 1.35)") && strings.Contains(djs, "var rows = Math.max(5, Math.floor(Math.max(120, h - 8)") {
 		t.Fatal("dashboard.js 仍在用固定 1.35 倍行高估算终端行数")
 	}
 	if strings.Count(djs, `removeEventListener("resize", window._sbResize)`) != 1 {
 		t.Fatal("resize 监听只能在页面 cleanup 时移除一次，切换通道/改编码不得移除")
+	}
+	css, err := fs.ReadFile(Static(), "app.css")
+	if err != nil {
+		t.Fatalf("读取 app.css 失败: %v", err)
+	}
+	if !strings.Contains(string(css), ".term-wrap .xterm-host{position:absolute;inset:0;padding:4px 6px;overflow-x:auto;overflow-y:hidden;overscroll-behavior:contain}") {
+		t.Fatal("xterm-host 必须支持串口 80 列窄窗横向滚动，不能 overflow:hidden 裁掉右侧")
 	}
 }
 

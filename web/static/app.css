@@ -232,7 +232,7 @@ small,.small-input{width:auto;min-width:88px;padding:3px 6px}
 .term-wrap:fullscreen{border-radius:0;padding:10px 12px;background:var(--bg-term)}
 .term{font:var(--mono);font-size:14px;color:var(--term-fg);margin:0;min-height:100%;white-space:pre;tab-size:8;user-select:text;cursor:text}
 .term.serial{width:80ch;max-width:none}
-.term-wrap .xterm-host{position:absolute;inset:0;padding:4px 6px;overflow:hidden}
+.term-wrap .xterm-host{position:absolute;inset:0;padding:4px 6px;overflow-x:auto;overflow-y:hidden;overscroll-behavior:contain}
 .term-wrap:has(.xterm-host){overflow:hidden;padding:0}
 .term-wrap .xterm{height:100%}
 .term-wrap .xterm-viewport{overflow-y:auto!important}
