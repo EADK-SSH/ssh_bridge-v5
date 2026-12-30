@@ -13,7 +13,7 @@
 5. 进 Linux shell：先 `GET /agent/probe` 看 `state`（`shell`/`login`/`password`/`uboot`）；**不要**把候选密码当普通 `/command` 连发；写回账密仅用户明确要求持久化时才写配置。
 6. 接口名以本页和 `/operations` 为准：V5 没有旧版别名；不要猜未列出的路径或字段。单发按键一律 `"once":true`，持续轮询才用 `duration` + `interval`。
 
-**优先**用 `eadk_board.py`（说明见同目录 `eadk_board.md`；已合入 V4 完整 CLI：`list/scan/state/ensure/login/agent_exec/command/command_block/send_keys/action/uboot/bootlog/put/ls/mkdir/md5/abspath/rm/feedback/discover/lock/unlock`；`-B` 桥地址、`-b` 通道名，`--session`/`EADK_SESSION` 传 SID，`--token`/`EADK_TOKEN` 传访问令牌）。
+**优先**用 `eadk_board.py`（说明见同目录 `eadk_board.md`；与 V5 HTTP 同名封装：`list/scan/status/log/log_clear/mark/command/command_block/agent_exec/send_keys/write/timestamp/reconnect/serial/probe/health/state/login/ensure/soft-reboot/uboot/bootlog/action/put/ls/mkdir/md5/abspath/rm/download/discover/help-url/feedback`；**CLI 未封装 `/lock` `/unlock` `/wait` `/expect` `/resize`**，这些直接用 HTTP；`-B` 桥地址、`-b` 通道名，`--session`/`EADK_SESSION` 传 SID（CLI 会自动补 `<本机主机名>-` 前缀，如 `agent-1` 实际发 `<主机名>-agent-1`，与 HTTP 共用锁时 HTTP 需用同一完整 SID），`--token`/`EADK_TOKEN` 传访问令牌）。`login`/`ensure` 会按候选提交账密，执行前必须得到用户明确确认。
 
 注：下载 CLI
 {{CURL}} -s -OJ "{{BASE}}/share/tools/eadk_board.py"
@@ -137,7 +137,7 @@
 
 ### 3.3 POST `/command` — 异步下发
 
-把命令写入通道，立刻返回 202；输出进 ring，自己再 `GET /log` 看。自动处理行尾，命令里不要再写 `\r`。这是受锁写接口：带 `X-Agent-Session` 时要持锁。
+把命令写入通道，立刻返回 202；输出进 ring，自己再 `GET /log` 看。自动处理行尾，命令里不要再写 `\r`。这是受锁写接口：通道被其它 SID 持锁时返回 423；多 Agent/并发写之前先 `/lock`，之后同一 `X-Agent-Session` 全程携带（无锁时请求也会放行，但不建议依赖）。
 
 注：异步下发（立刻 202）
 {{CURL}} -s -X POST -H "Content-Type: application/json" -H "X-Agent-Session: agent-1" -d '{"board":"<板名>","command":"uname -a"}' {{BASE}}/command
@@ -184,11 +184,11 @@
 
 ### 3.5 POST `/send_keys` — 按键
 
-`keys`（兼容字段 `char`）= **一整段按键序列**：普通字符按字面发；`<…>` 是命名键/组合键；字面 `<` 写成 `<<`。单次最多 128 个 token。
+`keys`（兼容字段 `char`）= **一整段按键序列**：普通字符按字面发；`<…>` 是命名键/组合键；字面 `<` 写成 `<<`。**限制**：请求的 `keys` 原文超过 256 字节会先被截断到 256 字节；随后按 token 解析，**token 总数超过 128 返回 400 `too many key tokens (max 128)`**（普通 ASCII 每字符 1 token，所以一次最多约 128 个 ASCII 字符；中文按 UTF-8 字节先受 256 字节限制）。**超长字符串必须分段发送**，每段 ≤128 token 且原文 ≤256 字节。
 
 | chord | 发出 |
 |-------|------|
-| `<c-c>` / `<c-a>` / `<c-x>` … | 对应控制字节（注意 V5 是 `c-`，不是 `ctrl+`） |
+| `<c-c>` / `<c-a>` / `<c-x>` … | 对应控制字节（V5 推荐 `c-` 写法；**同时兼容 V4 的 `<ctrl+c>`**） |
 | `<up>` `<down>` `<left>` `<right>` | CSI 方向键（`ESC [ A/B/D/C`） |
 | `<enter>` `<tab>` `<esc>` `<bs>` `<home>` `<end>` `<del>` `<pgup>` `<pgdn>` | 常用键 |
 | `<s-tab>` / `<a-up>` / `<s-del>` | 反向 Tab / 组合方向键（修饰可叠加） |
@@ -268,8 +268,9 @@
 
 ### 3.9 POST `/channel/configure` — 通道配置
 
-- 串口：`timestamp` / `encoding` / `discoverable`；`persist` 是否写回 config（`discoverable` 仅运行期）。
-- SSH Link：另支持 `term` / `width` / `height` / `connect_timeout` / `keepalive` / `target_username` / `target_password`。
+- 串口：`timestamp` / `encoding` / `discoverable`；`persist=true` 只写回 `timestamp`/`encoding`（`discoverable` 仅运行期）。
+- SSH Link：另支持 `term` / `width` / `height` / `connect_timeout` / `keepalive` / `target_username` / `target_password`；`persist=true` 只写回 `timestamp`/`encoding`/`target_username`/`target_password`，`term`/`width`/`height`/`connect_timeout`/`keepalive`/`discoverable` 均为运行期。
+- `target_password`/`target_username` 变化会重建 SSH Link（新日志环、epoch+1）；不传或空密码=不改密。
 
 注：日志行前加时间戳（`persist=true/false` 是否写回 config；常用于查看启动时间）
 {{CURL}} -s -X POST -H "Content-Type: application/json" -H "X-Agent-Session: agent-1" -d '{"board":"<板名>","timestamp":true,"persist":true}' {{BASE}}/channel/configure
@@ -296,9 +297,9 @@
 
 ### 3.11 Agent 锁（独占通道）
 
-**挡什么**：Agent 类写接口——`/command` `/command_block` `/agent/exec` `/send_keys` `/log/clear` `/reconnect` `/serial/*` `/channel/configure` `/send_file` 等（须带同一 SID 才写得进）。
+**挡什么**：持锁期间其它 SID（或未带 SID）调用 Agent 类写接口——`/command` `/command_block` `/agent/exec` `/expect` `/send_keys` `/write`（带 SID）`/log/clear` `/reconnect` `/serial/*` `/channel/configure` `/link/configure` `/send_file` 等会收到 423（须带同一 SID 才写得进）。无锁时这些接口不强制先取锁，但并发/长任务前应先取锁。
 
-**不挡**：网页/桌面按键（`/ws/log` 或无 SID 的 `/write`）、`/resize`、`/log/disk`、`/config/*`、入站 SSH（`ssh -p {{INBOUND_PORT}} 板名@桥IP`）。带 `X-Agent-Session` 的 `/write` 仍互锁；网页终端与 Agent `/command` 不是同一条路径。`/action`（按钮）**不过 Agent 锁**，执行前必须确认用户授权。
+**不挡**：网页/桌面按键（`/ws/log` 或无 SID 的 `/write`）、`/resize`、`/wait`（只读等待）、`/log/disk`、`/config/*`、入站 SSH（`ssh -p {{INBOUND_PORT}} 板名@桥IP`）、`/action`（按钮）**不过 Agent 锁**。`/expect` 会发送且过锁，必须带同一 SID 或等锁释放；`/action` 执行前必须确认用户授权。
 
 **SID**：约定 `<agent主机名>-<后缀>`（1–95 字符），例 `DESKTOP-4CNEDNT-7f3a`。可通过头 `X-Agent-Session`、query/body `session_id` 传入；V5 以头优先。
 
@@ -325,25 +326,30 @@
 注：改 SSH-Link 远端目标（不传 password 或空=不改密）
 {{CURL}} -s -X POST -H "Content-Type: application/json" -d '{"link":"<link名>","target_host":"192.168.0.10","target_port":22,"target_username":"root"}' {{BASE}}/link/configure
 
+注：同步窗口尺寸到远端 PTY（仅 SSH-Link 发 window-change；串口通道调用只确认在线，不改板端列宽）
+{{CURL}} -s -X POST -H "Content-Type: application/json" -d '{"link":"<link名>","cols":120,"rows":36}' {{BASE}}/resize
+
+说明：串口通道没有远端 PTY 窗口协议；需要板端 shell 对齐时，经 `/command_block` 下发 `stty cols 100 rows 35`（板端 busybox/coreutils 支持时）。
+
 ### 3.13 POST `/wait` 与 `/expect` — 等待与期望序列
 
-V5 新增能力，优先用它代替固定 `sleep`（只读等待，不取锁）：
+V5 能力，优先用它代替固定 `sleep`。**`/wait` 只读等待、不取锁；`/expect` 会按步骤发送文本/按键并过锁校验（通道被其它 SID 持锁返回 423，须先带同一 SID 取锁或等待解锁）**：
 
 | 用途 | 方法与路径 | 关键字段 | 说明 |
 |------|------------|----------|------|
 | 等文本/静默/状态 | `POST /wait` | `mode=text`+`pattern`；`mode=idle`+`idle_ms`/`min_bytes`；`mode=state`+`target`；`timeout_ms` | 超时仍 200 且 `timed_out:true`；并发上限 64 |
-| 期望序列 | `POST /expect` | `steps:[{send:{text|keys},wait:{...}}]`，1–16 步 | 上一步超时则不执行后续发送；超时返回 409 细节；并发上限 32 |
+| 期望序列 | `POST /expect` | `steps:[{wait:{...},send?:{text\|keys}}]`，1–16 步，可选 `timeout_ms`（总超时 100–120000ms，默认 60000） | **每步严格先 wait，命中后才执行该步 send**（从第 1 步起逐步入队、不预发、不回滚）；任一步 wait 超时立即停止且**不执行超时步 send、不执行后续步骤**；超时返回 200 `ok:false`+`timed_out:true`；响应 `steps[]` 只回报 `send:{kind,bytes}` 不回显内容；**409 只表示日志游标失效**（`since`/`epoch`）；并发上限 32 |
 
-注：等 shell 提示符出现
+注：等 shell 提示符出现（等待请求受理后的**新增**输出；已存在的旧提示符不会命中，除非顶层传 `since+epoch` 从旧位置扫描）
 {{CURL}} -s -X POST -H "Content-Type: application/json" -d '{"board":"<板名>","mode":"text","pattern":"# ","timeout_ms":10000}' {{BASE}}/wait
 
 注：等输出静默 300ms（至少 1 字节）
 {{CURL}} -s -X POST -H "Content-Type: application/json" -d '{"board":"<板名>","mode":"idle","idle_ms":300,"min_bytes":1,"timeout_ms":30000}' {{BASE}}/wait
 
-注：两步应答（发回车等提示符 → 发 uname -a 等提示符）
-{{CURL}} -s -X POST -H "Content-Type: application/json" -d '{"board":"<板名>","steps":[{"send":{"text":"\r"},"wait":{"mode":"text","pattern":"# ","timeout_ms":5000}},{"send":{"text":"uname -a\r"},"wait":{"mode":"text","pattern":"# ","timeout_ms":10000}}]}' {{BASE}}/expect
+注：等待→发送交互序列（两步：先等当前已经是 shell 态 → 发送回车 → 等回车后出现的新提示符；U-Boot 倒计时把第 1 步 wait 改为 `{mode:"text",pattern:"Hit any key to stop autoboot",timeout_ms:5000}`、send 改为空格，第 2 步 wait 改为 `{mode:"state",target:["uboot"],timeout_ms:5000}`）
+{{CURL}} -s -X POST -H "Content-Type: application/json" -H "X-Agent-Session: agent-1" -d '{"board":"<板名>","timeout_ms":30000,"steps":[{"wait":{"mode":"state","target":"shell","timeout_ms":5000},"send":{"text":"\r"}},{"wait":{"mode":"text","pattern":"# ","timeout_ms":5000}}]}' {{BASE}}/expect
 
-注意：JSON 里的回车在 curl `-d '...'` 单引号中写 `\r` 会解析为真实 CR；Windows CMD 请用双引号包裹 JSON 并转义内部双引号，或用 `--data-binary @file.json`。
+注意：JSON 里的 `\r` 是转义序列，由服务端 JSON 解析为真实回车 CR；shell 单引号内保留反斜杠和 `r`，不要写成真实换行。`/expect` 的 JSON 键顺序无关，语义固定是**先 wait 后 send**：上例第 1 步 wait 命中 shell 后发 `\r`，第 2 步从该次发送入队前的 total 开始只匹配新出现的 `# `。Windows CMD 请用双引号包裹 JSON 并转义内部双引号，或用 `--data-binary @file.json`。
 
 ---
 
@@ -449,6 +455,8 @@ mount -t nfs -o nolock,vers=3,tcp {{AGENT_IP}}:/share /mnt
 
 ### 6.2 HTTP → share
 
+注意：上传、`/tftp/mkdir`、`/tftp/rename`、`/tftp/delete` 都要求 `tftp.allow_write=true`，否则 403 `{"error":"write not allowed"}`（先用 `GET /tftp/config` 查看，必要时 `POST /tftp/config` 传 `{"allow_write":true}`；该接口只改给出的字段）。`GET /tftp/files?path=<板名>` 若目录尚不存在返回 404，先 `/tftp/mkdir` 建目录（或开启 `create_board_dirs`）。
+
 注：上传到 share/<板名>/（Agent 用外网 Base；裸 body）
 {{CURL}} -s -X POST -H "Content-Type: application/octet-stream" --data-binary "@./Image" "{{BASE}}/tftp/upload?path={{EXAMPLE_CHANNEL}}/Image"
 
@@ -505,10 +513,14 @@ TFTP UDP 监听全网卡；`bind_ip`/`serverip` 是**板侧宣告地址**（默�
 
 ### 6.5 串口发文件（`/send_file`）
 
-注：看状态 / 发文件（协议与超时按实际板端支持填）
+**请求体必须带 `base64` 或 `hex` 文件内容，没有本地 `path` 字段**（`hex` 优先于 `base64`）。`protocol` 可取 `xmodem`（默认）/`ymodem`/`kermit`/`srec`/`zmodem`/`raw`；`zmodem` 必填 `filename`；`timeout_ms` 默认 300000（夹在 5000–1800000）。请求阻塞到传输完成，失败/超时返回 504；发前须先取锁并在同一 `X-Agent-Session` 下请求。
+
+注：看状态 / 发文件（把 `<BASE64>` 换成文件内容的 base64；Linux `base64 -w0 file`，PowerShell `[Convert]::ToBase64String([IO.File]::ReadAllBytes('file'))`）
 {{CURL}} -s {{BASE}}/send_file/progress
 
-{{CURL}} -s -X POST -H "Content-Type: application/json" -H "X-Agent-Session: agent-1" -d '{"board":"<板名>","path":"<本地文件路径>","protocol":"ymodem"}' {{BASE}}/send_file
+{{CURL}} -s -X POST -H "Content-Type: application/json" -H "X-Agent-Session: agent-1" -d '{"board":"<板名>","base64":"<文件内容的BASE64>","filename":"payload.bin","protocol":"ymodem","timeout_ms":300000}' {{BASE}}/send_file
+
+成功返回 `{"ok":true,"board":"…","protocol":"ymodem","filename":"payload.bin","bytes":N}`。
 
 ### 6.6 板上取小文件（≤10KB，走串口）
 
@@ -617,7 +629,7 @@ booti ${kernel_addr_r} ${ramdisk_addr_r}:${SIZE} ${fdt_addr_r}
 | POST | `/command` | 异步下发 |
 | POST | `/command_block` `/agent/exec` | 短阻塞 / 标记阻塞 |
 | GET | `/log` | 读 ring |
-| POST | `/send_keys` `/write` `/action` | 按键 / 原始字节 / 继电器 |
+| POST | `/send_keys` `/write` `/action` `/resize` | 按键 / 原始字节 / 继电器 / 同步窗口尺寸 |
 | POST | `/lock` `/unlock` | 独占 |
 | POST | `/wait` `/expect` | 等待 / 期望序列 |
 | POST | `/feedback` | 建议 / 问题 / 功能 → 飞书（需配置环境变量） |
@@ -628,7 +640,7 @@ booti ${kernel_addr_r} ${ramdisk_addr_r}:${SIZE} ${fdt_addr_r}
 
 **进 shell**：先 `GET /agent/probe` 看 `state`；`login`/`password` 时按提示符单发按键（`POST /send_keys` + `"once":true`）。**不要**用普通 `POST /command` 盲发用户名/密码；写回账密仅用户明确要求持久化时。
 
-**候选顺序**：① 通道自己的 `target_username` / `target_password`；② `default.login_credentials`（靠前优先）；③ 仅当用户要求持久化时才写回配置。V5 不提供自动提交候选密码的 HTTP 接口（安全约束）；按 `probe` 状态单发按键，`eadk_board.py probe` 只读探测。
+**候选顺序**：① 通道自己的 `target_username` / `target_password`；② `default.login_credentials`（靠前优先）；③ 仅当用户要求持久化时才写回配置。V5 不提供自动提交候选密码的 HTTP 接口；`eadk_board.py login`/`ensure` 会按候选提交账密，执行前必须得到用户明确确认，只读探测用 `probe`；也可按 `probe` 状态用 `/send_keys` 单发按键输入。
 
 {{LOGIN_CANDIDATES}}
 

@@ -2,12 +2,14 @@ package httpapi
 
 import (
 	_ "embed"
+	"encoding/json"
 	"fmt"
 	"html"
 	"net"
 	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"ssh-bridge-v5/api/help"
@@ -405,20 +407,20 @@ func helpCurrentContext(channels []helpChannelInfo, env helpEnv) string {
 	}
 	c := channels[0]
 	key := c.Key
-	body := func(extra ...string) string {
-		kv := append([]string{key, c.Name}, extra...)
+	body := func(extra ...any) string {
+		kv := append([]any{key, c.Name}, extra...)
 		return jqJSON(kv...)
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "下面以 `%s`（`%s=%s`）为例；换板只改通道名与参数键（`board=`/`link=`）。\n\n", c.Name, key, c.Name)
 	fmt.Fprintf(&b, "注：1. 看状态 / 终端态\n%s -s \"%s/status?%s=%s&view=agent\"\n\n%s -s \"%s/agent/probe?%s=%s\"\n\n", env.Curl, env.Base, key, c.Name, env.Curl, env.Base, key, c.Name)
-	fmt.Fprintf(&b, "注：2. 取锁（同一 `X-Agent-Session`，结束必须解锁）\n%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/lock\n\n", env.Curl, body("ttl_ms", "3600000"), env.Base)
+	fmt.Fprintf(&b, "注：2. 取锁（同一 `X-Agent-Session`，结束必须解锁）\n%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/lock\n\n", env.Curl, body("ttl_ms", 3600000), env.Base)
 	fmt.Fprintf(&b, "注：3. 清日志\n%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/log/clear\n\n", env.Curl, body(), env.Base)
 	fmt.Fprintf(&b, "注：4. 发命令\n%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/command\n\n", env.Curl, body("command", "uname -a"), env.Base)
-	fmt.Fprintf(&b, "注：5. 等待（静默 300ms；或改用 `/wait` 文本、sleep 2）\n%s -s -X POST -H \"Content-Type: application/json\" -d '%s' %s/wait\n\n", env.Curl, body("mode", "idle", "idle_ms", "300", "min_bytes", "1", "timeout_ms", "30000"), env.Base)
+	fmt.Fprintf(&b, "注：5. 等待（静默 300ms；或改用 `/wait` 文本、sleep 2）\n%s -s -X POST -H \"Content-Type: application/json\" -d '%s' %s/wait\n\n", env.Curl, body("mode", "idle", "idle_ms", 300, "min_bytes", 1, "timeout_ms", 30000), env.Base)
 	fmt.Fprintf(&b, "注：6. 读日志（只读 clear 后新输出）\n%s -s \"%s/log?%s=%s\"\n\n", env.Curl, env.Base, key, c.Name)
 	fmt.Fprintf(&b, "注：7. 解锁\n%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/unlock\n\n", env.Curl, body(), env.Base)
-	fmt.Fprintf(&b, "只想一次拿输出：把第 3–6 步换成 `POST /agent/exec`：\n%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/agent/exec\n", env.Curl, body("command", "uname -a", "timeout", "60"), env.Base)
+	fmt.Fprintf(&b, "只想一次拿输出：把第 3–6 步换成 `POST /agent/exec`：\n%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/agent/exec\n", env.Curl, body("command", "uname -a", "timeout", 60), env.Base)
 	return b.String()
 }
 
@@ -458,6 +460,16 @@ func helpLoginCandidates(snap map[string]any, channel string) string {
 		added++
 	}
 	def := snapSub(snap, "default")
+	boardsCfg := snapSub(snap, "boards")
+	sshCfg := snapSub(snap, "ssh")
+	// 候选顺序：通道自己的目标账号优先，其次 default.login_credentials。
+	if channel != "" {
+		if cfg := snapSub(boardsCfg, channel); len(cfg) > 0 {
+			addRow(fmt.Sprintf("通道 `%s`（boards）", channel), snapStr(cfg, "target_username", ""), snapStr(cfg, "target_password", ""))
+		} else if cfg := snapSub(sshCfg, channel); len(cfg) > 0 {
+			addRow(fmt.Sprintf("通道 `%s`（ssh）", channel), snapStr(cfg, "target_username", ""), snapStr(cfg, "target_password", ""))
+		}
+	}
 	if arr, ok := def["login_credentials"].([]any); ok {
 		for i, it := range arr {
 			m, ok := it.(map[string]any)
@@ -467,22 +479,10 @@ func helpLoginCandidates(snap map[string]any, channel string) string {
 			addRow(fmt.Sprintf("`default.login_credentials[%d]`", i), snapStr(m, "username", snapStr(m, "user", "")), snapStr(m, "password", snapStr(m, "pass", "")))
 		}
 	}
-	boardsCfg := snapSub(snap, "boards")
-	sshCfg := snapSub(snap, "ssh")
-	for _, sec := range []struct {
-		name string
-		cfg  map[string]any
-	}{{"boards", boardsCfg}, {"ssh", sshCfg}} {
-		if channel != "" {
-			cfg := snapSub(sec.cfg, channel)
-			addRow(fmt.Sprintf("通道 `%s`（%s）", channel, sec.name), snapStr(cfg, "target_username", ""), snapStr(cfg, "target_password", ""))
-			break
-		}
-	}
 	if added == 0 {
 		b.WriteString("| - | - | （未配置登录候选） |\n")
 	}
-	b.WriteString("\n注：密码为敏感信息，本页只显示是否已配置；登录动作须用户确认，禁止把密码写进日志或公开分享。\n")
+	b.WriteString("\n注：密码为敏感信息，本页只显示是否已配置；提交账密（CLI `login`/`ensure` 或 `/send_keys` 输入）前必须得到用户明确确认，禁止把密码写进日志或公开分享。\n")
 	return b.String()
 }
 
@@ -507,8 +507,8 @@ func (s *Server) buildHelpMarkdown(ops []help.Operation, channel, base string) s
 	return s.buildHelpMarkdownOpts(ops, channel, base, true)
 }
 
-// buildHelpMarkdownOpts 的 includeOps=false 供 Web 手册页使用：页面下方已有可搜索操作表，
-// 去掉正文末尾重复的「公开操作总览」大表，避免页面冗长。
+// buildHelpMarkdownOpts 生成指定通道（空字符串=全局）的 Markdown 手册。
+// includeOps=false 供 `?noops=1` 精简嵌入（不附带公开操作总览大表）；独立页面默认 true。
 func (s *Server) buildHelpMarkdownOpts(ops []help.Operation, channel, base string, includeOps bool) string {
 	channels, snap := s.helpRuntime(base)
 	if channel != "" && helpKeyFor(channels, channel) != "" {
@@ -663,9 +663,18 @@ func helpCapabilityTable(c helpChannelInfo) string {
 	}
 	var b strings.Builder
 	b.WriteString("| 能力 | 本通道 | 入口 |\n|---|---|---|\n")
-	b.WriteString("| 状态 / 探测 / 日志 | + | `GET /status` `/agent/probe` `/log` |\n")
-	b.WriteString("| 写通道 / 加锁 / 解锁 | + | `POST /lock` `/unlock` `/command` `/send_keys` `/write` |\n")
+	b.WriteString("| 状态 / 探测 / 日志 / 统计 / 事件 | + | `GET /status` `/agent/probe` `/agent/state` `/log` `/agent/log` `/channel/stats` `/events` |\n")
+	b.WriteString("| 写通道 / 加锁 / 解锁 | + | `POST /lock` `/unlock` `/command` `/command_block` `/agent/exec` `/send_keys` `/write` |\n")
+	b.WriteString("| 等待 / 期望序列 | + | `POST /wait` `/expect`（只读等待不取锁，`/expect` 会发送并过锁） |\n")
 	b.WriteString("| 阻塞执行 `/agent/exec` | " + exec + " | `POST /agent/exec`（须在 shell） |\n")
+	if c.Kind == "serial" {
+		b.WriteString("| 串口控制 | + | `POST /serial/open` `/serial/close` `/serial/configure` `/serial/lines` `/serial/break` `/reconnect` `/channel/configure` `/resize`（仅确认在线） |\n")
+		b.WriteString("| 串口协议发文件 | + | `POST /send_file`（`base64`/`hex` + `protocol`）、`GET /send_file/progress` |\n")
+	} else {
+		b.WriteString("| SSH-Link 控制 | + | `POST /channel/configure` `/link/configure` `/resize` `/reconnect` |\n")
+		b.WriteString("| 文件 | + | `POST /tftp/upload` `/share/upload`、`GET /share/<通道>/…`；目标可达时 `scp` |\n")
+	}
+	b.WriteString("| 文件 / share / TFTP / NFS | + | 见本页「文件上板」 |\n")
 	b.WriteString("| 按钮 | " + buttons + " | `POST /action`（只用上表 id） |\n")
 	b.WriteString("| 重启 | " + reboot + " | 见未授权禁止动作规则 |\n")
 	b.WriteString("| 进 U-Boot | " + uboot + " | 只能用启用按钮或轮询按键 |\n")
@@ -674,62 +683,71 @@ func helpCapabilityTable(c helpChannelInfo) string {
 
 func helpSupplementSection(c helpChannelInfo, env helpEnv) string {
 	var b strings.Builder
+	b.WriteString("**按键 / 原始输入（单发与特殊键）**\n\n")
+	b.WriteString("`/send_keys` 的 `keys` 是一整段序列：普通字符按字面发送；`<…>` 是命名键/组合键；字面 `<` 写成 `<<`。**限制**：`keys` 原文超过 256 字节先截断到 256 字节；token 总数超过 128 返回 400 `too many key tokens (max 128)`（普通 ASCII 每字符 1 token，单次最多约 128 个 ASCII 字符；中文先受 256 字节限制）；**超长字符串分段发送**，每段 ≤128 token 且原文 ≤256 字节。交互菜单/光标移动一律 `\"once\":true`，只有抢 U-Boot 才用 `duration`+`interval` 轮询。\n\n")
 	b.WriteString("注：只发一次 Ctrl+C（打断当前前台命令）\n")
 	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '{\"%s\":\"%s\",\"keys\":\"<c-c>\",\"once\":true}' %s/send_keys\n\n", env.Curl, c.Key, c.Name, env.Base)
+	b.WriteString("注：方向键（一次发一整段：上/下/左/右；光标移动后读 /log 看回显）\n")
+	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '{\"%s\":\"%s\",\"keys\":\"<up><down><left><right>\",\"once\":true}' %s/send_keys\n\n", env.Curl, c.Key, c.Name, env.Base)
+	b.WriteString("注：特殊键与组合键（`<c-c>` 与 V4 写法的 `<ctrl+c>` 都接受；`<space>` `<enter>` `<tab>` `<esc>` `<bs>` `<home>` `<end>` `<del>` `<pgup>` `<pgdn>`）\n")
+	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '{\"%s\":\"%s\",\"keys\":\"<home><tab><c-a><esc><enter>\",\"once\":true}' %s/send_keys\n\n", env.Curl, c.Key, c.Name, env.Base)
+	b.WriteString("注：普通长字符串（字面输入，不按回车；单次 ASCII ≤128 字符，本例 80 字符；超长分多段发，最后单独发 `<enter>`）\n")
+	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '{\"%s\":\"%s\",\"keys\":\"echo hello_v5_0123456789_abcdefghijklmnopqrstuvwxyz_0123456789_abcdefghijklmnopqrstu\",\"once\":true}' %s/send_keys\n\n", env.Curl, c.Key, c.Name, env.Base)
 	if c.Kind == "serial" {
 		if _, ok := helpButtonEnabled(c.ButtonsFull, "uboot", "u-boot", "bootloader"); !ok {
 			b.WriteString("注：无 `enter_uboot` 按钮时，重启后轮询空格 + Ctrl+C 抢 U-Boot（先确认用户授权）\n")
 			fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '{\"%s\":\"%s\",\"keys\":\" <c-c>\",\"duration\":8,\"interval\":0.05}' %s/send_keys\n\n", env.Curl, c.Key, c.Name, env.Base)
 		}
 	}
+	b.WriteString("注：写原始字节（不自动加回车；`data` 里写 `\\n` 换行，或 `hex`/`base64`，优先级 hex > base64 > data；带上 SID 时过锁）\n")
+	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '{\"%s\":\"%s\",\"data\":\"hello\\n\"}' %s/write\n\n", env.Curl, c.Key, c.Name, env.Base)
+	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '{\"%s\":\"%s\",\"hex\":\"1b5b41\"}' %s/write\n\n", env.Curl, c.Key, c.Name, env.Base)
 	b.WriteString("注：完整按钮列表（含禁用项）\n")
 	fmt.Fprintf(&b, "%s -s \"%s/actions?%s=%s\"\n\n", env.Curl, env.Base, c.Key, c.Name)
-	b.WriteString("注：终端态 + 日志字节数\n")
-	fmt.Fprintf(&b, "%s -s \"%s/agent/state?%s=%s\"\n\n", env.Curl, env.Base, c.Key, c.Name)
-	b.WriteString("注：读增量日志（先用 `/agent/mark` 标记，再执行动作，最后读标记之后）\n")
-	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -d '{\"%s\":\"%s\"}' %s/agent/mark\n\n%s -s \"%s/agent/log?%s=%s&all=1\"\n\n", env.Curl, c.Key, c.Name, env.Base, env.Curl, env.Base, c.Key, c.Name)
-	if c.Kind == "ssh" {
-		b.WriteString("注：SSH-Link 改目标（密码不传/留空=不改；不要在此页写明文密码）\n")
-		fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -d '{\"link\":\"%s\",\"target_host\":\"%s\",\"target_port\":22,\"target_username\":\"root\"}' %s/link/configure\n\n", env.Curl, c.Name, strings.Split(c.Detail, ":")[0], env.Base)
-	}
 	return b.String()
 }
 
 func helpCLISection(c helpChannelInfo, env helpEnv) string {
-	// V4 完整板卡 CLI 已合入 V5：串口通道与 SSH Link 均可用（脚本自动探测 board/link 键）。
+	// eadk_board.py 与 V5 HTTP 同名封装（串口通道与 SSH Link 均可用，脚本自动探测 board/link 键）。
 	var b strings.Builder
-	b.WriteString("注：下载完整板卡 CLI（零依赖 Python 3，V4 兼容：list/scan/ensure/agent_exec/put/uboot/bootlog/actions/feedback 等）\n")
+	b.WriteString("注：下载完整板卡 CLI（零依赖 Python 3，V4 兼容；与 V5 HTTP 接口对应）\n")
 	fmt.Fprintf(&b, "%s -s -OJ \"%s/share/tools/eadk_board.py\"\n\n", env.Curl, env.Base)
 	b.WriteString("注：CLI 常用（`-B` 桥地址、`-b` 通道名；`--session` 或 `EADK_SESSION` 传 Agent SID；开启访问令牌时加 `--token` 或 `EADK_TOKEN`）\n")
-	fmt.Fprintf(&b, "python eadk_board.py -B %s -b %s list\n\npython eadk_board.py -B %s -b %s status\n\npython eadk_board.py -B %s -b %s ensure\n\npython eadk_board.py -B %s -b %s agent_exec 'uname -a'\n\n", env.Base, c.Name, env.Base, c.Name, env.Base, c.Name, env.Base, c.Name)
-	b.WriteString("说明：文件上板优先 `put <本地文件> <share相对路径>`，再在板上用 tftp/wget/nfs 取；`send_keys '<ctrl+c>'`、`uboot`、`bootlog` 等完整用法见 `/share/tools/eadk_board.md`。\n")
+	fmt.Fprintf(&b, "python eadk_board.py -B %s -b %s list\n\npython eadk_board.py -B %s -b %s status\n\npython eadk_board.py -B %s -b %s probe\n\npython eadk_board.py -B %s -b %s --session agent-1 agent_exec 'uname -a'\n\npython eadk_board.py -B %s -b %s -w 3 command_block 'printenv'\n\n", env.Base, c.Name, env.Base, c.Name, env.Base, c.Name, env.Base, c.Name, env.Base, c.Name)
+	b.WriteString("注意：`login` / `ensure` 会按候选**提交账密**，执行前必须得到用户明确确认；只读探测请用 `probe`。CLI 的 `--session`/`EADK_SESSION` 会把值自动补成 `<CLI 所在主机名>-<值>`（除非值本身已以 `<主机名>-` 开头），例如 `--session agent-1` 实际发 `<主机名>-agent-1`；因此要复用 HTTP `/lock` 的锁时，HTTP 必须用同一个完整 SID（如 `X-Agent-Session: <主机名>-agent-1`），否则被 423；只读命令不需要 SID。`-w 3 command_block 'printenv'` 用于 U-Boot/非 shell 短阻塞；`EADK_SESSION=agent-1` 与 `--session agent-1` 等效。\n\n")
+	b.WriteString("说明：CLI 覆盖 `list/scan/status/log/log_clear/mark/command/command_block/agent_exec/send_keys/write/timestamp/reconnect/serial/probe/health/state/login/ensure/soft-reboot/uboot/bootlog/action/put/ls/mkdir/md5/abspath/rm/download/discover/help-url/feedback`；**CLI 未封装 `/lock` `/unlock` `/wait` `/expect` `/resize`**，这些直接用本页 HTTP 命令。`send_keys '<up>'` / `'<c-c>'` 与 HTTP 的按键 token 相同；完整用法见 `/share/tools/eadk_board.md`。\n")
 	return b.String()
 }
 
 func helpTypicalFlows(c helpChannelInfo, env helpEnv) string {
 	var b strings.Builder
-	body := func(extra ...string) string {
-		kv := append([]string{c.Key, c.Name}, extra...)
+	body := func(extra ...any) string {
+		kv := append([]any{c.Key, c.Name}, extra...)
 		return jqJSON(kv...)
 	}
 	b.WriteString("### A. 发命令看输出（同步取输出）\n\n")
 	b.WriteString("注：取锁 → 清旧日志 → 执行并等输出 → 读日志 → 解锁\n")
-	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/lock\n\n", env.Curl, body("ttl_ms", "3600000"), env.Base)
+	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/lock\n\n", env.Curl, body("ttl_ms", 3600000), env.Base)
 	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/log/clear\n\n", env.Curl, body(), env.Base)
-	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/agent/exec\n\n", env.Curl, body("command", "uname -a", "timeout", "60"), env.Base)
+	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/agent/exec\n\n", env.Curl, body("command", "uname -a", "timeout", 60), env.Base)
 	fmt.Fprintf(&b, "%s -s \"%s/log?%s=%s\"\n\n", env.Curl, env.Base, c.Key, c.Name)
 	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/unlock\n\n", env.Curl, body(), env.Base)
 
 	b.WriteString("### B. 抓启动 log（重启）\n\n")
 	if bt, ok := helpButtonEnabled(c.ButtonsFull, "reboot", "重启"); ok {
-		fmt.Fprintf(&b, "只能用启用按钮 **`%s`**；先用 `/log/clear` 清旧日志，点按钮后读启动日志：\n\n", bt.ID)
-		fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -d '{\"%s\":\"%s\"}' %s/log/clear\n\n", env.Curl, c.Key, c.Name, env.Base)
+		fmt.Fprintf(&b, "只能用启用按钮 **`%s`**；先用 `/log/clear` 清旧日志，点按钮后读启动日志（`/action` 本身不过锁，仍建议持锁避免并发）：\n\n", bt.ID)
+		fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/lock\n\n", env.Curl, body("ttl_ms", 3600000), env.Base)
+		fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/log/clear\n\n", env.Curl, body(), env.Base)
 		fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -d '{\"%s\":\"%s\",\"id\":\"%s\"}' %s/action\n\n", env.Curl, c.Key, c.Name, bt.ID, env.Base)
 		fmt.Fprintf(&b, "%s -s \"%s/log?%s=%s&chars=16384\"\n\n", env.Curl, env.Base, c.Key, c.Name)
+		fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/unlock\n\n", env.Curl, body(), env.Base)
 	} else if c.Kind == "serial" {
 		b.WriteString("本通道没有启用的重启按钮：确认用户授权后，清日志 → `/command` 发系统 `reboot` → 读启动日志。没有按钮**禁止猜 id**。\n\n")
-		fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -d '{\"%s\":\"%s\"}' %s/log/clear\n\n", env.Curl, c.Key, c.Name, env.Base)
+		fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/lock\n\n", env.Curl, body("ttl_ms", 3600000), env.Base)
+		fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/log/clear\n\n", env.Curl, body(), env.Base)
 		fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/command\n\n", env.Curl, body("command", "reboot"), env.Base)
+		fmt.Fprintf(&b, "%s -s \"%s/log?%s=%s&chars=16384\"\n\n", env.Curl, env.Base, c.Key, c.Name)
+		fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/unlock\n\n", env.Curl, body(), env.Base)
 	} else {
 		b.WriteString("**SSH-Link 禁止对远端主机重启**；本通道无启用重启按钮，不要清日志后发 `reboot`。\n\n")
 	}
@@ -740,30 +758,197 @@ func helpTypicalFlows(c helpChannelInfo, env helpEnv) string {
 		fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -d '{\"%s\":\"%s\",\"id\":\"%s\"}' %s/action\n\n%s -s \"%s/log?%s=%s&chars=8192\"\n\n", env.Curl, c.Key, c.Name, bt.ID, env.Base, env.Curl, env.Base, c.Key, c.Name)
 	} else if c.Kind == "serial" {
 		b.WriteString("没有启用 `enter_uboot` 按钮时，重启并用 `/send_keys` 轮询空格/`<c-c>` 抢；轮询间隔与按键因板而异，**不要盲用交互菜单的持续轮询**。\n\n")
-		fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/send_keys\n\n%s -s \"%s/log?%s=%s&chars=8192\"\n\n", env.Curl, body("keys", " <c-c>", "duration", "8", "interval", "0.05"), env.Base, env.Curl, env.Base, c.Key, c.Name)
+		fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/lock\n\n", env.Curl, body("ttl_ms", 3600000), env.Base)
+		fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/send_keys\n\n%s -s \"%s/log?%s=%s&chars=8192\"\n\n", env.Curl, body("keys", " <c-c>", "duration", 8, "interval", 0.05), env.Base, env.Curl, env.Base, c.Key, c.Name)
+		fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/unlock\n\n", env.Curl, body(), env.Base)
 	} else {
 		b.WriteString("**SSH-Link 不是 U-Boot 通道**；不得对远端主机注入 U-Boot 按键。需要 U-Boot 时用该板的串口通道/独立设备。\n\n")
 	}
+
+	b.WriteString("### D. 等待与期望（`/wait`、`/expect`）\n\n")
+	b.WriteString("`/wait` 只读、不取锁；`/expect` 会按步骤发送并过锁校验（channel 被别的 SID 持锁时返回 423，须先带同一 SID 取锁或等待解锁）。**`/expect` 每步严格先 wait 命中，才执行该步 send**（逐步入队、不预发、不回滚）；任一步 wait 超时返回 200 且 `ok:false,timed_out:true`，**不执行超时步 send，也不执行后续步骤**；409 只表示日志游标失效（`since`/`epoch`）。`/wait` mode=text 与 `/expect` text 步只扫描请求受理后新增的输出（顶层给 `since+epoch` 才从旧游标扫），已存在的旧提示符不会命中。\n\n")
+	b.WriteString("注：等 shell 提示符（文本匹配，10 秒超时；等待新增输出）\n")
+	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -d '%s' %s/wait\n\n", env.Curl, body("mode", "text", "pattern", "# ", "timeout_ms", 10000), env.Base)
+	b.WriteString("注：等输出静默 300ms（至少 1 字节）\n")
+	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -d '%s' %s/wait\n\n", env.Curl, body("mode", "idle", "idle_ms", 300, "min_bytes", 1, "timeout_ms", 30000), env.Base)
+	b.WriteString("注：等终端进入 shell 状态\n")
+	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -d '%s' %s/wait\n\n", env.Curl, body("mode", "state", "target", "shell", "timeout_ms", 10000), env.Base)
+	b.WriteString("注：等待→发送两步（第 1 步等当前 shell 态→发送回车；第 2 步等发送后新出现的 `# ` 提示符；第 1 步 wait 命中前不会发送）\n")
+	steps := []any{
+		map[string]any{"wait": map[string]any{"mode": "state", "target": "shell", "timeout_ms": 5000}, "send": map[string]any{"text": "\r"}},
+		map[string]any{"wait": map[string]any{"mode": "text", "pattern": "# ", "timeout_ms": 5000}},
+	}
+	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/expect\n\n", env.Curl, jqJSON(c.Key, c.Name, "timeout_ms", 30000, "steps", steps), env.Base)
 	return b.String()
+}
+
+func helpChannelLogSection(c helpChannelInfo, env helpEnv) string {
+	var b strings.Builder
+	b.WriteString("注：查本通道状态（agent 精简视图）\n")
+	fmt.Fprintf(&b, "%s -s \"%s/status?%s=%s&view=agent\"\n\n", env.Curl, env.Base, c.Key, c.Name)
+	b.WriteString("注：探测终端态（`connected` / `state` / `key`；只读）\n")
+	fmt.Fprintf(&b, "%s -s \"%s/agent/probe?%s=%s\"\n\n", env.Curl, env.Base, c.Key, c.Name)
+	b.WriteString("注：终端态 + 日志字节 + 按钮摘要（只读）\n")
+	fmt.Fprintf(&b, "%s -s \"%s/agent/state?%s=%s\"\n\n", env.Curl, env.Base, c.Key, c.Name)
+	b.WriteString("注：通道健康快照（收发字节/队列水位/重连/错误计数/串口线态；只读）\n")
+	fmt.Fprintf(&b, "%s -s \"%s/channel/stats?%s=%s\"\n\n", env.Curl, env.Base, c.Key, c.Name)
+	b.WriteString("注：可用按钮（`view=agent` 只列启用项；不带 view 可看禁用项）\n")
+	fmt.Fprintf(&b, "%s -s \"%s/actions?%s=%s&view=agent\"\n\n", env.Curl, env.Base, c.Key, c.Name)
+	b.WriteString("注：读日志末尾 8192 字符（`chars` 与 `lines` 互斥）\n")
+	fmt.Fprintf(&b, "%s -s \"%s/log?%s=%s&chars=8192\"\n\n", env.Curl, env.Base, c.Key, c.Name)
+	b.WriteString("注：读日志最近 200 行\n")
+	fmt.Fprintf(&b, "%s -s \"%s/log?%s=%s&lines=200\"\n\n", env.Curl, env.Base, c.Key, c.Name)
+	b.WriteString("注：读日志全文（含旧内容；增量用响应头 `X-Log-Epoch`/`X-Log-Total` → `since=&epoch=` 成对带）\n")
+	fmt.Fprintf(&b, "%s -s \"%s/log?%s=%s\"\n\n", env.Curl, env.Base, c.Key, c.Name)
+	b.WriteString("注：设置 Agent 标记（返回 `previous_mark` / `mark`；只读此后新增输出）\n")
+	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -d '{\"%s\":\"%s\"}' %s/agent/mark\n\n", env.Curl, c.Key, c.Name, env.Base)
+	b.WriteString("注：读标记之后的增量（不传 `all=1` 只返回自上次 mark 后的新内容前先看响应字段）\n")
+	fmt.Fprintf(&b, "%s -s \"%s/agent/log?%s=%s&all=1\"\n\n", env.Curl, env.Base, c.Key, c.Name)
+	b.WriteString("注：运行期开启磁盘日志（`enabled` 缺省 true；可重复调用，开启会回填整环）\n")
+	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/log/disk\n\n", env.Curl, jqJSON(c.Key, c.Name, "enabled", true), env.Base)
+	b.WriteString("注：下载完整日志（默认去 ANSI；`raw=1` 原样）\n")
+	fmt.Fprintf(&b, "%s -s -OJ \"%s/log/download?%s=%s\"\n\n", env.Curl, env.Base, c.Key, c.Name)
+	fmt.Fprintf(&b, "%s -s -OJ \"%s/log/download?%s=%s&raw=1\"\n\n", env.Curl, env.Base, c.Key, c.Name)
+	b.WriteString("注：查询操作时间线（最近 20 条，仅本通道；`limit` 1–500；可选 `kind`/`actor`/`op`/`after_seq`）\n")
+	fmt.Fprintf(&b, "%s -s \"%s/events?channel=%s&limit=20\"\n\n", env.Curl, env.Base, c.Name)
+	return b.String()
+}
+
+func helpSerialCurrentBaud(c helpChannelInfo) string {
+	if i := strings.LastIndex(c.Detail, "@"); i >= 0 && i+1 < len(c.Detail) {
+		s := strings.TrimSpace(c.Detail[i+1:])
+		if _, err := strconv.Atoi(s); err == nil {
+			return s
+		}
+	}
+	return "115200"
+}
+
+func helpSSHHostPort(c helpChannelInfo) (string, string) {
+	host, port := strings.TrimSpace(c.Detail), "22"
+	if h, p, err := net.SplitHostPort(c.Detail); err == nil {
+		if strings.TrimSpace(h) != "" {
+			host = h
+		}
+		if strings.TrimSpace(p) != "" {
+			port = p
+		}
+	} else if i := strings.LastIndex(c.Detail, ":"); i > 0 {
+		host = strings.TrimSpace(c.Detail[:i])
+		if p := strings.TrimSpace(c.Detail[i+1:]); p != "" {
+			port = p
+		}
+	}
+	if host == "" || host == "?" {
+		host = "<目标IP>"
+	}
+	return host, port
+}
+
+func helpChannelControlSection(c helpChannelInfo, env helpEnv) string {
+	var b strings.Builder
+	b.WriteString("注：通道运行期项（`timestamp`/`encoding`/`discoverable`；`persist=true` 才写回 config，`discoverable` 仅运行期）\n")
+	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/channel/configure\n\n", env.Curl, jqJSON(c.Key, c.Name, "timestamp", false, "encoding", "utf-8", "discoverable", false, "persist", false), env.Base)
+	if c.Kind == "serial" {
+		baud := helpSerialCurrentBaud(c)
+		b.WriteString("注：串口重配（只改给出的字段；`baudrate` 当前值见下，常用 9600/115200/921600/1500000/3000000 等按设备支持填；`persist=true` 写回 config）\n")
+		fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/serial/configure\n\n", env.Curl, jqJSON("board", c.Name, "baudrate", jsonNumber(baud), "persist", false), env.Base)
+		b.WriteString("注：串口打开（`disconnected` 时尝试；通常 want_open 自动重开）\n")
+		fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/serial/open\n\n", env.Curl, jqJSON(c.Key, c.Name), env.Base)
+		b.WriteString("注：串口关闭（会停止读写，确认后使用；用完可 `/serial/open` 重开）\n")
+		fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/serial/close\n\n", env.Curl, jqJSON(c.Key, c.Name), env.Base)
+		b.WriteString("注：控制线 DTR/RTS（只改给出的线；可能复位板卡/进 Maskrom，先确认接线与用户授权）\n")
+		fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/serial/lines\n\n", env.Curl, jqJSON("board", c.Name, "dtr", false), env.Base)
+		b.WriteString("注：发送 BREAK（Windows 约 200ms；Linux tcsendbreak）\n")
+		fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/serial/break\n\n", env.Curl, jqJSON(c.Key, c.Name), env.Base)
+		b.WriteString("注：串口无远程 PTY 窗口概念：`POST /resize` 只确认在线而不改板端网格；需要板端换行对齐时在 shell 里执行 `stty`\n")
+		fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/resize\n\n", env.Curl, jqJSON("board", c.Name, "cols", 80, "rows", 24), env.Base)
+		fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/command_block\n\n", env.Curl, jqJSON("board", c.Name, "command", "stty cols 80 rows 24", "timeout", 3), env.Base)
+		b.WriteString("注：强制重连串口（重开设备；不影响远端登录态日志环）\n")
+		fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/reconnect\n\n", env.Curl, jqJSON("board", c.Name), env.Base)
+		return b.String()
+	}
+	host, port := helpSSHHostPort(c)
+	user := c.User
+	if user == "" {
+		user = "root"
+	}
+	b.WriteString("注：同步本机窗口大小到远端 PTY（SSH Link 发 `window-change`；`cols`/`rows` 按实际窗口填，时间戳开启时服务端自动扣前缀列）\n")
+	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/resize\n\n", env.Curl, jqJSON("link", c.Name, "cols", 120, "rows", 36), env.Base)
+	b.WriteString("注：SSH Link 运行期项（另支持 `term` / `width` / `height` / `connect_timeout` / `keepalive`；`persist=true` 只写回 timestamp/encoding/target_username/target_password，其余为运行期）\n")
+	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/channel/configure\n\n", env.Curl, jqJSON("link", c.Name, "timestamp", false, "encoding", "utf-8", "term", "xterm", "persist", false), env.Base)
+	b.WriteString("注：改 SSH 目标（`target_password` 不传或留空=不改密；改目标/凭据会重建 Link，日志环清空）\n")
+	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/link/configure\n\n", env.Curl, jqJSON("link", c.Name, "target_host", host, "target_port", jsonNumber(port), "target_username", user), env.Base)
+	b.WriteString("注：强制重连 SSH Link（重新拨号建 PTY；不会重启远端主机）\n")
+	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/reconnect\n\n", env.Curl, jqJSON("link", c.Name), env.Base)
+	return b.String()
+}
+
+// jsonNumber 把数字字符串按 JSON number 输出（端口/波特率等字段必须为 number，不能加引号）。
+func jsonNumber(s string) any {
+	n, err := strconv.Atoi(strings.TrimSpace(s))
+	if err != nil {
+		return s
+	}
+	return n
 }
 
 func helpChannelFilesSection(c helpChannelInfo, env helpEnv) string {
 	var b strings.Builder
-	b.WriteString("注：上传镜像/文件到本板 share 目录（裸 body；同名覆盖）\n")
+	b.WriteString("### 上传到 share（板端可用 wget / NFS / TFTP 取）\n\n")
+	b.WriteString("注意：上传、`/tftp/mkdir`、`/tftp/rename`、`/tftp/delete` 都要求 `tftp.allow_write=true`，否则 403 `{\"error\":\"write not allowed\"}`（先 `GET /tftp/config` 查看，必要时 `POST /tftp/config` 传 `{\"allow_write\":true}` 只改该字段）。`GET /tftp/files?path=本板通道名` 目录不存在会返回 404，先 `/tftp/mkdir` 建目录或开启 `create_board_dirs`。\n\n")
+	b.WriteString("注：裸 body 上传镜像/文件到本板 share 目录（同名覆盖；大文件推荐用 NFS/HTTP 分片）\n")
 	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/octet-stream\" --data-binary \"@./Image\" \"%s/tftp/upload?path=%s/Image\"\n\n", env.Curl, env.Base, c.Name)
+	b.WriteString("注：multipart 上传（表单字段 `dir`，不是 `?dir=`；可多个文件字段）\n")
+	fmt.Fprintf(&b, "%s -s -X POST -F \"dir=%s\" -F \"file=@./Image\" -F \"dtb=@./board.dtb\" \"%s/share/upload\"\n\n", env.Curl, c.Name, env.Base)
+	b.WriteString("注：列目录 / 建目录 / 查绝对路径 / 校验 md5 / 重命名 / 删除（`path` 都是相对 share 根）\n")
 	fmt.Fprintf(&b, "%s -s \"%s/tftp/files?path=%s\"\n\n", env.Curl, env.Base, c.Name)
-	b.WriteString("注：或 multipart 上传（表单字段 `dir`，不要写成 `?dir=`）\n")
-	fmt.Fprintf(&b, "%s -s -X POST -F \"dir=%s\" -F \"file=@./Image\" \"%s/share/upload\"\n\n", env.Curl, c.Name, env.Base)
-	b.WriteString("注：下载 share 文件 / 查绝对路径\n")
-	fmt.Fprintf(&b, "%s -s -OJ \"%s/share/%s/Image\"\n\n%s -s \"%s/tftp/abspath?path=%s/Image\"\n\n", env.Curl, env.Base, c.Name, env.Curl, env.Base, c.Name)
-	b.WriteString("注：板端 wget（板 IP 可达桥板网 IP 时；端口/路径按现场）\n")
+	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -d '%s' %s/tftp/mkdir\n\n", env.Curl, jqJSON("path", c.Name), env.Base)
+	fmt.Fprintf(&b, "%s -s \"%s/tftp/abspath?path=%s/Image\"\n\n", env.Curl, env.Base, c.Name)
+	fmt.Fprintf(&b, "%s -s \"%s/tftp/md5?path=%s/Image\"\n\n", env.Curl, env.Base, c.Name)
+	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -d '%s' %s/tftp/rename\n\n", env.Curl, jqJSON("from", c.Name+"/Image", "to", c.Name+"/Image.new"), env.Base)
+	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -d '%s' %s/tftp/delete\n\n", env.Curl, jqJSON("path", c.Name+"/old.bin"), env.Base)
+	b.WriteString("注：下载 share 文件到本机（`-OJ` 保留文件名）\n")
+	fmt.Fprintf(&b, "%s -s -OJ \"%s/share/%s/Image\"\n\n", env.Curl, env.Base, c.Name)
+	b.WriteString("注：CLI 上传/列/校验/取绝对路径/删除（自动按本通道名寻址；走 HTTP + share，不占串口）\n")
+	fmt.Fprintf(&b, "python eadk_board.py -B %s -b %s put ./Image %s/Image\n\npython eadk_board.py -B %s -b %s ls %s\n\npython eadk_board.py -B %s -b %s md5 %s/Image\n\npython eadk_board.py -B %s -b %s rm %s/Image\n\n", env.Base, c.Name, c.Name, env.Base, c.Name, c.Name, env.Base, c.Name, c.Name, env.Base, c.Name, c.Name)
+
+	b.WriteString("### 板端取文件\n\n")
+	b.WriteString("注：板端 wget（板 IP 能到桥的板网 IP 时；端口/路径按现场）\n")
 	fmt.Fprintf(&b, "wget http://%s:%d/share/%s/Image -O /tmp/Image\n\n", env.BoardHostIP, env.HTTPPort, c.Name)
-	b.WriteString("注：NFS 挂载（同根目录；Agent 拷进去板端立刻可见）\n")
-	fmt.Fprintf(&b, "mount -t nfs -o nolock,vers=3,tcp %s:/share /mnt\n\n", env.BoardHostIP)
+	b.WriteString("注：板端 NFS 挂载（NFS 导出整棵 share 根；Agent 上传后板端立刻可见）\n")
+	fmt.Fprintf(&b, "mount -t nfs -o nolock,vers=3,tcp %s /mnt\n\n", env.NFSExport)
+	b.WriteString("注：U-Boot TFTP 取本板目录文件（地址/文件名按该板 U-Boot 与文件清单改；先确认 `GET /tftp/status` running=true）\n")
+	b.WriteString("```text\n")
+	fmt.Fprintf(&b, "setenv serverip %s\nsetenv ipaddr %s\n", env.ServerIP, env.BoardExample)
+	fmt.Fprintf(&b, "tftp ${kernel_addr_r} %s/Image\ntftp ${fdt_addr_r} %s/board.dtb\n", c.Name, c.Name)
+	b.WriteString("# U-Boot 里文件也可用 common/ 兜底（如 common/rootfs.cpio.gz）\n```\n\n")
+
 	if c.Kind == "ssh" {
-		fmt.Fprintf(&b, "注：SSH-Link 目标主机可直接 scp（目标 IP 取自本页 §0）\nscp ./Image root@%s:/tmp/Image\n\n", strings.Split(c.Detail, ":")[0])
+		host, port := helpSSHHostPort(c)
+		user := c.User
+		if user == "" {
+			user = "root"
+		}
+		b.WriteString("注：SSH-Link 目标可达时直接 scp（端口不是 22 时加 `-P 端口`）\n")
+		if port == "22" {
+			fmt.Fprintf(&b, "scp ./Image %s@%s:/tmp/Image\n\n", user, host)
+		} else {
+			fmt.Fprintf(&b, "scp -P %s ./Image %s@%s:/tmp/Image\n\n", port, user, host)
+		}
+		b.WriteString("说明：SSH-Link 也可直接 `POST /command_block`/`/agent/exec` 下发 `wget`/`curl` 拉 share 文件；`/send_file` 是串口协议传输，不用于 SSH shell。\n")
+		return b.String()
 	}
-	b.WriteString("说明：大文件优先 NFS/HTTP 或 `scp`；串口小文件（≤10KB）可用 `base64 -w0` 取回、再 `echo '<B64>' | base64 -d > 文件` 两条命令；串口协议传输用 `POST /send_file`，进度 `GET /send_file/progress`。\n")
+
+	b.WriteString("### 串口协议发文件（`/send_file`，仅串口）\n\n")
+	b.WriteString("**JSON 必须带 `base64` 或 `hex` 文件内容，不存在本地 `path` 字段**（`hex` 优先于 `base64`）。`protocol` 可取 `xmodem`（默认）/`ymodem`/`kermit`/`srec`/`zmodem`/`raw`；`zmodem` 必填 `filename`；`timeout_ms` 默认 300000（夹在 5000–1800000）。请求阻塞到完成，失败/超时返回 504；发前须先取锁并在同一 SID 下请求。\n\n")
+	b.WriteString("注：准备 base64（Linux/macOS；Windows PowerShell 用 `[Convert]::ToBase64String([IO.File]::ReadAllBytes('payload.bin'))`）\n")
+	b.WriteString("```sh\nbase64 -w0 ./payload.bin > payload.b64\n# 把 payload.b64 整段贴进下面 JSON 的 <BASE64>（不要换行）\n```\n\n")
+	b.WriteString("注：串口协议发送（板端先进入对应接收状态，如 `loady`/`rx`；先取锁）\n")
+	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/send_file\n\n", env.Curl, jqJSON("board", c.Name, "base64", "<BASE64>", "filename", "payload.bin", "protocol", "ymodem", "timeout_ms", 300000), env.Base)
+	b.WriteString("注：查发送进度（只读）\n")
+	fmt.Fprintf(&b, "%s -s %s/send_file/progress\n\n", env.Curl, env.Base)
+	b.WriteString("说明：大文件优先 NFS/HTTP；串口小文件（≤10KB）也可板端 `base64 -w0 /etc/os-release` 取回后分两条命令写入：\n```sh\necho '<B64>' | base64 -d > /tmp/os-release\n```\n")
 	return b.String()
 }
 
@@ -808,55 +993,85 @@ func (s *Server) buildChannelMarkdown(ops []help.Operation, channels []helpChann
 	if deviceText == "" {
 		deviceText = "-"
 	}
+	termText := c.Term
+	if termText == "" || termText == "<nil>" {
+		termText = "-"
+	}
 	tokens := map[string]string{
-		"{{BASE}}":               env.Base,
-		"{{CURL}}":               env.Curl,
-		"{{CHANNEL}}":            c.Name,
-		"{{KEY}}":                c.Key,
-		"{{KIND}}":               c.Kind,
-		"{{KIND_DESC}}":          kindDesc,
-		"{{DEVICE}}":             deviceText,
-		"{{USER}}":               user,
-		"{{BUTTONS_SUMMARY}}":    btnSummary,
-		"{{STATE}}":              c.State,
-		"{{CLI_SECTION}}":        helpCLISection(c, env),
-		"{{BUTTON_ACTIONS}}":     helpChannelButtonsSection(c, env),
-		"{{CAPABILITY_TABLE}}":   helpCapabilityTable(c),
-		"{{SUPPLEMENT_SECTION}}": helpSupplementSection(c, env),
-		"{{TYPICAL_FLOWS}}":      helpTypicalFlows(c, env),
-		"{{FILE_SECTION}}":       helpChannelFilesSection(c, env),
-		"{{LOGIN_WRITEBACK}}":    helpChannelLoginWriteback(c, env, snap),
-		"{{HTTP_PORT}}":          fmt.Sprintf("%d", env.HTTPPort),
-		"{{BOARD_HOST_IP}}":      env.BoardHostIP,
-		"{{BOARD_IP}}":           env.BoardIP,
-		"{{BOARD_EXAMPLE_IP}}":   env.BoardExample,
-		"{{AGENT_IP}}":           env.AgentIP,
-		"{{SERVERIP}}":           env.ServerIP,
-		"{{OS_NAME}}":            env.OSName,
-		"{{SHARE_ROOT}}":         env.ShareRoot,
+		"{{BASE}}":                    env.Base,
+		"{{CURL}}":                    env.Curl,
+		"{{CHANNEL}}":                 c.Name,
+		"{{KEY}}":                     c.Key,
+		"{{KIND}}":                    c.Kind,
+		"{{KIND_DESC}}":               kindDesc,
+		"{{DEVICE}}":                  deviceText,
+		"{{USER}}":                    user,
+		"{{TERM}}":                    termText,
+		"{{BUTTONS_SUMMARY}}":         btnSummary,
+		"{{STATE}}":                   c.State,
+		"{{CLI_SECTION}}":             helpCLISection(c, env),
+		"{{BUTTON_ACTIONS}}":          helpChannelButtonsSection(c, env),
+		"{{CAPABILITY_TABLE}}":        helpCapabilityTable(c),
+		"{{SUPPLEMENT_SECTION}}":      helpSupplementSection(c, env),
+		"{{LOG_SECTION}}":             helpChannelLogSection(c, env),
+		"{{CHANNEL_CONTROL_SECTION}}": helpChannelControlSection(c, env),
+		"{{TYPICAL_FLOWS}}":           helpTypicalFlows(c, env),
+		"{{FILE_SECTION}}":            helpChannelFilesSection(c, env),
+		"{{LOGIN_WRITEBACK}}":         helpChannelLoginWriteback(c, env, snap),
+		"{{HTTP_PORT}}":               fmt.Sprintf("%d", env.HTTPPort),
+		"{{BOARD_HOST_IP}}":           env.BoardHostIP,
+		"{{BOARD_IP}}":                env.BoardIP,
+		"{{BOARD_EXAMPLE_IP}}":        env.BoardExample,
+		"{{AGENT_IP}}":                env.AgentIP,
+		"{{SERVERIP}}":                env.ServerIP,
+		"{{OS_NAME}}":                 env.OSName,
+		"{{SHARE_ROOT}}":              env.ShareRoot,
 	}
 	md := helpReplace(helpChannelTemplate, tokens)
 	if includeOps {
-		md += "\n" + strings.Replace(helpOpsSection(ops, true, env.Base), "## 10. 公开操作总览", "## 6. 公开操作总览", 1)
+		md += "\n" + strings.Replace(helpOpsSection(ops, true, env.Base), "## 10. 公开操作总览", "## 7. 公开操作总览", 1)
 	} else {
 		md += "\n---\n机械可读：`GET /api/help`（含参数示例）· `GET /operations` · 全局手册：`GET /agent-help`。\n"
 	}
 	return md
 }
 
-// mapOrdered 生成保持字段顺序的 JSON 对象文本（避免 map 随机顺序影响可读性）。
-func mapOrdered(kv ...string) string {
-	return jqJSON(kv...)
-}
-
-func jqJSON(kv ...string) string {
+// jqJSON 生成保持字段顺序的 JSON 对象文本（数字/布尔保持原生类型，字符串走 JSON 转义）。
+// 注意：生成给 Agent 复制的 curl 里 ttl_ms/timeout/duration/interval 等必须是 number，
+// 不能加引号，否则服务端严格类型校验会返回 400 invalid ...。
+func jqJSON(kv ...any) string {
 	var b strings.Builder
 	b.WriteString("{")
 	for i := 0; i+1 < len(kv); i += 2 {
 		if i > 0 {
 			b.WriteString(",")
 		}
-		b.WriteString(fmt.Sprintf("%q:%q", kv[i], kv[i+1]))
+		key := fmt.Sprint(kv[i])
+		b.WriteString(strconv.Quote(key))
+		b.WriteString(":")
+		switch v := kv[i+1].(type) {
+		case string:
+			b.WriteString(strconv.Quote(v))
+		case bool:
+			if v {
+				b.WriteString("true")
+			} else {
+				b.WriteString("false")
+			}
+		case int:
+			b.WriteString(strconv.Itoa(v))
+		case int64:
+			b.WriteString(strconv.FormatInt(v, 10))
+		case float64:
+			b.WriteString(strconv.FormatFloat(v, 'f', -1, 64))
+		default:
+			raw, err := json.Marshal(v)
+			if err != nil {
+				b.WriteString("null")
+			} else {
+				b.Write(raw)
+			}
+		}
 	}
 	b.WriteString("}")
 	return b.String()
@@ -1131,7 +1346,7 @@ func markdownToHTML(md string) string {
 	return b.String()
 }
 
-func escQuery(s string) string { return url.QueryEscape(s) }
+func escQuery(s string) string { return url.PathEscape(s) }
 
 const helpPageCSS = `html,body{overflow-x:hidden;max-width:100%}
 body{font:15px/1.55 system-ui,-apple-system,'Segoe UI','Microsoft YaHei',sans-serif;max-width:920px;margin:24px auto;padding:0 16px 48px;color:#1a1a1a;background:#fafafa;overflow-wrap:anywhere;word-break:break-word}

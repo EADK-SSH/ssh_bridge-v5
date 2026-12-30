@@ -583,15 +583,8 @@ func (s *Server) serveHelp(w http.ResponseWriter, r *http.Request, channel strin
 }
 
 func (s *Server) handleAgentHelp(w http.ResponseWriter, r *http.Request) {
-	// 浏览器地址栏/链接直接打开裸 /agent-help（或 /help、/docs 别名）时进入 Web UI
-	// 手册页；脚本/Agent 客户端默认仍得到 Markdown，显式 format=html 得到独立 HTML。
-	// 真实浏览器导航带 Sec-Fetch-Mode=lax/navigate 或 Upgrade-Insecure-Requests:1；
-	// 无头浏览器经 CDP Page.navigate 时只带后者。
-	browserNav := isBrowserNav(r)
-	if r.URL.RawQuery == "" && browserNav && s.webEnabled() && s.opts.ShellHTML != nil {
-		s.writeWebShell(w, r, "agent-help", "Agent 手册 · SSH Bridge")
-		return
-	}
+	// 永远不套 Web SPA 外壳：浏览器直接打开（Accept: text/html）得到独立纯文档页，
+	// 与 V4 的 /agent-help 一致；Agent/curl 默认得到 Markdown，?format=md 强制原文。
 	q := r.URL.Query()
 	var board, link, name string
 	if v := strings.TrimSpace(q.Get("board")); v != "" {

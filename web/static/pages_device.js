@@ -661,69 +661,6 @@
     loadData();
   }
 
-  // ---------- Agent help page（V4 模板：单张白卡片 + 注：蓝色提示条 + 表格横向滚动） ----------
-  function renderHelp(root) {
-    SB.clear(root);
-    var viewMode = "html";
-    var rawMd = "";
-    var renderedHtml = "";
-    var chSel = P().channelSelect(function () { loadHelp(); }, true);
-    chSel.className = "v4-hsel";
-    var btnHtml = el("button", { class: "v4-hbtn active", text: t("help_rendered"), onclick: function () { viewMode = "html"; renderHelpView(); } });
-    var btnMd = el("button", { class: "v4-hbtn", text: t("help_markdown"), onclick: function () { viewMode = "md"; renderHelpView(); } });
-    var btnCopy = el("button", { class: "v4-hbtn", text: t("copy"), onclick: function () { SB.copyText(rawMd, t("copied")); } });
-    var btnRefresh = el("button", { class: "v4-hbtn", text: "↻ " + t("refresh"), onclick: function () { loadHelp(); } });
-    var helpBox = el("div", { class: "v4-help-body" }, [el("div", { class: "v4-help-loading", text: t("loading") })]);
-    var bar = el("div", { class: "v4-help-bar" }, [
-      el("span", { class: "v4-hlabel", text: t("help_context") }), chSel,
-      el("span", { class: "v4-hsp" }), btnHtml, btnMd, btnCopy, btnRefresh
-    ]);
-    var wrap = el("div", { class: "v4-help" }, [bar, helpBox]);
-    root.appendChild(wrap);
-
-    function helpUrl(fmt) {
-      var extra = fmt === "html" ? "&fragment=1" : "";
-      extra += "&noops=1";
-      if (chSel.value) return "/agent-help/" + encodeURIComponent(chSel.value) + "?format=" + fmt + extra;
-      return "/agent-help?format=" + fmt + extra;
-    }
-    function loadHelp() {
-      SB.clear(helpBox); helpBox.appendChild(el("div", { class: "v4-help-loading", text: t("loading") }));
-      SB.api(helpUrl("html")).then(function (r) {
-        if (r.status === 200) renderedHtml = r.text || ""; else renderedHtml = "";
-        if (viewMode === "html") renderHelpView();
-      });
-      SB.api(helpUrl("markdown")).then(function (r) { rawMd = r.status === 200 ? (r.text || "") : SB.jerr(r); if (viewMode === "md") renderHelpView(); });
-    }
-    function renderHelpView() {
-      SB.clear(helpBox);
-      if (viewMode === "md") {
-        helpBox.appendChild(el("pre", { class: "v4-help-md", text: rawMd || t("loading") }));
-      } else if (!renderedHtml) {
-        helpBox.appendChild(el("div", { class: "v4-help-loading", text: t("loading") }));
-      } else {
-        var hd = el("div", { class: "v4-help-html", html: renderedHtml });
-        var metaText = (chSel.value ? "/agent-help/" + encodeURIComponent(chSel.value) : "/agent-help") + " · Markdown 用 ?format=md · JSON 表 /api/help";
-        hd.insertBefore(el("p", { class: "v4-help-meta", text: metaText }), hd.firstChild);
-        var heads = [].slice.call(hd.querySelectorAll("h2"));
-        if (heads.length) {
-          var toc = el("div", { class: "v4-help-toc", "aria-label": t("help_toc") || "目录" });
-          heads.forEach(function (h, i) {
-            h.id = "help-sec-" + i;
-            var txt = (h.textContent || "").trim();
-            toc.appendChild(el("a", { href: "#help-sec-" + i, text: txt.length > 34 ? txt.slice(0, 33) + "…" : txt, onclick: function (ev) { ev.preventDefault(); try { h.scrollIntoView({ block: "start" }); } catch (e) { h.scrollIntoView(); } } }));
-          });
-          var h1 = hd.querySelector("h1");
-          if (h1 && h1.parentNode === hd) hd.insertBefore(toc, h1.nextSibling); else hd.insertBefore(toc, hd.firstChild);
-        }
-        helpBox.appendChild(hd);
-      }
-      btnHtml.className = "v4-hbtn" + (viewMode === "html" ? " active" : "");
-      btnMd.className = "v4-hbtn" + (viewMode === "md" ? " active" : "");
-    }
-    loadHelp();
-  }
-
   // ---------- Router ----------
   function render(root, page) {
     if (P().clearPageTimers) P().clearPageTimers();
@@ -736,11 +673,10 @@
     else if (page === "relay") renderRelay(root);
     else if (page === "board-actions") renderActions(root);
     else if (page === "button-script") renderScript(root);
-    else if (page === "agent-help") renderHelp(root);
     else SB.App.renderPage();
   }
   Object.assign(SB.Pages, {
-    render: render, renderRelay: renderRelay, renderActions: renderActions, renderScript: renderScript, renderHelp: renderHelp,
+    render: render, renderRelay: renderRelay, renderActions: renderActions, renderScript: renderScript,
     makeScriptEditor: makeScriptEditor, PRESETS: PRESETS, testAction: testAction, showActionResult: showActionResult, validateScript: validateScript
   });
 })();
