@@ -34,11 +34,11 @@ func TestHelpPlatformInjection(t *testing.T) {
 		t.Fatalf("NewStore: %v", err)
 	}
 	s := New(Options{ListenAddr: "127.0.0.1:0", HTTPPort: 18081, Store: store, HostIP: "192.0.2.10"})
-	if env := s.newHelpEnv("http://127.0.0.1:18081", map[string]any{}); env.OSName != "Windows" || env.Curl != "curl.exe" {
+	if env := s.newHelpEnv("http://127.0.0.1:18081", map[string]any{}); env.OSName != "Windows" || env.Curl != "curl.exe" || env.Python != "python" {
 		t.Fatalf("未显式注入 OSName 时应回退 Store.Env().OS=windows，实际 %+v", env)
 	}
 	s.opts.OSName = "linux"
-	if env := s.newHelpEnv("http://127.0.0.1:18081", map[string]any{}); env.OSName != "Linux" || env.Curl != "curl" {
+	if env := s.newHelpEnv("http://127.0.0.1:18081", map[string]any{}); env.OSName != "Linux" || env.Curl != "curl" || env.Python != "python3" {
 		t.Fatalf("显式注入 OSName=linux 应覆盖 Store 环境，实际 %+v", env)
 	}
 }
@@ -234,7 +234,7 @@ func TestHelpNoDuplicateCommandExamples(t *testing.T) {
 		"serial": renderHelpChannel(t, s, serial),
 		"ssh":    renderHelpChannel(t, s, ssh),
 	}
-	cmdPrefixes := []string{"curl ", "curl.exe ", "python eadk_board.py ", "ssh ", "scp ", "wget ", "mount ",
+	cmdPrefixes := []string{"curl ", "curl.exe ", "python eadk_board.py ", "python3 eadk_board.py ", "ssh ", "scp ", "wget ", "mount ",
 		"setenv ", "tftp ", "booti ", "base64 ", "echo ", "ping "}
 	for name, md := range docs {
 		seenLine := map[string]bool{}

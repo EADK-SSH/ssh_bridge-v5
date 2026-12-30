@@ -176,6 +176,7 @@ func helpPlatformDisplay(osName string) (display, curlCmd string) {
 type helpEnv struct {
 	Base         string
 	Curl         string
+	Python       string
 	OSName       string
 	AgentIP      string
 	BoardCIDR    string
@@ -278,9 +279,14 @@ func (s *Server) newHelpEnv(base string, snap map[string]any) helpEnv {
 		osPlatform = s.opts.Store.Env().OS
 	}
 	osDisplay, curlCmd := helpPlatformDisplay(osPlatform)
+	pythonCmd := "python3"
+	if osDisplay == "Windows" {
+		pythonCmd = "python"
+	}
 	env := helpEnv{
 		Base:         base,
 		Curl:         curlCmd,
+		Python:       pythonCmd,
 		OSName:       osDisplay,
 		AgentIP:      agentIP,
 		BoardCIDR:    boardCIDR,
@@ -422,6 +428,9 @@ func helpTCPForwardSection(env helpEnv) string {
 		fmt.Fprintf(&b, "| `%s` | `%d` | `%d`（%d+%d） |\n\n", env.BoardExample, env.TCPTarget, env.TCPBase+last, env.TCPBase, last)
 	}
 	fmt.Fprintf(&b, "注：查配置 / 状态 / 查某板映射\n%s -s %s/tcp_forward/config\n\n%s -s %s/tcp_forward/status\n\n%s -s \"%s/tcp_forward/map?ip=%s\"\n\n", env.Curl, env.Base, env.Curl, env.Base, env.Curl, env.Base, env.BoardExample)
+	if !env.TCPEnable || env.TCPCIDR == "" || strings.HasPrefix(env.TCPCIDR, "(") {
+		b.WriteString("注意：当前 TCP 转发未启用（或 `board_cidr` 未配置），上面的 `map` 查询会返回 400 `{\"error\":\"ip not in any forwarding cidr\"}`；先执行下面的开启主规则再查。\n\n")
+	}
 	cidrArg := env.TCPCIDR
 	if cidrArg == "" || strings.HasPrefix(cidrArg, "(") {
 		cidrArg = "192.168.0.0/24"
@@ -671,8 +680,8 @@ func helpSupplementSection(c helpChannelInfo, env helpEnv) string {
 	var b strings.Builder
 	b.WriteString("**按键 / 原始输入（每条接口只列一次）**\n\n")
 	b.WriteString("`/send_keys` 的 `keys` 是一整段序列：普通字符按字面发送；`<…>` 是命名键/组合键；字面 `<` 写成 `<<`。**限制**：`keys` 原文超过 256 字节先截断到 256 字节；token 总数超过 128 返回 400 `too many key tokens (max 128)`（普通 ASCII 每字符 1 token，单次最多约 128 个 ASCII 字符；中文先受 256 字节限制）；**超长字符串分段发送**，每段 ≤128 token 且原文 ≤256 字节。交互菜单/光标移动一律 `\"once\":true`，只有抢 U-Boot 才用 `duration`+`interval` 轮询。\n\n")
-	b.WriteString("注：一次发一整段按键（`once:true` 只发一轮）：`<c-c>`（V4 写法 `<ctrl+c>` 也接受）、方向键 `<up><down><left><right>`、`<home><tab><c-a><esc><enter>` 等可任意组合；普通长串直接写普通字符，超 128 token 就分成多条发送\n")
-	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '{\"%s\":\"%s\",\"keys\":\"<c-c><up><down><left><right><home><tab><c-a><esc><enter>\",\"once\":true}' %s/send_keys\n\n", env.Curl, c.Key, c.Name, env.Base)
+	b.WriteString("注：一次发一整段按键（`once:true` 只发一轮）：`<c-c>`（V4 写法 `<ctrl+c>` 也接受）、方向键 `<up><down><left><right>`、`<home><tab><esc>` 等可任意组合；普通长串直接写普通字符，超 128 token 就分成多条发送。**注意**：在 shell 命令行里 `<up>` 会召回历史命令、`<enter>` 会执行当前输入，演示按键后若留下半截输入请补 `<c-c>` 清行\n")
+	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '{\"%s\":\"%s\",\"keys\":\"<c-c><up><down><left><right><home><tab><esc><c-c>\",\"once\":true}' %s/send_keys\n\n", env.Curl, c.Key, c.Name, env.Base)
 	if c.Kind == "serial" {
 		if _, ok := helpButtonEnabled(c.ButtonsFull, "uboot", "u-boot", "bootloader"); !ok {
 			b.WriteString("注：无 `enter_uboot` 按钮时，先 `/log/clear` 再重启，按板型轮询按键抢（`duration`+`interval`；先确认用户授权）：TL3588 必须 `<c-c>`（空格无效），OK3562/多数 U-Boot 可用空格，kede-hi3095 的 HiBoot console 不是 U-Boot；不同板型差异见全局手册 §7.3\n")
@@ -701,7 +710,7 @@ func helpChannelWriteSection(c helpChannelInfo, env helpEnv) string {
 	b.WriteString("注：已在 `shell` 态：一次 HTTP 精确拿输出（`output` 已去回显与 marker；`timed_out:true` 表示超时未等到结束标记；较长命令按需调大 `timeout`，不再另列命令）\n")
 	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '%s' %s/agent/exec\n\n", env.Curl, body("command", "ls -l /boot", "timeout", 60), env.Base)
 	b.WriteString(helpSupplementSection(c, env))
-	b.WriteString("注：等待（`/wait` 只读、不取锁；`timeout_ms` 到点仍 200 且 `timed_out:true`）。`mode` 三选一：`idle`（等静默，参数见下例）、`text`（配 `pattern`，只扫描请求受理后的新增输出；顶层传 `since+epoch` 才从旧游标扫）、`state`（配 `target` 字符串或数组，如 `\"shell\"`）\n")
+	b.WriteString("注：等待（`/wait` 只读、不取锁；`timeout_ms` 到点仍 200 且 `timed_out:true`）。`mode` 三选一：`idle`（等静默，参数见下例）、`text`（配 `pattern`，只扫描请求受理后的新增输出；顶层传 `since+epoch` 才从旧游标扫；**注意也会命中命令回显行，pattern 请用输出里的唯一标记/提示符，别直接写命令文本**）、`state`（配 `target` 字符串或数组，如 `\"shell\"`）\n")
 	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -d '%s' %s/wait\n\n", env.Curl, body("mode", "idle", "idle_ms", 300, "min_bytes", 1, "timeout_ms", 30000), env.Base)
 	b.WriteString("注：等待→发送（`/expect` 会发送并过锁，须带同一 SID；每步严格先 wait 命中才执行该步 send，超时步不发送也不执行后续；本例第 1 步等当前 shell 态→发回车，第 2 步等回车后新出现的 `# ` 提示符；旧提示符不属于新增输出）\n")
 	steps := []any{
@@ -719,7 +728,7 @@ func helpCLISection(c helpChannelInfo, env helpEnv) string {
 	b.WriteString("注：下载完整板卡 CLI（零依赖 Python 3，V4 兼容；与 V5 HTTP 接口对应）\n")
 	fmt.Fprintf(&b, "%s -s -OJ \"%s/share/tools/eadk_board.py\"\n\n", env.Curl, env.Base)
 	b.WriteString("注：CLI 通用调用形态（`-B` 桥地址、`-b` 通道名；`--session` 或 `EADK_SESSION` 传 Agent SID；开启访问令牌时加 `--token` 或 `EADK_TOKEN`）。同功能子命令只是 HTTP 的封装，本页不重复列；按需把末尾 `list` 换成下表中的子命令\n")
-	fmt.Fprintf(&b, "python eadk_board.py -B %s -b %s --session agent-1 list\n\n", env.Base, c.Name)
+	fmt.Fprintf(&b, "%s eadk_board.py -B %s -b %s --session agent-1 list\n\n", env.Python, env.Base, c.Name)
 	b.WriteString("注意：`login` / `ensure` 会按候选**提交账密**，执行前必须得到用户明确确认；只读探测请用 `probe`。CLI 的 `--session`/`EADK_SESSION` 会把值自动补成 `<CLI 所在主机名>-<值>`（除非值本身已以 `<主机名>-` 开头），例如 `--session agent-1` 实际发 `<主机名>-agent-1`；因此要复用 HTTP `/lock` 的锁时，HTTP 必须用同一个完整 SID（如 `X-Agent-Session: <主机名>-agent-1`），否则被 423；只读命令不需要 SID。\n\n")
 	b.WriteString("说明：CLI 覆盖 `list/scan/status/log/log_clear/mark/command/command_block/agent_exec/send_keys/write/timestamp/reconnect/serial/probe/health/state/login/ensure/soft-reboot/uboot/bootlog/action/put/ls/mkdir/md5/abspath/rm/download/discover/help-url/feedback`；**CLI 未封装 `/lock` `/unlock` `/wait` `/expect` `/resize`**，这些直接用本页 HTTP 命令。`send_keys '<up>'` / `'<c-c>'` 与 HTTP 的按键 token 相同；完整用法见 `/share/tools/eadk_board.md`。\n")
 	return b.String()
@@ -757,7 +766,7 @@ func helpChannelLogSection(c helpChannelInfo, env helpEnv) string {
 	var b strings.Builder
 	b.WriteString("注：查本通道状态（agent 精简视图）\n")
 	fmt.Fprintf(&b, "%s -s \"%s/status?%s=%s&view=agent\"\n\n", env.Curl, env.Base, c.Key, c.Name)
-	b.WriteString("注：探测终端态（`connected` / `state` / `key`；只读）\n")
+	b.WriteString("注：探测终端态（`connected` / `state` / `terminal`；`key` 是通道内部数字标识如 `6385`，不是终端态；只读）\n")
 	fmt.Fprintf(&b, "%s -s \"%s/agent/probe?%s=%s\"\n\n", env.Curl, env.Base, c.Key, c.Name)
 	b.WriteString("注：终端态 + 日志字节 + 按钮摘要（只读）\n")
 	fmt.Fprintf(&b, "%s -s \"%s/agent/state?%s=%s\"\n\n", env.Curl, env.Base, c.Key, c.Name)
@@ -765,7 +774,7 @@ func helpChannelLogSection(c helpChannelInfo, env helpEnv) string {
 	fmt.Fprintf(&b, "%s -s \"%s/channel/stats?%s=%s\"\n\n", env.Curl, env.Base, c.Key, c.Name)
 	b.WriteString("注：可用按钮（完整列表含禁用项；加 `&view=agent` 只看启用项）\n")
 	fmt.Fprintf(&b, "%s -s \"%s/actions?%s=%s\"\n\n", env.Curl, env.Base, c.Key, c.Name)
-	b.WriteString("注：读日志末尾 8192 字符（`chars` 与 `lines` 互斥；改 `lines=200` 看最近行，不带参数看全文；增量用响应头 `X-Log-Epoch`/`X-Log-Total` → `since=&epoch=` 成对带）\n")
+	b.WriteString("注：读日志末尾 8192 字符（`chars` 与 `lines` 互斥；改 `lines=200` 看最近行，不带参数看全文；增量用响应头 `X-Log-Epoch`/`X-Log-Total` → 下一次只带 `since=&epoch=` 成对使用，**不要同时再带 chars/lines/full，也不可只带 since**（会 400））\n")
 	fmt.Fprintf(&b, "%s -s \"%s/log?%s=%s&chars=8192\"\n\n", env.Curl, env.Base, c.Key, c.Name)
 	b.WriteString("注：设置 Agent 标记（返回 `previous_mark` / `mark`；只读此后新增输出）\n")
 	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -d '{\"%s\":\"%s\"}' %s/agent/mark\n\n", env.Curl, c.Key, c.Name, env.Base)
@@ -908,7 +917,7 @@ func helpChannelFilesSection(c helpChannelInfo, env helpEnv) string {
 	}
 
 	b.WriteString("### 串口协议发文件（`/send_file`，仅串口）\n\n")
-	b.WriteString("**JSON 必须带 `base64` 或 `hex` 文件内容，不存在本地 `path` 字段**（`hex` 优先于 `base64`）。`protocol` 可取 `xmodem`（默认）/`ymodem`/`kermit`/`srec`/`zmodem`/`raw`；`zmodem` 必填 `filename`；`timeout_ms` 默认 300000（夹在 5000–1800000）。请求阻塞到完成，失败/超时返回 504；发前须先取锁并在同一 SID 下请求。\n\n")
+	b.WriteString("**JSON 必须带 `base64` 或 `hex` 文件内容，不存在本地 `path` 字段**（`hex` 优先于 `base64`）。`protocol` 可取 `xmodem`（默认）/`ymodem`/`kermit`/`srec`/`zmodem`/`raw`；`zmodem` 必填 `filename`；`timeout_ms` 默认 300000（夹在 5000–1800000）。请求阻塞到完成，失败/超时返回 504；发前须先取锁并在同一 SID 下请求。**注意：`xmodem`/`ymodem`/`kermit`/`srec`/`zmodem` 要求板端先进入对应接收模式（如 `loady`/`rx`），否则发送的协议字节会直接灌进 shell 输入行污染终端；`raw` 也直接把字节写入终端输入。失败或误发后先发 `<c-c>` 清行。**\n\n")
 	b.WriteString("注：准备 base64（Linux/macOS；Windows PowerShell 用 `[Convert]::ToBase64String([IO.File]::ReadAllBytes('payload.bin'))`）\n")
 	b.WriteString("```sh\nbase64 -w0 ./payload.bin > payload.b64\n# 把 payload.b64 整段贴进下面 JSON 的 <BASE64>（不要换行）\n```\n\n")
 	b.WriteString("注：串口协议发送（板端先进入对应接收状态，如 `loady`/`rx`；先取锁）\n")

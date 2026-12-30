@@ -95,10 +95,38 @@ func TestShareUploadExampleUsesMultipartDirField(t *testing.T) {
 		t.Fatalf("examples=%d want 1", len(ex))
 	}
 	curl := ex[0].Curl
-	if !strings.Contains(curl, `-F "dir=common"`) || !strings.Contains(curl, `-F "file=@firmware.bin"`) {
+	if !strings.Contains(curl, `-F "dir=common"`) || !strings.Contains(curl, `-F "file=@eadk_board.py"`) {
 		t.Fatalf("share_upload 示例应使用 multipart 表单字段 dir/file: %s", curl)
 	}
 	if strings.Contains(curl, "?dir=") {
 		t.Fatalf("share_upload 示例不得把 dir 放在查询参数: %s", curl)
+	}
+}
+
+func TestIndexForChannelUsesRuntimeChannelAndKey(t *testing.T) {
+	ops := []Operation{
+		{Name: "status", Method: "GET", Path: "/status"},
+		{Name: "agent_exec", Method: "POST", Path: "/agent/exec"},
+		{Name: "channel_help", Method: "GET", Path: "/agent-help/name"},
+		{Name: "agent_help", Method: "GET", Path: "/agent-help"},
+	}
+	out := IndexForChannel(ops, "192.0.2.10", 39251, "SER_A", "board")
+	if out["examples_channel"] != "SER_A" || out["examples_key"] != "board" {
+		t.Fatalf("channel metadata=%v/%v", out["examples_channel"], out["examples_key"])
+	}
+	ex := out["examples"].([]Example)
+	if !strings.Contains(ex[0].Curl, "/status?board=SER_A") {
+		t.Fatalf("status example=%s", ex[0].Curl)
+	}
+	if !strings.Contains(ex[1].Curl, `-d '{"board":"SER_A"`) {
+		t.Fatalf("agent_exec example=%s", ex[1].Curl)
+	}
+	if !strings.Contains(ex[2].Curl, "/agent-help/SER_A") || !strings.Contains(ex[3].Curl, "board=SER_A&format=md") {
+		t.Fatalf("help examples=%s / %s", ex[2].Curl, ex[3].Curl)
+	}
+	linkOut := IndexForChannel(ops, "", 18081, "SSH_LINK", "link")
+	linkEx := linkOut["examples"].([]Example)
+	if !strings.Contains(linkEx[0].Curl, "/status?link=SSH_LINK") || !strings.Contains(linkEx[1].Curl, `-d '{"link":"SSH_LINK"`) {
+		t.Fatalf("link examples=%s / %s", linkEx[0].Curl, linkEx[1].Curl)
 	}
 }

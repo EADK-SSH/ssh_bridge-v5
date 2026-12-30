@@ -109,7 +109,7 @@
 ### 3.2 GET `/log` — 读日志（读 ring）
 
 - `chars`：末尾多少字符；`lines`：末尾多少行；二者互斥；都不给则全文。
-- 增量：读响应头 `X-Log-Epoch` 与 `X-Log-Total`，下一次带 `since=<total>&epoch=<epoch>`（成对使用，不要自己造）。
+- 增量：读响应头 `X-Log-Epoch` 与 `X-Log-Total`，下一次只带 `since=<total>&epoch=<epoch>`（成对使用，不要自己造；**增量时不能再带 `chars`/`lines`/`full`，只带 `since` 不给 `epoch` 会返回 400**）。
 - 精确取「从现在开始的新输出」：先 `POST /agent/mark`，动作后 `GET /agent/log?all=1`（读 `[mark,total)`）。
 - 磁盘日志运行期开关：`POST /log/disk`，`enabled` 缺省 `true`。
 
@@ -146,7 +146,7 @@
 **`/agent/exec`**（推荐 Agent，适合 Linux shell）
 
 1. 下发前把 ring 游标推到末尾。
-2. 实际下发：`命令; echo end_cmd_xxxxxxxx_0001`（`marker` 服务端生成）。
+2. 实际下发：`命令; echo; echo end_cmd_xxxxxxxx_0001`（`marker` 服务端生成；`echo;` 负责先补换行，命令输出无结尾换行如 `base64 -w0` 时也能完整截取）。
 3. 只读游标之后增量，直到出现 **marker 整行**，或等到 `timeout`（1–600 秒，默认 60）。
 4. `output` = 截取到的命令输出（**去掉命令回显与 marker 行**）。
 
@@ -155,7 +155,7 @@
 | `command` | string | 你请求里的原命令（不含自动追加的 echo marker） |
 | `marker` | string | 本次结束标记，如 `end_cmd_1b246a6e_0001` |
 | `timeout` | number | 最长等待秒数 |
-| `timed_out` | bool | **`true`**=在 timeout 内没等到 marker 行（命令可能还在跑/卡死/`output` 可能空或不完整）；`false`=已见到 marker，正常结束 |
+| `timed_out` | bool | **`true`**=在 timeout 内没等到 marker 行（命令可能还在跑/卡死/`output` 可能空或不完整）；**超时不会终止远端命令**，远端可能仍在继续输出，继续下命令前先 `/wait` 等它结束或确认状态；`false`=已见到 marker，正常结束 |
 | `state` | string | 结束时终端态摘要（如 `shell` / `uboot` / `login`） |
 | `output` | string | 捕获到的文本（已去回显与 marker） |
 | `board` | string | 通道名 |
@@ -185,7 +185,7 @@
 | **单发（只发一次）** | `"once":true` | 序列整轮只写出 **1 遍** |
 | 持续轮询 | `duration=5` + `interval=0.2` | 在 duration 秒内按 interval **重复整段序列**（默认 7s / 0.1s） |
 
-交互菜单（`nmtui` / `menuconfig`）**必须用单发**，见 §3.7。抢 U-Boot / 盲打断才用持续轮询；轮询只改模式参数，不再重复列命令。
+交互菜单（`nmtui` / `menuconfig`）**必须用单发**，见 §3.7。抢 U-Boot / 盲打断才用持续轮询；轮询只改模式参数，不再重复列命令。**注意**：在 shell 命令行里 `keys` 含 `<up>` 会召回历史命令、`<enter>` 会执行当前输入；演示/误发后若留下半截命令行，补发 `<c-c>` 清行。
 
 注：只发一轮 Ctrl+C（换成 `<enter>`、方向键或普通长串即可；普通长串需分段）
 {{CURL}} -s -X POST -H "Content-Type: application/json" -H "X-Agent-Session: agent-1" -d '{"board":"<板名>","keys":"<c-c>","once":true}' {{BASE}}/send_keys
@@ -225,7 +225,7 @@
 | `timestamp` / `encoding` | 日志是否加行前时间戳 / 编码 |
 | `last_shell_error` / `last_serial_error` | 最近 SSH / 串口错误（可空） |
 
-**`GET /agent/probe`**：`connected`、`state`/`terminal`、`key`（如 `shell` / `uboot` / `login` / `password` / `unknown` / `disconnected`）。
+**`GET /agent/probe`**：`connected`、`state`（终端态：`shell`/`uboot`/`login`/`password`/`unknown`/`disconnected`）、`terminal`（如 `80x24`）；`key` 是通道内部数字标识（如 `6385`），**不是终端态**，不要拿 `key` 判断是否在 shell。
 
 **`GET /agent/state`**：probe + 按钮摘要 + `log_bytes`。
 
@@ -308,7 +308,7 @@ V5 能力，优先用它代替固定 `sleep`。**`/wait` 只读等待、不取�
 | 等文本/静默/状态 | `POST /wait` | `mode=text`+`pattern`；`mode=idle`+`idle_ms`/`min_bytes`；`mode=state`+`target`；`timeout_ms` | 超时仍 200 且 `timed_out:true`；并发上限 64 |
 | 期望序列 | `POST /expect` | `steps:[{wait:{...},send?:{text\|keys}}]`，1–16 步，可选 `timeout_ms`（总超时 100–120000ms，默认 60000） | **每步严格先 wait，命中后才执行该步 send**（从第 1 步起逐步入队、不预发、不回滚）；任一步 wait 超时立即停止且**不执行超时步 send、不执行后续步骤**；超时返回 200 `ok:false`+`timed_out:true`；响应 `steps[]` 只回报 `send:{kind,bytes}` 不回显内容；**409 只表示日志游标失效**（`since`/`epoch`）；并发上限 32 |
 
-注：等输出静默 300ms（至少 1 字节；`/wait` 的 `mode` 换成 `text` 配 `pattern`，或 `state` 配 `target:"shell"`，不再重复列命令；`text` 只扫描请求受理后的**新增**输出，已存在的旧提示符不会命中，除非顶层传 `since+epoch`）
+注：等输出静默 300ms（至少 1 字节；`/wait` 的 `mode` 换成 `text` 配 `pattern`，或 `state` 配 `target:"shell"`，不再重复列命令；`text` 只扫描请求受理后的**新增**输出，已存在的旧提示符不会命中，除非顶层传 `since+epoch`；**`text` 也会命中命令回显行**，例如刚下发 `echo OK` 时模式 `OK` 会先匹配回显，建议等输出里的唯一标记/提示符，别直接写命令本身）
 {{CURL}} -s -X POST -H "Content-Type: application/json" -d '{"board":"<板名>","mode":"idle","idle_ms":300,"min_bytes":1,"timeout_ms":30000}' {{BASE}}/wait
 
 注：等待→发送交互序列（两步：先等当前已经是 shell 态 → 发送回车 → 等回车后出现的新提示符；U-Boot 倒计时把第 1 步 wait 改为 `{mode:"text",pattern:"Hit any key to stop autoboot",timeout_ms:5000}`、send 改为空格，第 2 步 wait 改为 `{mode:"state",target:["uboot"],timeout_ms:5000}`）
@@ -410,10 +410,10 @@ NFS 监听全网卡，导出的就是工具 **{{SHARE_ROOT}} 根**。Agent（外
 {{CURL}} -s -X POST -H "Content-Type: application/json" -d '{"enable":true,"export_alias":"/share"}' {{BASE}}/nfs/config
 
 注：挂载同一个导出（板端用板可达的桥 IP，Agent 端用外网 IP；两端命令相同，不重复列）
-mount -t nfs -o nolock,vers=3,tcp <桥可达IP>:/share /mnt
+mount -t nfs -o nolock,vers=3,tcp {{NFS_EXPORT}} /mnt
 
 注：若板端 mount 报 `bad option; ... mount.<type> helper program`（如 QSemOS 没有 /sbin/mount.nfs），改用 busybox 内置 NFS 挂载（TL3588/QSemOS 实测通过）
-mkdir -p /mnt && busybox mount -t nfs -o vers=3,tcp,nolock <桥可达IP>:/share /mnt
+mkdir -p /mnt && busybox mount -t nfs -o vers=3,tcp,nolock {{NFS_EXPORT}} /mnt
 
 ### 6.2 HTTP → share
 
@@ -466,7 +466,7 @@ TFTP UDP 监听全网卡；`bind_ip`/`serverip` 是**板侧宣告地址**（默�
 
 ### 6.5 串口发文件（`/send_file`）
 
-**请求体必须带 `base64` 或 `hex` 文件内容，没有本地 `path` 字段**（`hex` 优先于 `base64`）。`protocol` 可取 `xmodem`（默认）/`ymodem`/`kermit`/`srec`/`zmodem`/`raw`；`zmodem` 必填 `filename`；`timeout_ms` 默认 300000（夹在 5000–1800000）。请求阻塞到传输完成，失败/超时返回 504；发前须先取锁并在同一 `X-Agent-Session` 下请求。
+**请求体必须带 `base64` 或 `hex` 文件内容，没有本地 `path` 字段**（`hex` 优先于 `base64`）。`protocol` 可取 `xmodem`（默认）/`ymodem`/`kermit`/`srec`/`zmodem`/`raw`；`zmodem` 必填 `filename`；`timeout_ms` 默认 300000（夹在 5000–1800000）。请求阻塞到传输完成，失败/超时返回 504；发前须先取锁并在同一 `X-Agent-Session` 下请求。**注意：`xmodem`/`ymodem`/`kermit`/`srec`/`zmodem` 要求板端先进入对应接收模式（如 `loady`/`rx`），否则协议字节会直接灌进 shell 输入行污染终端；`raw` 也直接写入终端输入。失败或误发后先发 `<c-c>` 清行。**
 
 注：看状态 / 发文件（把 `<BASE64>` 换成文件内容的 base64；Linux `base64 -w0 file`，PowerShell `[Convert]::ToBase64String([IO.File]::ReadAllBytes('file'))`）
 {{CURL}} -s {{BASE}}/send_file/progress

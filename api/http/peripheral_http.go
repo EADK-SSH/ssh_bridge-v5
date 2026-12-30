@@ -209,7 +209,18 @@ func (s *Server) handleTFTPConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.applyConfigToBridge()
+	// POST 返回运行态同时带上关键配置字段，避免调用方改完 allow_write 还要再 GET 才能确认。
 	st := s.periph.TFTP().Status()
+	allowWrite := false
+	if v, ok := tsec["allow_write"].(bool); ok {
+		allowWrite = v
+	}
+	st["allow_write"] = allowWrite
+	createDirs := true
+	if v, ok := tsec["create_board_dirs"].(bool); ok {
+		createDirs = v
+	}
+	st["create_board_dirs"] = createDirs
 	st["ok"] = true
 	WriteJSON(w, http.StatusOK, st)
 }

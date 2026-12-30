@@ -354,6 +354,12 @@ func (s *Server) execMarker(seq uint32) string {
 	return fmt.Sprintf("end_cmd_%s_%04d", hex.EncodeToString(b), seq%10000)
 }
 
+// execShellWrapper 把用户命令与结束标记拼成一行 shell：先 echo 一个空行，
+// 保证没有结尾换行的命令输出（如 base64 -w0）与 marker 分处两行，避免被截取逻辑丢弃。
+func execShellWrapper(cmd, marker string) string {
+	return cmd + "; echo; echo " + marker
+}
+
 func (s *Server) handleAgentExec(w http.ResponseWriter, r *http.Request) {
 	m, ok := s.readJSONBody(w, r)
 	if !ok {
@@ -429,7 +435,9 @@ func (s *Server) handleAgentExec(w http.ResponseWriter, r *http.Request) {
 	seq := s.execSeq.Add(1)
 	marker := s.execMarker(seq)
 	startTotal := ch.Ring().Total()
-	full := cmd + "; echo " + marker
+	// 先补一个换行再输出 marker：命令输出没有结尾换行（如 base64 -w0）时，
+	// 否则输出会和 marker 挤在同一行，extractExecOutput 会把整行当成 marker 丢弃。
+	full := execShellWrapper(cmd, marker)
 	if note != "" {
 		st := ch.ProbeState()
 		if st == "shell" || st == "unknown" {

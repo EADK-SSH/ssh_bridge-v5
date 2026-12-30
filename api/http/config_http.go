@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"sort"
 	"time"
 
 	"ssh-bridge-v5/api/help"
@@ -327,7 +328,39 @@ func (s *Server) handleReload(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusOK, body)
 }
 
+// apiHelpDefaultChannel 为 /api/help 示例挑选一个真实存在的通道：优先当前处于 shell 的
+// 通道，其次第一个通道（串口优先由 sort 决定），没有通道时退回 main/board 模板占位。
+func (s *Server) apiHelpDefaultChannel() (string, string) {
+	if s.opts.Bridge == nil {
+		return "main", "board"
+	}
+	names := s.opts.Bridge.Names()
+	sort.Strings(names)
+	var fallbackName, fallbackKey string
+	for _, n := range names {
+		ch, err := s.opts.Bridge.AnyChannel(n)
+		if err != nil || ch == nil {
+			continue
+		}
+		key := "board"
+		if ch.IsLink() {
+			key = "link"
+		}
+		if fallbackName == "" {
+			fallbackName, fallbackKey = n, key
+		}
+		if ch.ProbeState() == "shell" {
+			return n, key
+		}
+	}
+	if fallbackName != "" {
+		return fallbackName, fallbackKey
+	}
+	return "main", "board"
+}
+
 // handleAPIHelp 实现 GET /api/help：与 /operations 同源的机器可读帮助 + 可复制示例。
 func (s *Server) handleAPIHelp(w http.ResponseWriter, r *http.Request) {
-	WriteJSON(w, http.StatusOK, help.Index(s.Operations(), s.effectiveHostIP(), s.opts.HTTPPort))
+	ch, key := s.apiHelpDefaultChannel()
+	WriteJSON(w, http.StatusOK, help.IndexForChannel(s.Operations(), s.effectiveHostIP(), s.opts.HTTPPort, ch, key))
 }

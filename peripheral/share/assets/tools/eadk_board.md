@@ -1,7 +1,7 @@
 # EADK SSH 桥 — 板卡 CLI 手册（人机共用）
 
 > 下载：`GET <Base>/share/tools/eadk_board.md`  
-> 脚本：`GET <Base>/share/tools/eadk_board.py`（Python3 标准库，**Win/Linux 同一脚本**）  
+> 脚本：`GET <Base>/share/tools/eadk_board.py`（Python3 标准库，**Win/Linux 同一脚本**；Windows 用 `python`，Linux/macOS 如无 `python` 命令请改用 `python3`）
 > 目录：`share/tools/`（兼容 `/tftp/download?path=tools/...`）
 
 **关系**：`GET /agent-help` HTTP（权威）→ `eadk_board.py` 子命令与 HTTP **同名**一对一封装（无平行别名）。  
@@ -240,8 +240,10 @@ python eadk_board.py -B http://10.168.21.236:18081 -b ok3568 download ok3568-boo
 ```bash
 python eadk_board.py -B http://10.168.21.236:18081 -b ok3568 send_keys '<ctrl+c>' 0.05 1
 python eadk_board.py -B http://10.168.21.236:18081 -b ok3568 send_keys ' <ctrl+c>' 8 0.05
-python eadk_board.py -B http://10.168.21.236:18081 -b ok3568 write 'help\n'
+python eadk_board.py -B http://10.168.21.236:18081 -b ok3568 write $'help\n'
 ```
+
+`write` 的第二个参数是**字面数据**，不会把字符串里的 `\n` 解释成回车；Linux/macOS 用 `$'help\n'`（或 `printf 'help\r'`）传入真实换行，Windows PowerShell 用双引号字符串加真实回车或 `hex` 方式。
 
 `send_keys`：字符、持续秒、间隔秒。抢 U-Boot 用前导空格的 ` <ctrl+c>`（与 `/agent-help` 一致）。勿用已删别名 `keys`/`ctrlc`。
 
