@@ -41,3 +41,33 @@ func TestEmbeddedThemeAndConfigTabBaseline(t *testing.T) {
 		t.Fatalf("配置中心选项卡应为 13 个，实际 %d", len(tabs))
 	}
 }
+
+// 对齐设计 §8.2/§8.11：会话“更多”下拉的通道折叠目录提供同步当前窗口大小到对端；
+// 会话右键菜单不再显示无实际动作的「编辑」分组标题。
+func TestDashboardMenuSyncSizeAndNoEditGroup(t *testing.T) {
+	dash, err := fs.ReadFile(Static(), "dashboard.js")
+	if err != nil {
+		t.Fatalf("读取 dashboard.js 失败: %v", err)
+	}
+	js := string(dash)
+	if !strings.Contains(js, `moreFold(t("tool_channel"), [btnSyncSize, btnDelete])`) {
+		t.Fatal("会话“更多”菜单的通道折叠目录缺少同步当前窗口大小到对端按钮")
+	}
+	if !strings.Contains(js, `id: "btn-sync-size"`) {
+		t.Fatal("缺少同步当前窗口大小到对端按钮定义")
+	}
+	if strings.Contains(js, "ctx_group_edit") {
+		t.Fatal("会话右键菜单不应再显示「编辑」分组标题")
+	}
+
+	core, err := fs.ReadFile(Static(), "core.js")
+	if err != nil {
+		t.Fatalf("读取 core.js 失败: %v", err)
+	}
+	if !strings.Contains(string(core), `ctx_sync_size: "同步当前窗口大小到对端"`) {
+		t.Fatal("缺少同步当前窗口大小到对端中文文案")
+	}
+	if !strings.Contains(string(core), `sync_size_link_only:`) {
+		t.Fatal("缺少仅 SSH Link 支持同步的提示文案")
+	}
+}

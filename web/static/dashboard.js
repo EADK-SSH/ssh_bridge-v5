@@ -3,7 +3,7 @@
   "use strict";
   var SB = window.SB, S = SB.state, t = SB.t, el = SB.el, $ = SB.$;
   var uid = 0, loadSeq = 0, wsStale = 0, resizeTimer = null, resizeObs = null, chunkTimer = null;
-  var ui = { root: null, wrap: null, sendStatus: null, statusBar: null, sttyBtn: null, sendBtn: null, protoSel: null, btnBottom: null, btnFs: null, moreBtn: null, moreMenu: null, breakBtn: null,
+  var ui = { root: null, wrap: null, sendStatus: null, statusBar: null, sttyBtn: null, sendBtn: null, protoSel: null, btnBottom: null, btnFs: null, moreBtn: null, moreMenu: null, breakBtn: null, syncSizeBtn: null,
     settingsPanel: null, settingsBody: null, settingsSummary: null, settingsStrip: null, settingsForm: null };
   var actionsSeq = 0, settingsOpen = false;
   var sendBusy = false, termDecoder = null, protoByChannel = {};
@@ -1045,7 +1045,7 @@
   }
   function syncTermSize() {
     if (!S.current || !S.term) return;
-    var ch = chOf(); if (!isLink(ch)) { SB.toast(t("ctx_sync_size") + " · " + t("link_config")); return; }
+    var ch = chOf(); if (!isLink(ch)) { SB.toast(t("sync_size_link_only")); return; }
     var cols = S.term.isXterm ? (S.term.term && S.term.term.cols) : S.term.cols;
     var rows = S.term.isXterm ? (S.term.term && S.term.term.rows) : S.term.rows;
     SB.api("/resize", { method: "POST", body: withSid(addrBody(S.current, { cols: cols || 80, rows: rows || 24 })), headers: lockedHeaders() }).then(function (r) {
@@ -1069,7 +1069,6 @@
     M.open(cm, function (m) {
       var sel = termSelectionText();
       M.hint(m, (S.current || "") + " · " + t("ctx_terminal"));
-      group(m, t("ctx_group_edit"));
       add(m, t("ctx_copy_sel") + (sel ? "" : " " + t("ctx_no_sel")), copySelection, { disabled: !sel });
       add(m, t("ctx_copy_all"), copyAllText);
       add(m, t("paste"), pasteFromClipboard);
@@ -1170,6 +1169,11 @@
       ui.breakBtn.disabled = !serialCh;
       var sec = ui.breakBtn.closest ? ui.breakBtn.closest(".more-section, .more-fold") : null;
       if (sec) sec.style.display = serialCh ? "" : "none";
+    }
+    if (ui.syncSizeBtn) {
+      var linkCh = !!(ch && isLink(ch));
+      ui.syncSizeBtn.disabled = !linkCh;
+      ui.syncSizeBtn.title = linkCh ? t("ctx_sync_size") : t("sync_size_link_only");
     }
     if (ui.sendBtn) ui.sendBtn.disabled = !S.current || sendBusy;
     if (ui.protoSel) {
@@ -1540,12 +1544,14 @@
     function moreSec(title, nodes) { return el("div", { class: "more-section" }, [el("div", { class: "more-title", text: title }), el("div", { class: "more-grid" }, nodes)]); }
     function moreFold(title, nodes) { return el("details", { class: "more-fold" }, [el("summary", { class: "more-fold-sum", text: title }), el("div", { class: "more-grid" }, nodes)]); }
     // 会话窗口「更多」参考 V4：最常用的查找/字号/下载/复制/全屏直接平铺，其余按日志、文件、串口、通道收进折叠二级目录
+    var btnSyncSize = el("button", { class: "btn small", id: "btn-sync-size", type: "button", text: t("ctx_sync_size"), disabled: !isLink(ch), title: isLink(ch) ? t("ctx_sync_size") : t("sync_size_link_only"), onclick: function () { syncTermSize(); } });
+    ui.syncSizeBtn = btnSyncSize;
     var moreMenu = el("div", { class: "dash-more-menu hidden", id: "dash-more-menu", role: "menu" }, [
       moreSec(t("tool_view"), [btnFind, btnFontDec, btnFontInc, btnDl, btnFs, btnCopy, el("div", { class: "more-inline" }, [modeSel])]),
       moreFold(t("tool_log"), [btnReload, btnFull, btnClearLocal, btnClearServer, btnDlRaw, ui.sttyBtn]),
       moreFold(t("tool_file"), [el("div", { class: "more-inline" }, [ui.protoSel, ui.sendBtn]), btnKeys, btnUploadBoard, btnUpload]),
       moreFold(t("tool_serial"), [btnBreakQuick]),
-      moreFold(t("tool_channel"), [btnDelete])
+      moreFold(t("tool_channel"), [btnSyncSize, btnDelete])
     ]);
     moreMenu.addEventListener("click", function (ev) { var tg = ev.target; if (tg && tg.closest && tg.closest("button")) closeMore(); });
     ui.moreMenu = moreMenu;
