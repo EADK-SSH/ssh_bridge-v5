@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// 对齐设计 §8.10 与主题清单：156 套独立主题 CSS、配置中心 13 个选项卡。
+// 对齐设计 §8.10 与主题清单：156 套独立主题 CSS、配置中心 13 个选项卡与 3 个功能模块分组。
 func TestEmbeddedThemeAndConfigTabBaseline(t *testing.T) {
 	themes, err := fs.ReadDir(Static(), "themes")
 	if err != nil {
@@ -32,13 +32,60 @@ func TestEmbeddedThemeAndConfigTabBaseline(t *testing.T) {
 	if err != nil {
 		t.Fatalf("读取配置中心脚本失败: %v", err)
 	}
-	block := regexp.MustCompile(`(?s)var CONFIG_TABS = \[(.*?)\n  \];`).FindStringSubmatch(string(js))
+	jsText := string(js)
+	block := regexp.MustCompile(`(?s)var CONFIG_TABS = \[(.*?)\n  \];`).FindStringSubmatch(jsText)
 	if block == nil {
 		t.Fatal("未找到 CONFIG_TABS 定义")
 	}
-	tabs := regexp.MustCompile(`\{ id: "`).FindAllStringIndex(block[1], -1)
-	if len(tabs) != 13 {
-		t.Fatalf("配置中心选项卡应为 13 个，实际 %d", len(tabs))
+	tabMatches := regexp.MustCompile(`\{ id: "([^"]+)"`).FindAllStringSubmatch(block[1], -1)
+	if len(tabMatches) != 13 {
+		t.Fatalf("配置中心选项卡应为 13 个，实际 %d", len(tabMatches))
+	}
+	defined := map[string]bool{}
+	for _, m := range tabMatches {
+		defined[m[1]] = true
+	}
+
+	groupBlock := regexp.MustCompile(`(?s)var CONFIG_GROUPS = \[(.*?)\n  \];`).FindStringSubmatch(jsText)
+	if groupBlock == nil {
+		t.Fatal("未找到 CONFIG_GROUPS 功能模块分组定义")
+	}
+	groups := regexp.MustCompile(`\{ id: "[^"]+", zh: "([^"]+)", en: "[^"]+", tabs: \[([^\]]*)\]`).FindAllStringSubmatch(groupBlock[1], -1)
+	if len(groups) != 3 {
+		t.Fatalf("配置中心顶部功能模块应为 3 组，实际 %d", len(groups))
+	}
+	wantGroups := []struct {
+		zh  string
+		ids []string
+	}{
+		{"系统与维护", []string{"overview", "default", "ui", "raw", "feedback", "update"}},
+		{"通道管理", []string{"boards", "ssh", "relays"}},
+		{"网络与服务", []string{"network", "files", "access", "tunnel"}},
+	}
+	grouped := map[string]bool{}
+	idRe := regexp.MustCompile(`"([^"]+)"`)
+	for i, want := range wantGroups {
+		if groups[i][1] != want.zh {
+			t.Fatalf("第 %d 个功能模块标题应为 %q，实际 %q", i+1, want.zh, groups[i][1])
+		}
+		ids := idRe.FindAllStringSubmatch(groups[i][2], -1)
+		if len(ids) != len(want.ids) {
+			t.Fatalf("功能模块 %q 应包含 %d 个选项卡，实际 %d", want.zh, len(want.ids), len(ids))
+		}
+		for j, id := range want.ids {
+			if ids[j][1] != id {
+				t.Fatalf("功能模块 %q 第 %d 个选项卡应为 %q，实际 %q", want.zh, j+1, id, ids[j][1])
+			}
+			if grouped[id] {
+				t.Fatalf("选项卡 %q 被重复加入多个功能模块", id)
+			}
+			grouped[id] = true
+		}
+	}
+	for id := range defined {
+		if !grouped[id] {
+			t.Fatalf("选项卡 %q 未归入任何功能模块", id)
+		}
 	}
 }
 

@@ -1,5 +1,5 @@
-/* SSH Bridge v5 配置中心（v5.5 体验重设计）
- * 一屏一功能：13 个功能选项卡；字段按逻辑分区；能用选择不用输入框；
+/* SSH Bridge v5 配置中心（v5.8 模块化布局）
+ * 功能模块分组导航 + 13 个功能选项卡；字段按逻辑分区卡片呈现；能用选择不用输入框；
  * 原始 JSON 默认遮罩敏感值；空态给出解释与新增入口；主题样式只使用 CSS 变量。
  */
 (function () {
@@ -57,6 +57,12 @@
     { id: "raw", labelKey: "cfg_tab_raw", desc: { zh: "完整 JSON 配置高级编辑；敏感值默认隐藏", en: "Advanced full JSON editor; secrets are hidden by default" } },
     { id: "feedback", labelKey: "cfg_tab_feedback", desc: { zh: "提交问题、建议或功能反馈", en: "Send a problem report, suggestion or feature request" } },
     { id: "update", labelKey: "cfg_tab_update", desc: { zh: "检查并安装新版本；升级不清除已保存配置", en: "Check for and install updates; saved config is preserved" } }
+  ];
+  // 功能模块分组：顶部导航按“系统与维护 / 通道管理 / 网络与服务”归类，13 个功能仍各占一个选项卡
+  var CONFIG_GROUPS = [
+    { id: "system", zh: "系统与维护", en: "System & maintenance", tabs: ["overview", "default", "ui", "raw", "feedback", "update"] },
+    { id: "channels", zh: "通道管理", en: "Channels", tabs: ["boards", "ssh", "relays"] },
+    { id: "services", zh: "网络与服务", en: "Network & services", tabs: ["network", "files", "access", "tunnel"] }
   ];
   function configTabLabel(tab) {
     var k = tab.labelKey, s = t(k);
@@ -580,7 +586,7 @@
     var wrap = el("div", { class: "field cfg-field", "data-field": actualPath }, [
       labRow, ctrl, help ? el("div", { class: "field-help", text: help }) : null, el("div", { class: "field-err" })
     ]);
-    if (made.ctx.complex && !/^boards\.[^.]+\.(buttons|actions|relay_actions)$/.test(actualPath)) wrap.classList.add("wide");
+    if (made.ctx.complex) wrap.classList.add("wide");
     return wrap;
   }
 
@@ -628,23 +634,59 @@
     clearCfgTimers();
     if (SB.Pages && SB.Pages.clearPageTimers) { try { SB.Pages.clearPageTimers(); } catch (e) {} }
     SB.clear(root);
-    var tabs = CONFIG_TABS.map(function (x) { return x.id; });
+    var tabsById = {};
+    CONFIG_TABS.forEach(function (tab) { tabsById[tab.id] = tab; });
+    var tabs = [];
+    CONFIG_GROUPS.forEach(function (group) {
+      group.tabs.forEach(function (id) { if (tabsById[id] && tabs.indexOf(id) < 0) tabs.push(id); });
+    });
+    // 兜底：后续新增但尚未加入分组的功能仍显示在“其他模块”，避免入口丢失
+    var ungrouped = CONFIG_TABS.filter(function (tab) { return tabs.indexOf(tab.id) < 0; });
+    if (ungrouped.length) {
+      var otherGroup = null;
+      for (var gi = 0; gi < CONFIG_GROUPS.length; gi++) if (CONFIG_GROUPS[gi].id === "other") otherGroup = CONFIG_GROUPS[gi];
+      if (!otherGroup) { otherGroup = { id: "other", zh: "其他模块", en: "Other", tabs: [] }; CONFIG_GROUPS.push(otherGroup); }
+      ungrouped.forEach(function (tab) {
+        if (otherGroup.tabs.indexOf(tab.id) < 0) otherGroup.tabs.push(tab.id);
+        if (tabs.indexOf(tab.id) < 0) tabs.push(tab.id);
+      });
+    }
     var activeTab = (initialTab && tabs.indexOf(initialTab) >= 0) ? initialTab : (tabs.indexOf(lastConfigTab) >= 0 ? lastConfigTab : "overview");
-    root.appendChild(pageHead(t("nav_config"), [refreshBtn(function () { renderConfig(root, activeTab); })]));
+    var pageHeadEl = el("div", { class: "page-head cfg-page-head" }, [
+      el("div", { class: "cfg-page-heading" }, [
+        el("h1", { text: t("nav_config") }),
+        el("span", { class: "cfg-page-sub", text: L("按功能模块分类配置 · 修改后点击底部保存", "Configure by functional module · Save changes at the bottom") })
+      ]),
+      el("span", { class: "spacer" }),
+      refreshBtn(function () { renderConfig(root, activeTab); })
+    ]);
+    root.appendChild(pageHeadEl);
     var schema = null, baseSnap = null, schemaErr = null;
     var tabBar = el("div", { class: "cfg-tabbar", role: "tablist", "aria-label": t("nav_config") });
     var panes = el("div", { class: "config-panes" });
     root.appendChild(el("div", { class: "config-shell" }, [tabBar, panes]));
     var tabBtns = {}, paneEls = {}, inits = {};
 
-    CONFIG_TABS.forEach(function (tab) {
-      var btn = el("button", {
-        class: "cfg-tab-btn", type: "button", role: "tab", id: "cfg-tab-" + tab.id,
-        "aria-controls": "cfg-pane-" + tab.id, "aria-selected": "false", "aria-label": configTabLabel(tab), title: tabDesc(tab)
-      }, [el("span", { class: "cfg-tab-label", text: tabShortLabel(tab) })]);
-      btn.addEventListener("click", function () { showTab(tab.id); });
-      tabBar.appendChild(btn); tabBtns[tab.id] = btn;
+    CONFIG_GROUPS.forEach(function (group) {
+      var items = el("div", { class: "cfg-nav-items" });
+      group.tabs.forEach(function (id) {
+        var tab = tabsById[id];
+        if (!tab) return;
+        var btn = el("button", {
+          class: "cfg-tab-btn", type: "button", role: "tab", id: "cfg-tab-" + tab.id,
+          "aria-controls": "cfg-pane-" + tab.id, "aria-selected": "false", "aria-label": configTabLabel(tab), title: tabDesc(tab)
+        }, [el("span", { class: "cfg-tab-label", text: tabShortLabel(tab) })]);
+        btn.addEventListener("click", function () { showTab(tab.id); });
+        items.appendChild(btn); tabBtns[tab.id] = btn;
+      });
+      if (!items.childNodes.length) return;
+      tabBar.appendChild(el("div", { class: "cfg-nav-group", "data-group": group.id }, [
+        el("span", { class: "cfg-nav-group-label", text: S.ui.lang === "en" ? group.en : group.zh }),
+        items
+      ]));
+    });
 
+    CONFIG_TABS.forEach(function (tab) {
       var pane = el("div", { class: "config-pane hidden", role: "tabpanel", id: "cfg-pane-" + tab.id, "aria-labelledby": "cfg-tab-" + tab.id, "data-tab": tab.id });
       panes.appendChild(pane); paneEls[tab.id] = pane;
       var card = el("div", { class: "card config-card cfg-card" });
@@ -661,6 +703,16 @@
       pane.appendChild(card);
       tab._head = head; tab._tools = head.querySelector(".cfg-head-tools"); tab._body = body; tab._footer = footer; tab._card = card;
     });
+    function scrollTabIntoView(id) {
+      var btn = tabBtns[id];
+      if (!btn || tabBar.scrollWidth <= tabBar.clientWidth + 1) return;
+      var groupEl = btn.closest ? btn.closest(".cfg-nav-group") : null;
+      var target = groupEl && groupEl.offsetWidth <= tabBar.clientWidth ? groupEl : btn;
+      var tr = tabBar.getBoundingClientRect(), rr = target.getBoundingClientRect();
+      if (rr.left < tr.left + 4 || rr.right > tr.right - 4) {
+        tabBar.scrollLeft += (rr.left - tr.left) - (target === groupEl ? 4 : 18);
+      }
+    }
     function showTab(id) {
       activeTab = id; lastConfigTab = id;
       CONFIG_TABS.forEach(function (tab) {
@@ -670,12 +722,16 @@
         tabBtns[tab.id].tabIndex = on ? 0 : -1;
         paneEls[tab.id].classList.toggle("hidden", !on);
       });
+      scrollTabIntoView(id);
       if (inits[id]) { var fn = inits[id]; delete inits[id]; fn(); }
     }
     tabBar.addEventListener("keydown", function (ev) {
-      if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight") return;
-      var i = tabs.indexOf(activeTab), n = tabs.length;
-      var ni = ev.key === "ArrowRight" ? (i + 1) % n : (i - 1 + n) % n;
+      if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight" && ev.key !== "Home" && ev.key !== "End") return;
+      var i = tabs.indexOf(activeTab), n = tabs.length, ni = i;
+      if (ev.key === "ArrowRight") ni = (i + 1) % n;
+      else if (ev.key === "ArrowLeft") ni = (i - 1 + n) % n;
+      else if (ev.key === "Home") ni = 0;
+      else if (ev.key === "End") ni = n - 1;
       showTab(tabs[ni]); tabBtns[tabs[ni]].focus(); ev.preventDefault();
     });
     function tabById(id) {
@@ -1099,7 +1155,7 @@
         el("h3", { text: L("外观与语言", "Appearance & language") }),
         el("span", { class: "cfg-section-desc", text: L("主题只切换独立 CSS；不改配置与数据", "Theme switch only swaps an independent CSS file; config and data stay unchanged") })
       ]),
-      el("div", { class: "cfg-grid" }, [
+      el("div", { class: "cfg-grid cols-3" }, [
         uiField(t("theme"), themeSel, L("保存后立即切换", "Applied immediately after saving")),
         uiField(t("language"), langSel, L("保存后立即生效，仅影响本浏览器", "Applied immediately after saving; this browser only")),
         uiField(t("density"), densitySeg, L("控制界面间距与信息密度", "Controls spacing and information density"))
@@ -1121,7 +1177,7 @@
         el("h3", { text: L("快捷宏", "Quick macros") }),
         el("span", { class: "cfg-section-desc", text: t("cfg_macros_help_new") })
       ]),
-      el("div", { class: "cfg-grid" }, [
+      el("div", { class: "cfg-grid cols-2" }, [
         (function () {
           var f = uiField(t("macros"), macroTa, "", el("div", { class: "row wrap", style: { gap: "6px", marginTop: "4px", alignItems: "center" } }, [
             el("button", { class: "btn small", type: "button", text: t("cfg_fill_example"), onclick: function () {
@@ -1211,6 +1267,10 @@
     var info = el("div", { class: "cfg-example", text: t("cfg_feedback_desc") });
     body.appendChild(info);
     body.appendChild(el("section", { class: "cfg-section" }, [
+      el("div", { class: "cfg-section-head" }, [
+        el("h3", { text: L("反馈内容", "Feedback details") }),
+        el("span", { class: "cfg-section-desc", text: L("请选择类型并尽量写清现象与复现步骤", "Choose a type and describe the issue and steps clearly") })
+      ]),
       el("div", { class: "cfg-grid cols-2" }, [kindField, contactField, textWrap])
     ]));
     body.appendChild(msg);
