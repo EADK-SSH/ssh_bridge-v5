@@ -3,6 +3,9 @@
   "use strict";
   var SB = window.SB, S = SB.state, t = SB.t, el = SB.el, $ = SB.$;
   var uid = 0, loadSeq = 0, wsStale = 0, resizeTimer = null, resizeObs = null, chunkTimer = null;
+  // 每通道未提交输入/不确定行状态：用于串口手动尺寸救援时避免把 stty 拼到未提交命令后。
+  // 每通道最近一次尺寸同步记录存 localStorage（sb_size_decision_<channel>）并在控制台 console.debug 输出。
+  var lineBufByChannel = Object.create(null), sizeSyncLastSent = Object.create(null), sizeSyncBusy = Object.create(null);
   var ui = { root: null, wrap: null, sendStatus: null, statusBar: null, sttyBtn: null, sendBtn: null, protoSel: null, btnBottom: null, btnFs: null, moreBtn: null, moreMenu: null, breakBtn: null, syncSizeBtn: null,
     settingsPanel: null, settingsBody: null, settingsSummary: null, settingsStrip: null, settingsForm: null };
   var actionsSeq = 0, settingsOpen = false;
@@ -498,6 +501,7 @@
       noteUserAction(); noteBoardIo(S.current);
       var norm = txt.replace(/\r\n/g, "\r").replace(/\n/g, "\r");
       var out = (S.term && S.term.bracketedPaste) ? "\x1b[200~" + norm + "\x1b[201~" : norm;
+      feedLineBuf(S.current, out);
       S.term && (S.term.autoScroll = true);
       S.term && S.term.scrollBottom();
       for (var i = 0; i < out.length; ) {
@@ -523,9 +527,54 @@
     if (!data || isLink(chOf())) return false;
     return /^\x1b\[(?:[?>]?[0-9;]*c|[0-9]+;[0-9]+R)$/.test(data) || data === "\x1b[6n";
   }
+  function lineBufState(name) {
+    return (name && lineBufByChannel[name]) || { buf: "", uncertain: false };
+  }
+  function linePending(name) {
+    var st = lineBufState(name);
+    return !!(st.buf || st.uncertain);
+  }
+  function feedLineBuf(name, data) {
+    if (!name || typeof data !== "string" || !data) return;
+    var st = lineBufByChannel[name] || { buf: "", uncertain: false };
+    var text = data;
+    // xterm 的 bracketed paste 包裹：按内部文本跟踪，末尾带换行才算提交。
+    var bm = /^\x1b\[200~([\s\S]*)\x1b\[201~$/.exec(text);
+    if (bm) text = bm[1];
+    for (var i = 0; i < text.length; i++) {
+      var ch = text.charAt(i), code = text.charCodeAt(i);
+      if (ch === "\x1b") {
+        // 方向键/历史/CSI/SS3/应用键可能改变远端行编辑内容：保守标记为不确定，Enter/Ctrl+C 后解除。
+        if (text.charAt(i + 1) === "[") {
+          i++;
+          while (i + 1 < text.length) {
+            var c2 = text.charCodeAt(i + 1); i++;
+            if (c2 >= 0x40 && c2 <= 0x7e) break;
+          }
+        } else if (text.charAt(i + 1) === "O" && i + 2 < text.length) {
+          i += 2;
+        }
+        st.uncertain = true;
+        continue;
+      }
+      if (ch === "\r" || ch === "\n" || code === 0x03 || code === 0x15) { st.buf = ""; st.uncertain = false; continue; }
+      if (ch === "\x7f" || ch === "\b") {
+        if (st.buf) { var cps = Array.from(st.buf); cps.pop(); st.buf = cps.join(""); }
+        continue;
+      }
+      if (ch === "\t") { st.uncertain = true; continue; }
+      if (code < 0x20) continue;
+      st.buf += ch;
+      if (st.buf.length > 4096) st.buf = st.buf.slice(-4096);
+    }
+    if (st.buf || st.uncertain) lineBufByChannel[name] = st;
+    else delete lineBufByChannel[name];
+    updateSyncSizeButton();
+  }
   function handleTermInput(data) {
     if (!S.current) return;
     if (isDeviceAutoResponse(data)) return;
+    feedLineBuf(S.current, data);
     noteUserAction(); noteBoardIo(S.current);
     if (S.term) { S.term.autoScroll = true; }
     // 本地回显默认关闭；开启后仅对单个可打印码点本地写屏，远端回显仍为准。
@@ -564,6 +613,7 @@
     if (bytes) {
       ev.preventDefault();
       if (S.term) { S.term.autoScroll = true; S.term.scrollBottom(); }
+      feedLineBuf(S.current, new TextDecoder().decode(new Uint8Array(bytes)));
       sendBytes(new Uint8Array(bytes));
     }
   }
@@ -974,7 +1024,14 @@
         if (!keys.value || !keys.value.trim()) { SB.setFormError(form, { status: 400, data: { error: t("keys_required"), field: "keys" } }); return false; }
         var body = withSid(addrBody(S.current, { keys: keys.value, once: once.querySelector("input").checked, duration: parseFloat(dur.value) || 7, interval: parseFloat(iv.value) || 0.1 }));
         return SB.api("/send_keys", { method: "POST", body: body, headers: lockedHeaders() }).then(function (r) {
-          if (r.status === 200 || r.status === 202) { SB.toast(t("keys_sent")); return; }
+          if (r.status === 200 || r.status === 202) {
+            var st = lineBufByChannel[S.current] || { buf: "", uncertain: false };
+            st.uncertain = true;
+            lineBufByChannel[S.current] = st;
+            updateSyncSizeButton();
+            SB.toast(t("keys_sent"));
+            return;
+          }
           SB.setFormError(form, r); return true;
         });
       }
@@ -1072,15 +1129,165 @@
       });
     }, { danger: true });
   }
-  function syncTermSize() {
-    if (!S.current || !S.term) return;
-    var ch = chOf(); if (!isLink(ch)) { SB.toast(t("sync_size_link_only")); return; }
+  function termLayoutInfo() {
+    if (!S.term || !ui.wrap) return { ok: false, cols: 0, rows: 0, w: 0, h: 0 };
     var cols = S.term.isXterm ? (S.term.term && S.term.term.cols) : S.term.cols;
     var rows = S.term.isXterm ? (S.term.term && S.term.term.rows) : S.term.rows;
-    SB.api("/resize", { method: "POST", body: withSid(addrBody(S.current, { cols: cols || 80, rows: rows || 24 })), headers: lockedHeaders() }).then(function (r) {
-      if (r.status === 200 || r.status === 503) { SB.toast(t("ctx_sync_size") + " · " + (cols || 80) + "×" + (rows || 24)); SB.App.refreshStatus(); }
-      else SB.toast(SB.jerr(r));
+    cols = cols | 0; rows = rows | 0;
+    var box = null;
+    if (S.term.isXterm && S.term.term && S.term.term.element) {
+      try { box = S.term.term.element.querySelector(".xterm-screen"); } catch (e) {}
+    }
+    if (!box) box = ui.wrap;
+    var w = box ? box.clientWidth : 0, h = box ? box.clientHeight : 0;
+    return { ok: !!(w >= 200 && h >= 100 && cols >= 40 && rows >= 5), cols: cols, rows: rows, w: w, h: h };
+  }
+  function recordSizeDecision(name, rec) {
+    var ts = Date.now();
+    var out = {
+      ts: ts, at: new Date(ts).toISOString(), channel: name,
+      entry: rec.entry || "menu", state: rec.state || "unknown",
+      sent: !!rec.sent, rows: rec.rows || 0, cols: rec.cols || 0, reason: rec.reason || ""
+    };
+    if (rec.requested_cols !== undefined) out.requested_cols = rec.requested_cols;
+    if (rec.requested_rows !== undefined) out.requested_rows = rec.requested_rows;
+    if (rec.error) out.error = rec.error;
+    try { localStorage.setItem("sb_size_decision_" + name, JSON.stringify(out)); } catch (e) {}
+    try { if (window.console && console.debug) console.debug("size-sync", out); } catch (e) {}
+    return out;
+  }
+  function serialSyncReadiness(name) {
+    var ch = chOf(name);
+    if (!ch || isLink(ch)) return { ok: true, reason: t("ctx_sync_size") };
+    if (!ch.connected) return { ok: false, reason: t("sync_size_offline") };
+    var probe = SB.App.probeOf(name);
+    var st = (probe && probe.state) || "unknown";
+    if (st !== "shell") return { ok: false, reason: t("sync_size_shell_only", { state: st }) };
+    if (linePending(name)) return { ok: false, reason: t("sync_size_linebuf") };
+    var layout = termLayoutInfo();
+    if (!layout.ok) return { ok: false, reason: t("sync_size_not_ready") };
+    return { ok: true, reason: t("ctx_sync_size") };
+  }
+  function updateSyncSizeButton() {
+    if (!ui.syncSizeBtn) return;
+    var ch = chOf();
+    if (!ch) { ui.syncSizeBtn.disabled = true; ui.syncSizeBtn.title = t("select_channel_first"); return; }
+    var info = isLink(ch) ? { ok: true, reason: t("ctx_sync_size") } : serialSyncReadiness(S.current);
+    ui.syncSizeBtn.disabled = !info.ok;
+    ui.syncSizeBtn.title = info.reason;
+  }
+  function syncLinkSize(name, entry) {
+    var layout = termLayoutInfo();
+    if (!layout.ok) {
+      recordSizeDecision(name, { entry: entry, state: "ssh", sent: false, rows: layout.rows, cols: layout.cols, reason: "notready" });
+      SB.toast(t("sync_size_not_ready"));
+      return Promise.resolve();
+    }
+    var cols = layout.cols, rows = layout.rows;
+    return SB.api("/resize", { method: "POST", body: withSid(addrBody(name, { cols: cols, rows: rows })), headers: lockedHeaders() }).then(function (r) {
+      if (r.status === 200) {
+        var aw = (r.data && r.data.width) || cols, ah = (r.data && r.data.height) || rows;
+        recordSizeDecision(name, { entry: entry, state: "ssh", sent: true, cols: aw, rows: ah, requested_cols: cols, requested_rows: rows, reason: "ok" });
+        SB.toast(t("sync_size_sent", { cols: aw, rows: ah }));
+        if (SB.App && SB.App.refreshStatus) SB.App.refreshStatus();
+      } else {
+        var msg = SB.jerr(r);
+        recordSizeDecision(name, { entry: entry, state: "ssh", sent: false, cols: cols, rows: rows, reason: "http_" + r.status, error: msg });
+        SB.toast(msg);
+      }
+    }).catch(function () {
+      recordSizeDecision(name, { entry: entry, state: "ssh", sent: false, cols: cols, rows: rows, reason: "network" });
+      SB.toast(t("error"));
     });
+  }
+  function syncSerialSize(name, entry) {
+    var ch = chOf(name);
+    if (!ch || isLink(ch)) return Promise.resolve();
+    var layout = termLayoutInfo();
+    var rows = Math.max(5, Math.min(300, layout.rows | 0));
+    var probe0 = SB.App.probeOf(name);
+    var knownState = (probe0 && probe0.state) || (ch.connected ? "unknown" : "disconnected");
+    if (sizeSyncBusy[name]) {
+      recordSizeDecision(name, { entry: entry, state: knownState, sent: false, rows: rows, cols: 80, reason: "busy" });
+      SB.toast(t("sync_size_throttle"));
+      return Promise.resolve();
+    }
+    if (!ch.connected) {
+      recordSizeDecision(name, { entry: entry, state: knownState, sent: false, rows: rows, cols: 80, reason: "offline" });
+      SB.toast(t("sync_size_offline"));
+      return Promise.resolve();
+    }
+    if (linePending(name)) {
+      recordSizeDecision(name, { entry: entry, state: knownState, sent: false, rows: rows, cols: 80, reason: "linebuf" });
+      SB.toast(t("sync_size_linebuf"));
+      return Promise.resolve();
+    }
+    if (!layout.ok) {
+      recordSizeDecision(name, { entry: entry, state: knownState, sent: false, rows: rows, cols: 80, reason: "notready" });
+      SB.toast(t("sync_size_not_ready"));
+      return Promise.resolve();
+    }
+    if (Date.now() - (sizeSyncLastSent[name] || 0) < 3000) {
+      recordSizeDecision(name, { entry: entry, state: knownState, sent: false, rows: rows, cols: 80, reason: "throttle" });
+      SB.toast(t("sync_size_throttle"));
+      return Promise.resolve();
+    }
+    sizeSyncBusy[name] = true;
+    var cleanup = function () { sizeSyncBusy[name] = false; };
+    return SB.api("/agent/probe?" + addrQuery(name)).then(function (r) {
+      if (r.status !== 200 || !r.data) {
+        var msg = r.status === 200 ? t("error") : SB.jerr(r);
+        recordSizeDecision(name, { entry: entry, state: "unknown", sent: false, rows: rows, cols: 80, reason: "probe_" + r.status, error: msg });
+        SB.toast(msg);
+        return;
+      }
+      var probe = r.data, st = probe.state || "unknown";
+      if (!probe.connected || st !== "shell") {
+        recordSizeDecision(name, { entry: entry, state: st, sent: false, rows: rows, cols: 80, reason: "state:" + st });
+        SB.toast(t("sync_size_shell_only", { state: st }));
+        return;
+      }
+      if (linePending(name)) {
+        recordSizeDecision(name, { entry: entry, state: st, sent: false, rows: rows, cols: 80, reason: "linebuf" });
+        SB.toast(t("sync_size_linebuf"));
+        return;
+      }
+      var layout2 = termLayoutInfo();
+      if (!layout2.ok) {
+        recordSizeDecision(name, { entry: entry, state: st, sent: false, rows: rows, cols: 80, reason: "notready" });
+        SB.toast(t("sync_size_not_ready"));
+        return;
+      }
+      if (Date.now() - (sizeSyncLastSent[name] || 0) < 3000) {
+        recordSizeDecision(name, { entry: entry, state: st, sent: false, rows: rows, cols: 80, reason: "throttle" });
+        SB.toast(t("sync_size_throttle"));
+        return;
+      }
+      rows = Math.max(5, Math.min(300, layout2.rows | 0));
+      var cmd = "stty cols 80 rows " + rows + "\r";
+      return SB.api("/write", { method: "POST", body: addrBody(name, { data: cmd }) }).then(function (wr) {
+        if (wr.status === 200 || wr.status === 202) {
+          sizeSyncLastSent[name] = Date.now();
+          recordSizeDecision(name, { entry: entry, state: st, sent: true, rows: rows, cols: 80, reason: "ok" });
+          SB.toast(t("sync_size_serial_sent", { rows: rows }));
+          if (SB.App && SB.App.refreshStatus) SB.App.refreshStatus();
+        } else {
+          var wmsg = SB.jerr(wr);
+          recordSizeDecision(name, { entry: entry, state: st, sent: false, rows: rows, cols: 80, reason: "write_" + wr.status, error: wmsg });
+          SB.toast(wmsg);
+        }
+      });
+    }).catch(function () {
+      recordSizeDecision(name, { entry: entry, state: "unknown", sent: false, rows: rows, cols: 80, reason: "network" });
+      SB.toast(t("error"));
+    }).then(cleanup, cleanup);
+  }
+  function syncTermSize(entry) {
+    if (!S.current || !S.term) return Promise.resolve();
+    var ch = chOf(); if (!ch) return Promise.resolve();
+    entry = entry || "menu";
+    if (isLink(ch)) return syncLinkSize(S.current, entry);
+    return syncSerialSize(S.current, entry);
   }
   function resetFont() {
     var delta = 14 - S.fontSize;
@@ -1097,6 +1304,7 @@
     var add = M.add, sep = M.sep, group = M.group;
     M.open(cm, function (m) {
       var sel = termSelectionText();
+      var serialSyncInfo = link ? { ok: true, reason: t("ctx_sync_size") } : serialSyncReadiness(S.current);
       M.hint(m, (S.current || "") + " · " + t("ctx_terminal"));
       add(m, t("ctx_copy_sel") + (sel ? "" : " " + t("ctx_no_sel")), copySelection, { disabled: !sel });
       add(m, t("ctx_copy_all"), copyAllText);
@@ -1125,7 +1333,7 @@
         add(s, t("stty"), function () {
           SB.modalConfirm("stty sane", t("stty_confirm"), function () { runCommand("stty sane"); });
         }, { disabled: !isShell, title: isShell ? t("stty_confirm") : t("stty_shell_only_title", { state: (probe && probe.state) || "unknown" }) });
-        if (link) add(s, t("ctx_sync_size"), syncTermSize);
+        add(s, t("ctx_sync_size"), function () { syncTermSize("context"); }, { disabled: !serialSyncInfo.ok, title: serialSyncInfo.reason });
         add(s, t("ctx_clear_server_item"), clearServerLogView);
         sep(s);
         add(s, t("download_log"), function () { if (!S.current) return; SB.downloadAuth("/log/download?" + addrQuery(S.current, "view=1"), S.current + "-view.log"); });
@@ -1199,11 +1407,7 @@
       var sec = ui.breakBtn.closest ? ui.breakBtn.closest(".more-section, .more-fold") : null;
       if (sec) sec.style.display = serialCh ? "" : "none";
     }
-    if (ui.syncSizeBtn) {
-      var linkCh = !!(ch && isLink(ch));
-      ui.syncSizeBtn.disabled = !linkCh;
-      ui.syncSizeBtn.title = linkCh ? t("ctx_sync_size") : t("sync_size_link_only");
-    }
+    if (ui.syncSizeBtn) updateSyncSizeButton();
     if (ui.sendBtn) ui.sendBtn.disabled = !S.current || sendBusy;
     if (ui.protoSel) {
       var link = isLink(ch);
@@ -1419,7 +1623,7 @@
       body.appendChild(sec(t("settings_runtime_section"), [
         el("div", { class: "settings-actions" }, [
           el("button", { class: "btn small", type: "button", text: t("reconnect"), onclick: function () { reconnectChannel(); } }),
-          el("button", { class: "btn small", type: "button", text: t("ctx_sync_size"), onclick: function () { syncTermSize(); } }),
+          el("button", { class: "btn small", type: "button", text: t("ctx_sync_size"), onclick: function () { syncTermSize("settings"); } }),
           el("button", { class: "btn small", type: "button", text: t("settings_refresh_status"), onclick: function () { SB.App.refreshStatus(); } }),
           el("button", { class: "btn small", type: "button", text: t("send_keys"), onclick: openSendKeys })
         ]),
@@ -1573,7 +1777,7 @@
     function moreSec(title, nodes) { return el("div", { class: "more-section" }, [el("div", { class: "more-title", text: title }), el("div", { class: "more-grid" }, nodes)]); }
     function moreFold(title, nodes) { return el("details", { class: "more-fold" }, [el("summary", { class: "more-fold-sum", text: title }), el("div", { class: "more-grid" }, nodes)]); }
     // 会话窗口「更多」参考 V4：最常用的查找/字号/下载/复制/全屏直接平铺，其余按日志、文件、串口、通道收进折叠二级目录
-    var btnSyncSize = el("button", { class: "btn small", id: "btn-sync-size", type: "button", text: t("ctx_sync_size"), disabled: !isLink(ch), title: isLink(ch) ? t("ctx_sync_size") : t("sync_size_link_only"), onclick: function () { syncTermSize(); } });
+    var btnSyncSize = el("button", { class: "btn small", id: "btn-sync-size", type: "button", text: t("ctx_sync_size"), disabled: true, title: t("ctx_sync_size"), onclick: function () { syncTermSize("more"); } });
     ui.syncSizeBtn = btnSyncSize;
     var moreMenu = el("div", { class: "dash-more-menu hidden", id: "dash-more-menu", role: "menu" }, [
       moreSec(t("tool_view"), [btnFind, btnFontDec, btnFontInc, btnDl, btnFs, btnCopy, el("div", { class: "more-inline" }, [modeSel])]),

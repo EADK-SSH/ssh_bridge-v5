@@ -42,7 +42,8 @@ func TestEmbeddedThemeAndConfigTabBaseline(t *testing.T) {
 	}
 }
 
-// 对齐设计 §8.2/§8.11：会话“更多”下拉的通道折叠目录提供同步当前窗口大小到对端；
+// 对齐设计 §2.11/§8.2/§8.11：会话“更多”与右键菜单的「同步当前窗口大小到对端」同时支持
+// SSH Link（POST /resize）与串口显式救援（先探测 shell、无未提交行缓冲、面板已排版，再发 stty cols 80 rows N）。
 // 会话右键菜单不再显示无实际动作的「编辑」分组标题。
 func TestDashboardMenuSyncSizeAndNoEditGroup(t *testing.T) {
 	dash, err := fs.ReadFile(Static(), "dashboard.js")
@@ -59,6 +60,27 @@ func TestDashboardMenuSyncSizeAndNoEditGroup(t *testing.T) {
 	if strings.Contains(js, "ctx_group_edit") {
 		t.Fatal("会话右键菜单不应再显示「编辑」分组标题")
 	}
+	for _, want := range []string{
+		`function serialSyncReadiness`,
+		`stty cols 80 rows `,
+		`/agent/probe?`,
+		`if (linePending(name))`,
+		`< 3000`,
+		`recordSizeDecision`,
+		`localStorage.setItem("sb_size_decision_`,
+		`syncTermSize("context")`,
+		`syncTermSize("more")`,
+	} {
+		if !strings.Contains(js, want) {
+			t.Fatalf("同步窗口大小实现缺少: %s", want)
+		}
+	}
+	if strings.Contains(js, "else if (r.status === 503)") || strings.Contains(js, "r.status === 200 || r.status === 503") {
+		t.Fatal("同步窗口大小不应把 503 离线/失败当作成功提示")
+	}
+	if strings.Contains(js, `disabled: !isLink(ch), title: isLink(ch)`) {
+		t.Fatal("同步窗口大小按钮不应再因通道是串口而永久禁用")
+	}
 
 	core, err := fs.ReadFile(Static(), "core.js")
 	if err != nil {
@@ -67,8 +89,13 @@ func TestDashboardMenuSyncSizeAndNoEditGroup(t *testing.T) {
 	if !strings.Contains(string(core), `ctx_sync_size: "同步当前窗口大小到对端"`) {
 		t.Fatal("缺少同步当前窗口大小到对端中文文案")
 	}
-	if !strings.Contains(string(core), `sync_size_link_only:`) {
-		t.Fatal("缺少仅 SSH Link 支持同步的提示文案")
+	for _, key := range []string{"sync_size_shell_only:", "sync_size_linebuf:", "sync_size_not_ready:", "sync_size_throttle:", "sync_size_offline:", "sync_size_sent:", "sync_size_serial_sent:"} {
+		if !strings.Contains(string(core), key) {
+			t.Fatalf("缺少同步窗口大小提示文案: %s", key)
+		}
+	}
+	if strings.Contains(string(core), "sync_size_link_only") {
+		t.Fatal("不应再保留仅 SSH Link 支持的旧提示文案")
 	}
 }
 
