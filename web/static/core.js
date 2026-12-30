@@ -881,6 +881,12 @@
     });
     return serialPortsCache.pending;
   }
+  function serialPortOptionValue(p) {
+    var dev = p && p.device ? String(p.device) : "";
+    if (/^COM\d+$/i.test(dev)) return dev;
+    var v = p && (p.path || p.device);
+    return v ? String(v) : "";
+  }
   function serialPortSelect(value, opts) {
     opts = opts || {};
     var CUSTOM = "__custom__";
@@ -910,8 +916,8 @@
       if (optional) sel.appendChild(el("option", { value: "", text: blankLabel }));
       var found = false;
       ports.forEach(function (p) {
-        var v = p && (p.path || p.device); if (!v) return; v = String(v);
-        var lab = (p.device && p.device !== v) ? (String(p.device) + " · " + v) : serialPortLabel(v);
+        var v = serialPortOptionValue(p); if (!v) return;
+        var lab = (p.device && p.device !== v) ? (String(p.device) + " · " + String(p.path || p.device)) : serialPortLabel(v);
         if (v === selected) found = true;
         sel.appendChild(el("option", { value: v, text: lab }));
       });
@@ -920,7 +926,7 @@
       if (wasCustom) { sel.value = CUSTOM; inp.value = typed; }
       else if (selected && found) sel.value = selected;
       else if (optional && selected === "") sel.value = "";
-      else if (ports.length) { var first = ports[0] && (ports[0].path || ports[0].device); sel.value = first ? String(first) : CUSTOM; }
+      else if (ports.length) { var first = serialPortOptionValue(ports[0]); sel.value = first || CUSTOM; }
       else sel.value = CUSTOM;
       sync();
     }

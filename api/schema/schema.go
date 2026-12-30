@@ -281,7 +281,8 @@ func groupRelays() Group {
 		Group: "relays", Label: "继电器",
 		Fields: []Field{
 			fBool(RelaysPrefix+"enable", true, false, false, "启用继电器", "继电器是否启用"),
-			fStr(RelaysPrefix+"port", "", false, false, "串口名", "Windows 串口名（自动加 \\\\.\\ 前缀）或通用串口路径"),
+			fStr(RelaysPrefix+"port", "", false, false, "串口名", "通用串口名/路径（Windows 如 COM3，自动补 \\\\.\\ 前缀）"),
+			fStr(RelaysPrefix+"windows_port", "", false, false, "Windows 串口名", "兼容 v4 的 Windows 专用字段，非空时优先于通用串口名"),
 			fStr(RelaysPrefix+"linux_port", "", false, false, "Linux 串口路径", "Linux 专用，空则回退 port"),
 			fInt(RelaysPrefix+"relay_channels", DefaultRelayChannels, 1, 16, false, false, "继电器通道数", "1–16"),
 			fInt(RelaysPrefix+"baudrate", DefaultRelayBaudrate, 50, 10000000, false, false, "继电器波特率", "50–10,000,000"),

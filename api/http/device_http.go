@@ -171,6 +171,10 @@ func (s *Server) handleRelays(w http.ResponseWriter, r *http.Request) {
 			rc := cfgs[name]
 			item := map[string]any{}
 			for k, v := range rc.Raw {
+				// 兼容清理旧版本误写回的接口控制字段，不把它们当继电器配置返回。
+				if k == "op" || k == "config" {
+					continue
+				}
 				item[k] = v
 			}
 			item["name"] = name
@@ -202,7 +206,8 @@ func (s *Server) handleRelays(w http.ResponseWriter, r *http.Request) {
 	relays := configSection(root, "relays")
 	applyFields := func(entry map[string]any, fields map[string]any) {
 		for k, v := range fields {
-			if k == "name" {
+			// name 是字典键；op/config 是请求控制字段，不能写回继电器配置条目。
+			if k == "name" || k == "op" || k == "config" {
 				continue
 			}
 			entry[k] = v
@@ -227,7 +232,7 @@ func (s *Server) handleRelays(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		entry := map[string]any{
-			"enable": true, "port": "", "linux_port": "", "relay_channels": float64(1),
+			"enable": true, "port": "", "windows_port": "", "linux_port": "", "relay_channels": float64(1),
 			"baudrate": float64(9600), "io_inverted": false, "post_write_delay_ms": float64(100),
 		}
 		if cfg, ok := m["config"].(map[string]any); ok {
@@ -249,6 +254,9 @@ func (s *Server) handleRelays(w http.ResponseWriter, r *http.Request) {
 			applyFields(entry, cfg)
 		}
 		applyFields(entry, m)
+		for _, k := range []string{"op", "config", "name"} {
+			delete(entry, k)
+		}
 		relays[name] = entry
 		if !save() {
 			return

@@ -393,9 +393,19 @@ func (p *serialPort) Close() error {
 	return nil
 }
 
+// devicePath 将常见 Windows 串口路径写法归一化为 CreateFileW 可打开的 \\.\ 路径。
+// 兼容手工配置 COM3、API 返回的 \Device\COM3、QueryDosDevice 的 \Device\... 以及已带前缀的路径。
 func devicePath(path string) string {
 	p := strings.TrimSpace(path)
-	if strings.HasPrefix(p, `\\.\`) || strings.HasPrefix(p, `\\`) {
+	if p == "" {
+		return p
+	}
+	for _, prefix := range []string{`\\.\Device\`, `\Device\`, `\??\`} {
+		if rest, ok := strings.CutPrefix(p, prefix); ok {
+			return `\\.\` + rest
+		}
+	}
+	if strings.HasPrefix(p, `\\.\`) || strings.HasPrefix(p, `\\?\`) || strings.HasPrefix(p, `\\`) {
 		return p
 	}
 	return `\\.\` + p

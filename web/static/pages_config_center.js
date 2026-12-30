@@ -104,7 +104,7 @@
     ],
     relays: [
       sec("继电器参数", "Relay settings", "串口设备、通道数、波特率与电平反相", "Serial device, channel count, baudrate and polarity",
-        ["enable", "port", "linux_port", "relay_channels", "baudrate", "io_inverted", "post_write_delay_ms", "polarity_inverted"])
+        ["enable", "port", "windows_port", "linux_port", "relay_channels", "baudrate", "io_inverted", "post_write_delay_ms", "polarity_inverted"])
     ],
     network: [
       sec("板卡网段", "Board network", "板卡网卡所在网段与本机 IP", "Network containing boards and this host's IP",
@@ -234,7 +234,8 @@
     "share.root": F("共享文件根目录", "Shared folder root directory", "share"),
 
     "relays.enable": F("是否启用该继电器", "Enable this relay", ""),
-    "relays.port": F("Windows 串口名（如 COM3）", "Relay serial port name (Windows, e.g. COM3)", ""),
+    "relays.port": F("通用串口名/路径（Windows 如 COM3）", "Generic serial port/path (Windows e.g. COM3)", ""),
+    "relays.windows_port": F("Windows 串口名（兼容 v4，非空时优先）", "Windows serial port (v4 compatibility, takes precedence when set)", ""),
     "relays.linux_port": F("Linux 串口路径；留空回退上一项", "Linux serial path; empty falls back to the port name", ""),
     "relays.relay_channels": F("继电器板通道数量（1–16）", "Number of relay channels (1–16)", "1"),
     "relays.baudrate": F("继电器板波特率，常见 9600", "Relay board baudrate, usually 9600", "9600"),
@@ -313,7 +314,8 @@
     "default.keepalive": { zh: "默认心跳", en: "Default keepalive" },
     "web.port": { zh: "Web 端口", en: "Web port" },
     "agent.port": { zh: "Agent 保留端口", en: "Agent reserved port" },
-    "relays.port": { zh: "串口名（Windows 优先）", en: "Serial port name (Windows)" },
+    "relays.port": { zh: "通用串口名（Windows 如 COM3）", en: "Generic serial port (Windows e.g. COM3)" },
+    "relays.windows_port": { zh: "Windows 串口名（兼容 v4）", en: "Windows serial port (v4 compatibility)" },
     "relays.linux_port": { zh: "Linux 串口路径", en: "Linux serial path" },
     "relays.relay_channels": { zh: "继电器通道数", en: "Relay channels" },
     "relays.baudrate": { zh: "波特率", en: "Baudrate" },
@@ -363,7 +365,8 @@
     post_write_delay_ms: "Post-write delay", polarity_inverted: "Polarity inverted", name: "Name",
     target_host: "Target host", target_username: "Target username", target_password: "Target password",
     term: "Terminal type", width: "PTY width", height: "PTY height", buttons: "Buttons", actions: "Legacy actions",
-    relay_actions: "Legacy relay actions", inbound_port: "Inbound compat port", linux_port: "Linux serial path"
+    relay_actions: "Legacy relay actions", inbound_port: "Inbound compat port", linux_port: "Linux serial path",
+    windows_port: "Windows serial port"
   };
   function fieldLabel(g, suffix, f) {
     var key = g + "." + suffix, ov = LABEL_OVERRIDES[key];
