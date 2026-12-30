@@ -230,15 +230,44 @@
   }
 
   // ---------- Terminal stream ----------
+  function termViewportSize() {
+    var host = ui.wrap.querySelector(".xterm-host");
+    var node = host || ui.wrap;
+    var cs = window.getComputedStyle(node);
+    var padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    var padTop = parseFloat(cs.paddingTop) || 0;
+    var padBottom = parseFloat(cs.paddingBottom) || 0;
+    if (host) {
+      if (!host.dataset.basePadTop) host.dataset.basePadTop = String(padTop);
+      else padTop = parseFloat(host.dataset.basePadTop) || padTop;
+    }
+    var scrollbarW = host ? 9 : 0;
+    if (host) {
+      var vp = host.querySelector(".xterm-viewport");
+      if (vp) scrollbarW = Math.max(scrollbarW, vp.offsetWidth - vp.clientWidth);
+    }
+    return {
+      host: host,
+      basePadTop: padTop,
+      w: Math.max(80, node.clientWidth - padX - scrollbarW),
+      h: Math.max(60, node.clientHeight - padTop - padBottom)
+    };
+  }
   function setTermSizes() {
     if (!S.term || !ui.wrap) return;
     var ch = chOf(); if (!ch) return;
     var link = isLink(ch);
     var fs = S.fontSize;
-    var lineH = Math.max(12, fs * 1.35);
-    var w = ui.wrap.clientWidth, h = ui.wrap.clientHeight;
-    var rows = Math.max(5, Math.floor(Math.max(120, h - 8) / lineH));
-    var cols = link ? Math.max(20, Math.min(500, Math.floor(Math.max(200, w - 12) / (fs * 0.61)))) : 80;
+    var view = termViewportSize();
+    var cell = S.term.getCellSize ? S.term.getCellSize() : { width: Math.max(1, fs * 0.61), height: Math.max(12, fs * 1.35) };
+    if (!(cell.width > 0.1)) cell.width = Math.max(1, fs * 0.61);
+    if (!(cell.height > 1)) cell.height = Math.max(12, fs * 1.35);
+    var rows = Math.max(5, Math.floor(view.h / cell.height));
+    if (view.host) {
+      var residual = Math.max(0, view.h - rows * cell.height);
+      view.host.style.paddingTop = (view.basePadTop + residual) + "px";
+    }
+    var cols = link ? Math.max(20, Math.min(500, Math.floor(view.w / cell.width))) : 80;
     if (S.term.isXterm) S.term.setSize(cols, rows);
     else { S.term.setSize(cols, rows); }
     updateCursor();
@@ -327,12 +356,12 @@
   function closeStream() {
     closeWS(); stopPoll(); clearTimeout(resizeTimer);
     clearTimeout(chunkTimer);
-    if (resizeObs) { try { resizeObs.disconnect(); } catch (e) {} resizeObs = null; }
-    if (window._sbResize) { try { window.removeEventListener("resize", window._sbResize); } catch (e) {} window._sbResize = null; }
     loadSeq++;
   }
   function cleanup() {
     closeStream(); closeMore(); actionsSeq++;
+    if (resizeObs) { try { resizeObs.disconnect(); } catch (e) {} resizeObs = null; }
+    if (window._sbResize) { try { window.removeEventListener("resize", window._sbResize); } catch (e) {} window._sbResize = null; }
     if (S.term) { try { S.term.dispose(); } catch (e) {} S.term = null; }
     ui.root = null; ui.wrap = null; ui.term = null; ui.moreMenu = null; ui.moreBtn = null; ui.btnFs = null;
     ui.settingsPanel = null; ui.settingsBody = null; ui.settingsSummary = null; ui.settingsStrip = null; ui.settingsForm = null; settingsOpen = false;
@@ -973,7 +1002,7 @@
     localStorage.setItem("sb_font", String(S.fontSize));
     if (S.term) S.term.setFontSize(S.fontSize);
     setTermSizes();
-    if (S.term && S.term.isXterm) S.term.setFontSize(S.fontSize);
+    setTimeout(setTermSizes, 0);
   }
   function setDisplayMode(mode) {
     S.displayMode = mode; localStorage.setItem("sb_mode", mode);

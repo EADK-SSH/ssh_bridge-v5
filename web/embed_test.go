@@ -71,3 +71,45 @@ func TestDashboardMenuSyncSizeAndNoEditGroup(t *testing.T) {
 		t.Fatal("缺少仅 SSH Link 支持同步的提示文案")
 	}
 }
+
+// 对齐设计 §6.3.1：终端网格按真实单元格尺寸计算并贴底，resize/write 后保持回贴底部。
+func TestTerminalLayoutUsesActualCellAndBottomAnchor(t *testing.T) {
+	term, err := fs.ReadFile(Static(), "term.js")
+	if err != nil {
+		t.Fatalf("读取 term.js 失败: %v", err)
+	}
+	tjs := string(term)
+	for _, want := range []string{
+		"FallbackTerminal.prototype.getCellSize",
+		"XtermAdapter.prototype.getCellSize",
+		"this.term.resize(this.cols, this.rows);",
+		"afterWrite();",
+		"requestAnimationFrame(function () { if (self.autoScroll) self.scrollBottom(); });",
+	} {
+		if !strings.Contains(tjs, want) {
+			t.Fatalf("term.js 缺少终端尺寸/贴底实现: %s", want)
+		}
+	}
+
+	dash, err := fs.ReadFile(Static(), "dashboard.js")
+	if err != nil {
+		t.Fatalf("读取 dashboard.js 失败: %v", err)
+	}
+	djs := string(dash)
+	for _, want := range []string{
+		"function termViewportSize()",
+		"Math.floor(view.h / cell.height)",
+		"view.host.style.paddingTop = (view.basePadTop + residual)",
+		"function changeFont(delta)",
+	} {
+		if !strings.Contains(djs, want) {
+			t.Fatalf("dashboard.js 缺少终端贴底尺寸计算: %s", want)
+		}
+	}
+	if strings.Contains(djs, "fs * 1.35)") && strings.Contains(djs, "var rows = Math.max(5, Math.floor(Math.max(120, h - 8)") {
+		t.Fatal("dashboard.js 仍在用固定 1.35 倍行高估算终端行数")
+	}
+	if strings.Count(djs, `removeEventListener("resize", window._sbResize)`) != 1 {
+		t.Fatal("resize 监听只能在页面 cleanup 时移除一次，切换通道/改编码不得移除")
+	}
+}

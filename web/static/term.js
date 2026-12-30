@@ -118,6 +118,9 @@
     this.pre.classList.toggle("serial", this.cols === 80);
     this.render();
   };
+  FallbackTerminal.prototype.getCellSize = function () {
+    return { width: Math.max(1, this.fontSize * 0.61), height: Math.max(12, this.fontSize * 1.35) };
+  };
   FallbackTerminal.prototype.collectPendingAt = function (text, i) {
     // text[i] is ESC; determine whether sequence is incomplete
     var n = text.length;
@@ -470,15 +473,21 @@
     if (!noCapture) this.appendRaw(text);
     var out = transformText(text, this.mode);
     var self = this;
+    var afterWrite = function () {
+      if (self.autoScroll) self.scrollBottom();
+    };
     if (suppressInput) {
       this._suppressDepth++;
       try {
-        this.term.write(out, function () { if (self._suppressDepth > 0) self._suppressDepth--; });
+        this.term.write(out, function () {
+          if (self._suppressDepth > 0) self._suppressDepth--;
+          afterWrite();
+        });
       } catch (e) {
         if (this._suppressDepth > 0) this._suppressDepth--;
       }
     } else {
-      try { this.term.write(out); } catch (e) {}
+      try { this.term.write(out, afterWrite); } catch (e) { afterWrite(); }
     }
     if (this._forceRefresh) this.scheduleForceRefresh();
     if (this.autoScroll) this.scrollBottom();
@@ -510,9 +519,33 @@
     var pre = this.host.querySelector(".term"); if (pre) pre.style.fontSize = px + "px";
     try { this.term.options.fontSize = px; } catch (e) {}
   };
+  XtermAdapter.prototype.getCellSize = function () {
+    try {
+      var rs = this.term._core && this.term._core._renderService;
+      var d = rs && rs.dimensions && rs.dimensions.css && rs.dimensions.css.cell;
+      if (d && d.width > 0 && d.height > 0) return { width: d.width, height: d.height };
+    } catch (e) {}
+    try {
+      var screen = this.box && this.box.querySelector(".xterm-screen");
+      if (screen && this.cols > 0 && this.rows > 0) {
+        var r = screen.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) return { width: r.width / this.cols, height: r.height / this.rows };
+      }
+    } catch (e) {}
+    return { width: Math.max(1, this.fontSize * 0.61), height: Math.max(12, this.fontSize * 1.35) };
+  };
   XtermAdapter.prototype.setSize = function (cols, rows) {
     if (cols) this.cols = cols; if (rows) this.rows = rows;
+    var stick = this.autoScroll;
     try { this.term.resize(this.cols, this.rows); } catch (e) {}
+    if (stick) {
+      this.scrollBottom();
+      var self = this;
+      try {
+        requestAnimationFrame(function () { if (self.autoScroll) self.scrollBottom(); });
+        setTimeout(function () { if (self.autoScroll) self.scrollBottom(); }, 0);
+      } catch (e) {}
+    }
   };
   XtermAdapter.prototype.scrollBottom = function () { try { this.term.scrollToBottom(); } catch (e) {} };
   XtermAdapter.prototype.focus = function () { try { this.term.focus(); } catch (e) {} };
