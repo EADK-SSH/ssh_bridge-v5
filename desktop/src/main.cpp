@@ -39,14 +39,18 @@ constexpr UINT kCmdOpenAgent = 1002;
 constexpr UINT kCmdAutostart = 1003;
 constexpr UINT kCmdExit = 1004;
 
+constexpr int kActionHome = 1;
+constexpr int kActionAgent = 2;
+
 constexpr wchar_t kWindowClass[] = L"EadkSshBridgeDesktopTrayV5";
 constexpr wchar_t kMutexName[] = L"Local\\EADKSSHBridgeDesktopTrayV5";
 constexpr wchar_t kRunValue[] = L"EADK SSH Bridge";
 constexpr wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 constexpr wchar_t kAgentHelpPath[] = L"/agent-help";
 constexpr wchar_t kAgentScanPath[] = L"/agent/scan";
-constexpr wchar_t kHealthPath[] = L"/health";
+constexpr wchar_t kVersionPath[] = L"/version";
 constexpr int kDefaultPort = 18081;
+constexpr char kV5DisplayName[] = "EADK SSH Bridge v5";
 
 HWND g_hwnd = nullptr;
 HICON g_icon = nullptr;
@@ -62,6 +66,13 @@ bool g_no_launch = false;
 bool g_opened_home = false;
 int g_ready_attempts = 0;
 UINT g_taskbar_created_msg = 0;
+int g_target_port = 0;
+std::wstring g_target_workdir;
+std::wstring g_start_error;
+bool g_error_shown = false;
+int g_pending_action = 0;
+
+std::string json_string_field(const std::string& text, const char* key);
 
 std::wstring exe_path() {
     std::vector<wchar_t> buf(32768, L'\0');
@@ -129,35 +140,57 @@ int scan_key_int(const std::string& text, const char* key, std::size_t start = 0
     return value;
 }
 
-int configured_port() {
-    if (g_port_override >= 1 && g_port_override <= 65535) return g_port_override;
+void resolve_target() {
+    if (g_target_port >= 1 && g_target_port <= 65535) return;
+    if (g_port_override >= 1 && g_port_override <= 65535) {
+        g_target_port = g_port_override;
+        g_target_workdir = exe_dir();
+        return;
+    }
 
-    std::vector<std::wstring> candidates;
-    candidates.push_back(join_path(exe_dir(), L"config.json"));
-    candidates.push_back(join_path(exe_dir(), L"ssh_bridge_config.json"));
+    // 只读取本工具可执行目录/当前工作目录的 v5 配置，端口必须与实际启动 Manager 的
+    // --work-dir 同源；不再回退到 %USERPROFILE%\.ssh-bridge\ssh_bridge_config.json，
+    // 避免把同时运行的 V4 配置（如 18071）误当成 v5 后端端口。
+    std::vector<std::pair<std::wstring, std::wstring>> candidates;
+    auto add_dir = [&](const std::wstring& dir) {
+        if (dir.empty()) return;
+        candidates.push_back({join_path(dir, L"config.json"), dir});
+        candidates.push_back({join_path(dir, L"ssh_bridge_config.json"), dir});
+    };
+    const std::wstring ed = exe_dir();
+    add_dir(ed);
     wchar_t cwd[32768] = {0};
     if (GetCurrentDirectoryW(32768, cwd) > 0) {
         const std::wstring c = cwd;
-        candidates.push_back(join_path(c, L"config.json"));
-        candidates.push_back(join_path(c, L"ssh_bridge_config.json"));
-    }
-    if (const wchar_t* home = _wgetenv(L"USERPROFILE")) {
-        const std::wstring hb = join_path(home, L".ssh-bridge");
-        candidates.push_back(join_path(hb, L"config.json"));
-        candidates.push_back(join_path(hb, L"ssh_bridge_config.json"));
+        if (c != ed) add_dir(c);
     }
 
-    for (const std::wstring& path : candidates) {
+    for (const auto& item : candidates) {
         std::string text;
-        if (!read_file(path, &text)) continue;
+        if (!read_file(item.first, &text)) continue;
         int port = scan_key_int(text, "http_port");
         if (port < 0) {
             const std::size_t web_pos = text.find("\"web\"");
             if (web_pos != std::string::npos) port = scan_key_int(text, "port", web_pos);
         }
-        if (port > 0) return port;
+        if (port > 0) {
+            g_target_port = port;
+            g_target_workdir = item.second;
+            return;
+        }
     }
-    return kDefaultPort;
+    g_target_port = kDefaultPort;
+    g_target_workdir = ed;
+}
+
+int configured_port() {
+    resolve_target();
+    return g_target_port;
+}
+
+const std::wstring& configured_workdir() {
+    resolve_target();
+    return g_target_workdir;
 }
 
 bool http_get(int port, const wchar_t* path, int timeout_ms, std::string* body) {
@@ -203,7 +236,24 @@ bool http_get(int port, const wchar_t* path, int timeout_ms, std::string* body) 
     return ok;
 }
 
-bool backend_ready() { return http_get(configured_port(), kHealthPath, 600, nullptr); }
+bool version_is_v5(const std::string& body) {
+    return json_string_field(body, "tool") == "ssh-bridge" &&
+           json_string_field(body, "display_name") == kV5DisplayName;
+}
+
+// 只有确认是 v5 Manager（/version display_name=EADK SSH Bridge v5）才算后端就绪，
+// 避免把同时运行的 V4 服务误判为本工具后端并打开 V4 页面。
+bool backend_ready() {
+    std::string body;
+    if (!http_get(configured_port(), kVersionPath, 800, &body)) return false;
+    return version_is_v5(body);
+}
+
+bool other_service_on_port() {
+    std::string body;
+    if (!http_get(configured_port(), kVersionPath, 600, &body)) return false;
+    return !version_is_v5(body);
+}
 
 std::wstring make_url(const std::wstring& host, int port, const wchar_t* path) {
     return L"http://" + host + L":" + std::to_wstring(port) + path;
@@ -247,7 +297,7 @@ std::string json_string_field(const std::string& text, const char* key) {
     return out;
 }
 
-void open_agent() {
+void open_agent_now() {
     const int port = configured_port();
     std::string host = "127.0.0.1";
     std::string body;
@@ -293,11 +343,30 @@ bool autostart_apply(bool enable) {
 }
 
 bool start_backend_if_needed() {
-    if (backend_ready()) return true;
+    if (backend_ready()) {
+        g_start_error.clear();
+        return true;
+    }
     if (g_no_launch) return false;
+
+    const int port = configured_port();
+    const std::wstring workdir = configured_workdir();
+    if (other_service_on_port()) {
+        g_start_error = L"端口 " + std::to_wstring(port) +
+                        L" 已被其他服务占用（不是 EADK SSH Bridge v5 后端），已停止打开以免误连。"
+                        L"请修改程序目录 config.json 的 default.http_port，或使用 --port 指定 v5 专用端口。";
+        return false;
+    }
+    g_start_error.clear();
 
     const std::wstring mgr = join_path(exe_dir(), L"ssh_bridge_manager.exe");
     if (!file_exists(mgr)) return false;
+
+    if (g_child) {
+        if (WaitForSingleObject(g_child, 0) == WAIT_TIMEOUT) return false;  // 已有子进程正在启动
+        CloseHandle(g_child);
+        g_child = nullptr;
+    }
 
     if (!g_job) {
         g_job = CreateJobObjectW(nullptr, nullptr);
@@ -308,7 +377,9 @@ bool start_backend_if_needed() {
         }
     }
 
-    std::wstring cmd = L"\"" + mgr + L"\"";
+    // 显式传入与桌面端解析一致的 --work-dir 和 --port，避免 Manager 按自身默认端口启动
+    // 而桌面端却探测另一个端口（或误读 V4 配置）。
+    std::wstring cmd = L"\"" + mgr + L"\" --work-dir \"" + workdir + L"\" --port " + std::to_wstring(port);
     STARTUPINFOW si{};
     si.cb = sizeof(si);
     si.dwFlags = STARTF_USESHOWWINDOW;
@@ -317,12 +388,64 @@ bool start_backend_if_needed() {
     const std::wstring dir = exe_dir();
     const BOOL ok = CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE,
                                    CREATE_SUSPENDED | CREATE_NO_WINDOW, nullptr, dir.c_str(), &si, &pi);
-    if (!ok) return false;
+    if (!ok) {
+        g_start_error = L"无法启动同目录的 ssh_bridge_manager.exe。";
+        return false;
+    }
     if (g_job) AssignProcessToJobObject(g_job, pi.hProcess);
     ResumeThread(pi.hThread);
     CloseHandle(pi.hThread);
     g_child = pi.hProcess;
-    return false;  // 尚未就绪，由定时器等待 /health
+    return false;  // 尚未就绪，由定时器等待 /version 确认 v5 后端
+}
+
+void perform_action(int action) {
+    g_pending_action = 0;
+    if (action == kActionAgent) {
+        open_agent_now();
+    } else {
+        open_home();
+    }
+}
+
+void show_start_error(HWND hwnd) {
+    if (g_error_shown || g_start_error.empty()) return;
+    g_error_shown = true;
+    MessageBoxW(hwnd, g_start_error.c_str(), L"EADK SSH Bridge", MB_OK | MB_ICONWARNING);
+}
+
+bool request_action(HWND hwnd, int action) {
+    g_error_shown = false;
+    if (backend_ready()) {
+        perform_action(action);
+        return true;
+    }
+    if (g_no_launch) {
+        perform_action(action);
+        return true;
+    }
+    if (start_backend_if_needed()) {
+        perform_action(action);
+        return true;
+    }
+    if (!g_start_error.empty()) {
+        show_start_error(hwnd);
+        return false;
+    }
+    g_pending_action = action;
+    if (g_child) {
+        g_ready_attempts = 0;
+        SetTimer(hwnd, kTimerReady, 500, nullptr);
+        return false;
+    }
+    const std::wstring mgr = join_path(exe_dir(), L"ssh_bridge_manager.exe");
+    if (!file_exists(mgr)) {
+        perform_action(action);  // 无 Manager 时按设计立即打开主页
+        return true;
+    }
+    g_start_error = L"ssh_bridge_manager.exe 启动后未发现可用的 v5 后端。";
+    show_start_error(hwnd);
+    return false;
 }
 
 void tray_add_or_update(HWND hwnd) {
@@ -370,10 +493,10 @@ void show_tray_menu(HWND hwnd) {
 void handle_command(HWND hwnd, UINT id) {
     switch (id) {
         case kCmdOpenHome:
-            open_home();
+            request_action(hwnd, kActionHome);
             break;
         case kCmdOpenAgent:
-            open_agent();
+            request_action(hwnd, kActionAgent);
             break;
         case kCmdAutostart: {
             const bool next = !autostart_on();
@@ -414,30 +537,46 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             g_hwnd = hwnd;
             g_icon = LoadIconW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_APPICON));
             tray_add_or_update(hwnd);
-            start_backend_if_needed();
-            if (!g_no_browser) SetTimer(hwnd, kTimerReady, 500, nullptr);
+            request_action(hwnd, kActionHome);
             return 0;
         case WM_TIMER:
             if (wp == kTimerReady) {
                 ++g_ready_attempts;
                 const bool ready = backend_ready();
                 const bool give_up = g_ready_attempts >= 20;  // 最多等 10 秒
-                if (ready || give_up || !g_child) {
+                const bool child_running = g_child && WaitForSingleObject(g_child, 0) == WAIT_TIMEOUT;
+                if (ready) {
                     KillTimer(hwnd, kTimerReady);
-                    if (!g_opened_home && (ready || give_up || !file_exists(join_path(exe_dir(), L"ssh_bridge_manager.exe")))) {
-                        open_home();
+                    g_ready_attempts = 0;
+                    const int action = g_pending_action ? g_pending_action : kActionHome;
+                    perform_action(action);
+                    return 0;
+                }
+                if (give_up || (g_child && !child_running) || !g_child) {
+                    KillTimer(hwnd, kTimerReady);
+                    g_ready_attempts = 0;
+                    g_pending_action = 0;
+                    if (g_child && !child_running) {
+                        g_start_error = L"EADK SSH Bridge v5 后端启动失败（端口 " +
+                                        std::to_wstring(configured_port()) +
+                                        L" 可能已被占用或配置错误）。请检查端口后从托盘重新打开主页。";
+                        show_start_error(hwnd);
+                    } else if (give_up) {
+                        g_start_error = L"等待 EADK SSH Bridge v5 后端就绪超时（端口 " +
+                                        std::to_wstring(configured_port()) + L"）。请检查服务日志。";
+                        show_start_error(hwnd);
                     }
                 }
             }
             return 0;
         case kMsgOpenHome:
-            open_home();
+            request_action(hwnd, kActionHome);
             return 0;
         case kMsgTrayIcon:
             switch (LOWORD(lp)) {
                 case WM_LBUTTONUP:
                 case WM_LBUTTONDBLCLK:
-                    open_home();
+                    request_action(hwnd, kActionHome);
                     break;
                 case WM_RBUTTONUP:
                 case WM_CONTEXTMENU:

@@ -20,8 +20,8 @@ mingw32-make -C desktop SHELL=C:/msys64/usr/bin/sh.exe OUTDIR=<输出目录> SB_
 
 ## 运行
 
-- 配置：依次读取同目录 `config.json` / `ssh_bridge_config.json`，再读当前目录与 `%USERPROFILE%\.ssh-bridge\`；取 `default.http_port`（缺省回退 `web.port`，默认 18081）。`--port=<端口>` 可覆盖端口，供隔离测试使用。
-- 启动：若本机端口 `/health` 不健康且同目录有 `ssh_bridge_manager.exe`，自动隐藏启动 Manager（放入 Job 对象，托盘退出时随之结束）；就绪后自动用系统默认浏览器打开主页。
+- 配置：只读取本次运行目录——依次读取同目录 `config.json` / `ssh_bridge_config.json`，再读当前工作目录同名文件（与 exe 目录不同时）；取 `default.http_port`（缺省回退 `web.port`，默认 18081）。**不读取 `%USERPROFILE%\.ssh-bridge\`**，避免与同机运行的 V4 配置（默认 18071）冲突而误连 V4。`--port=<端口>` 可覆盖端口，供隔离测试使用（此时工作目录为 exe 目录）。
+- 启动：先以 `GET /version` 确认 `display_name` 为 `EADK SSH Bridge v5`；若不是 v5 且端口被其他 HTTP 服务（如 V4）占用，弹出提示并停止打开；若本机端口无 v5 且同目录有 `ssh_bridge_manager.exe`，自动隐藏启动 Manager（显式传入 `--work-dir <配置目录> --port <端口>`，放入 Job 对象，托盘退出时随之结束）；等待 v5 就绪后自动用系统默认浏览器打开主页。
 - 托盘图标：左键单击/双击打开主页；右键菜单仅有四项可点动作：**打开主页、打开 Agent 接口、开机自启（勾选状态）、退出**（另有分隔线，不算菜单项）。
 - 关闭主页：只关闭浏览器网页，托盘进程保持运行；再次双击 `ssh_bridge_desktop.exe`（单实例）会重新打开主页。
 - 开机自启：仅勾选时写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 的值 `EADK SSH Bridge`，取消勾选即删除；不写系统目录、不依赖管理员权限。
