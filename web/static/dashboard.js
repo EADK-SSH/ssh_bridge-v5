@@ -1950,6 +1950,7 @@
     var foot = el("div", { class: "term-foot" }, [streamHint, ui.statusBar]);
     var dash = el("div", { class: "dash" }, [bar, settingsPanel, termShell, foot, moreMenu]);
     root.appendChild(dash);
+    syncPauseFromStatus();
     buildQuickControls();
     if (SB.App && SB.App.renderLocks) SB.App.renderLocks();
 
