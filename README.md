@@ -8,7 +8,7 @@
 
 ```
 ssh-bridge-v5/
-  cmd/ssh_bridge_manager/   主程序入口（唯一可执行文件）
+  cmd/                      入口：ssh_bridge_manager、ssh_bridge_updater、eadk-tunnel、eadk-nfsd
   core/                     共享核心（version、log、cmdq、inbound、lock、keys、bridge …）
   service/                  服务层（job、wait、device、events、stats …）
   api/                      HTTP 接口层（http、schema、help）与 Web 资源（web/）
@@ -16,10 +16,11 @@ ssh-bridge-v5/
   platform/                 平台契约（common）与实现（windows / linux）
   desktop/                  Windows 轻量托盘启动器（非 IDE；仅主页/Agent 接口/开机自启/退出）
   build/                    build.bat / build.sh / Makefile
-  tools/checkstatic/        Linux 产物纯静态 ELF 硬检查
+  tools/                    checkdeps / checkstatic / packrelease
   tests/                    集成测试（Python 标准库 + tests/remote.py 远程实机脚本）
   docs/spec/                设计文档与测试文档（归档）
   docs/进度台账.md          每步影响分析、变更、测试与提交记录（归档）
+  third_party/frp/          Git 子模块（Tunnel 客户端依赖，克隆时加 --recursive）
 ```
 
 **过程产物不进源码仓库**：构建产物、测试报告、临时工作目录统一放在源码仓库之外的
@@ -43,10 +44,13 @@ ssh-bridge-v5/
 ## 构建
 
 ```bat
+git clone --recursive https://github.com/EADK-SSH/ssh-bridge-v5.git
 build\build.bat            :: Windows + Linux 交叉编译，输出到 ..\ssh-bridge-v5_work\output
 build\build.bat test       :: go test ./...
 build\build.bat clean      :: 清理产物
 ```
+
+一次正式构建产出 5 个 Windows 可执行文件：`ssh_bridge_manager.exe`、`ssh_bridge_updater.exe`、`eadk-tunnel.exe`、`eadk-nfsd.exe`、`ssh_bridge_desktop.exe`（轻量托盘启动器），以及发布 zip。
 
 Linux / Git Bash：`sh build/build.sh [all|win|linux|test|clean]` 或 `make build|test|clean`。
 可用环境变量 `SBV5_OUT` 覆盖输出目录。
@@ -82,8 +86,8 @@ ssh-bridge-v5_work\venv\Scripts\python.exe tests\remote.py "command"
 
 ## 文档
 
-- `docs/spec/设计文档.md`：系统设计文档（v5 正式版）
-- `docs/spec/测试文档.md`：系统测试文档（25 套件 599 条，TC-IDE 与 TC-DACT 共 57 条不做，可执行约 542 条）
+- `docs/spec/设计文档.md`：系统设计文档（v5 正式版；§7 为 Windows 轻量托盘启动器规格）
+- `docs/spec/测试文档.md`：系统测试文档（历史桌面 IDE/UI Bridge 条目已标注为远期规划不执行，当前范围见顶部说明、TC-IDE-013 与 TC-TRAY-001～004）
 - `docs/进度台账.md`：里程碑进度、每步影响分析与提交记录
 
 ## 里程碑
