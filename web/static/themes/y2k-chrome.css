@@ -3,21 +3,23 @@
 :root {
   color-scheme: light;
   --bg: #d0d8e0;
-  --bg-panel: linear-gradient(180deg,#f8fafc,#e0e8f0);
+  --bg-panel: #ecf0f5;
   --bg-side: #d8e0e8;
   --bg-hover: rgba(192,64,160,0.18);
   --bg-term: #203040;
   --fg: #203040;
-  --fg-dim: #506070;
+  --fg-dim: #485665;
   --border: #90a0b0;
-  --accent: #c040a0;
+  --accent: #8c2e75;
   --accent-fg: #ffffff;
   --accent-2: #209060;
   --term-fg: #c0d0e0;
   --input-bg: #fff;
-  --ok: #209060;
-  --warn: #d09020;
-  --err: #c04040;
+  --menu-bg: #ffffff;
+  --ok: #156040;
+  --warn: #704e11;
+  --err: #963131;
+  --err-fg: #ffffff;
   --radius: 8px;
   --radius-sm: 6px;
 }

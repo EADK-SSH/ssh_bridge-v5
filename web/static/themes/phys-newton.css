@@ -10,14 +10,16 @@
   --fg: #3e2723;
   --fg-dim: #6d4c41;
   --border: rgba(121,85,72,.25);
-  --accent: #c62828;
+  --accent: #ab2222;
   --accent-fg: #ffffff;
   --accent-2: #558b2f;
   --term-fg: #d7ccc8;
   --input-bg: #fff;
-  --ok: #558b2f;
-  --warn: #f9a825;
-  --err: #c62828;
+  --menu-bg: #ffffff;
+  --ok: #3c6221;
+  --warn: #7c4e03;
+  --err: #ab2222;
+  --err-fg: #ffffff;
   --radius: 6px;
   --radius-sm: 5px;
 }

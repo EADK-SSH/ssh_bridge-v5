@@ -7,17 +7,19 @@
   --bg-side: #160a16;
   --bg-hover: rgba(255,79,216,0.18);
   --bg-term: #0a040a;
-  --fg: #ffe6f7;
+  --fg: #ffe5f7;
   --fg-dim: #c48ab0;
   --border: rgba(255,120,200,.25);
   --accent: #ff4fd8;
-  --accent-fg: #ffffff;
+  --accent-fg: #313131;
   --accent-2: #7dffb3;
   --term-fg: #ffb8ec;
   --input-bg: #1a0c1a;
+  --menu-bg: #1a0c1a;
   --ok: #7dffb3;
   --warn: #ffd166;
   --err: #ff6b9d;
+  --err-fg: #353535;
   --radius: 4px;
   --radius-sm: 3px;
 }

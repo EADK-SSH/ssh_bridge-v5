@@ -1,23 +1,25 @@
 /* SSH Bridge v5 theme: nextstep-black · NeXTSTEP 黑
    本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
 :root {
-  color-scheme: dark;
-  --bg: #666666;
+  color-scheme: light;
+  --bg: #757575;
   --bg-panel: #aaaaaa;
   --bg-side: #888;
-  --bg-hover: rgba(0,0,0,0.18);
+  --bg-hover: rgba(0,0,0,0.06);
   --bg-term: #000;
   --fg: #000;
-  --fg-dim: #333;
+  --fg-dim: #010101;
   --border: #000;
   --accent: #000000;
   --accent-fg: #ffffff;
   --accent-2: #006600;
   --term-fg: #0f0;
   --input-bg: #fff;
-  --ok: #006600;
-  --warn: #886600;
-  --err: #880000;
+  --menu-bg: #ffffff;
+  --ok: #001c00;
+  --warn: #1e1600;
+  --err: #380000;
+  --err-fg: #ffffff;
   --radius: 0px;
   --radius-sm: 0px;
 }

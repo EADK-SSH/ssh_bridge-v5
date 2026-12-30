@@ -15,9 +15,11 @@
   --accent-2: #2e7d32;
   --term-fg: #fff59d;
   --input-bg: #fffde7;
-  --ok: #2e7d32;
-  --warn: #ef6c00;
-  --err: #c62828;
+  --menu-bg: #fffde7;
+  --ok: #26682a;
+  --warn: #954300;
+  --err: #af2323;
+  --err-fg: #ffffff;
   --radius: 2px;
   --radius-sm: 1px;
 }

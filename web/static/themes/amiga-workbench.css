@@ -1,23 +1,25 @@
 /* SSH Bridge v5 theme: amiga-workbench · Amiga 工作台
    本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
 :root {
-  color-scheme: dark;
-  --bg: #0055aa;
+  color-scheme: light;
+  --bg: #0072e4;
   --bg-panel: #aaaaaa;
   --bg-side: #888888;
   --bg-hover: rgba(255,136,0,0.18);
   --bg-term: #000000;
   --fg: #000;
-  --fg-dim: #333;
+  --fg-dim: #000000;
   --border: #000;
-  --accent: #ff8800;
+  --accent: #331b00;
   --accent-fg: #ffffff;
   --accent-2: #00aa00;
   --term-fg: #d6f1ff;
   --input-bg: #ffffff;
-  --ok: #00aa00;
-  --warn: #ffcc00;
-  --err: #cc0000;
+  --menu-bg: #ffffff;
+  --ok: #002800;
+  --warn: #282000;
+  --err: #4c0000;
+  --err-fg: #ffffff;
   --radius: 0px;
   --radius-sm: 0px;
 }

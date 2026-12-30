@@ -8,16 +8,18 @@
   --bg-hover: rgba(67,160,71,0.18);
   --bg-term: #1b5e20;
   --fg: #1b5e20;
-  --fg-dim: #388e3c;
+  --fg-dim: #2c6f2f;
   --border: rgba(76,175,80,.25);
-  --accent: #43a047;
+  --accent: #2f6f31;
   --accent-fg: #ffffff;
   --accent-2: #2e7d32;
   --term-fg: #c8e6c9;
   --input-bg: #fff;
-  --ok: #2e7d32;
-  --warn: #f9a825;
-  --err: #e53935;
+  --menu-bg: #ffffff;
+  --ok: #29702d;
+  --warn: #8b5704;
+  --err: #c11d19;
+  --err-fg: #ffffff;
   --radius: 12px;
   --radius-sm: 10px;
 }

@@ -1,23 +1,25 @@
 /* SSH Bridge v5 theme: solar-panel · 太阳能板
    本文件只定义主题 CSS 变量，不包含布局/组件规则；切换主题仅替换本 CSS 文件。 */
 :root {
-  color-scheme: light;
+  color-scheme: dark;
   --bg: #243044;
   --bg-panel: rgba(255,255,255,.1);
   --bg-side: rgba(20,30,45,.85);
   --bg-hover: rgba(255,193,7,0.18);
   --bg-term: #0d1520;
   --fg: #f4f7fb;
-  --fg-dim: #a8b6c8;
+  --fg-dim: #cbd3de;
   --border: rgba(255,255,255,.18);
-  --accent: #ffc107;
+  --accent: #ffcc32;
   --accent-fg: #04131c;
   --accent-2: #8bc34a;
   --term-fg: #e8eef8;
   --input-bg: rgba(255,255,255,.1);
-  --ok: #8bc34a;
-  --warn: #ff9800;
-  --err: #ff7043;
+  --menu-bg: #4e5768;
+  --ok: #bddd98;
+  --warn: #ffc978;
+  --err: #ffc5b2;
+  --err-fg: #5a5a5a;
   --radius: 8px;
   --radius-sm: 6px;
 }
