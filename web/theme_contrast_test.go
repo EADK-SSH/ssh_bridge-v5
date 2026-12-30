@@ -235,8 +235,8 @@ func TestAllThemesReadableContrast(t *testing.T) {
 			t.Errorf("主题 %s 的 color-scheme=%s，但面板/文字明暗关系要求 %s", name, sm[1], wantScheme)
 		}
 	}
-	if checked != 154 {
-		t.Fatalf("应检查 154 套主题，实际 %d", checked)
+	if checked != 156 {
+		t.Fatalf("应检查 156 套主题，实际 %d", checked)
 	}
 }
 

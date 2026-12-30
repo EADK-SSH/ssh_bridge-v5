@@ -1,6 +1,6 @@
 package schema
 
-// WebThemes 返回 Web UI 允许的 154 个主题标识（首个为默认 aurora；每个主题对应
+// WebThemes 返回 Web UI 允许的 156 个主题标识（首个为默认 aurora；每个主题对应
 // web/static/themes/<id>.css 一份独立 CSS，切换主题只替换该 CSS 文件）。
 func WebThemes() []string {
 	return []string{
@@ -10,6 +10,7 @@ func WebThemes() []string {
 		"ruby-theater", "cyber-grid", "ivory-jade", "retro-arcade", "maple-study", "matrix-rain",
 		"nord-fjord", "hot-lava", "paper-ink", "cockpit-amber", "lab-scope", "blueprint-desk",
 		"zen-stone", "studio-daw", "vhs-night", "candy-soft", "ink-terminal", "solar-panel",
+		"future-world", "desktop-3d",
 		"deep-ocean", "honeycomb", "noir-cinema", "pastel-ide", "rust-freight", "glassmorphism",
 		"sketch-notebook", "doodle-desk", "chalk-board", "crayon-box", "rough-paper", "marker-wall",
 		"sticky-note", "kids-scrapbook", "ballpoint-memo", "ugly-default", "washi-tape", "pencil-draft",
@@ -72,6 +73,8 @@ func ThemeLabels() map[string]string {
 		"candy-soft":           "软糖糖果",
 		"ink-terminal":         "墨色终端",
 		"solar-panel":          "太阳能板",
+		"future-world":         "未来世界",
+		"desktop-3d":           "3D 桌面",
 		"deep-ocean":           "深海潜航",
 		"honeycomb":            "蜂巢工程",
 		"noir-cinema":          "黑白影院",

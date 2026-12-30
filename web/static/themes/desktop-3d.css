@@ -1,0 +1,145 @@
+/* SSH Bridge v5 theme: desktop-3d · 3D 桌面
+   变量 + html[data-theme="desktop-3d"] 作用域装饰：立体壁纸、浮起玻璃/金属面板、浮雕按钮与立体停靠条。
+   仅改变视觉表现，不改变控件尺寸、文本与可读性对比度。 */
+:root {
+  color-scheme: dark;
+  --bg: #0d1840;
+  --bg-panel: rgba(27,52,104,.94);
+  --bg-side: rgba(19,40,86,.94);
+  --bg-hover: rgba(105,175,255,.22);
+  --bg-term: #071329;
+  --fg: #f5f9ff;
+  --fg-dim: #bfd3f0;
+  --border: #5478b5;
+  --accent: #b5ecff;
+  --accent-fg: #06172b;
+  --accent-2: #8ff5c6;
+  --term-fg: #e9f7ff;
+  --input-bg: rgba(10,26,58,.95);
+  --menu-bg: #1a3368;
+  --ok: #86f5bd;
+  --warn: #ffd36e;
+  --err: #ffb3c4;
+  --err-fg: #2b0711;
+  --radius: 14px;
+  --radius-sm: 10px;
+
+  --page-bg-image:
+    radial-gradient(circle at 15% 18%, rgba(112,216,255,.34) 0 2.6%, rgba(112,216,255,.14) 2.8% 8.5%, transparent 8.7%),
+    radial-gradient(circle at 84% 14%, rgba(255,137,214,.30) 0 2.2%, rgba(255,137,214,.11) 2.4% 7.4%, transparent 7.6%),
+    radial-gradient(circle at 58% 92%, rgba(112,255,214,.14), transparent 46%),
+    linear-gradient(135deg, #0a1640 0%, #17316b 40%, #2b2266 70%, #0b1b40 100%);
+  --page-bg-size: auto, auto, auto, auto;
+  --page-bg-repeat: no-repeat, no-repeat, no-repeat, no-repeat;
+  --page-bg-attachment: fixed;
+
+  --topbar-bg: linear-gradient(180deg, rgba(44,74,136,.97), rgba(24,48,100,.97) 50%, rgba(15,32,72,.98));
+  --topbar-border: rgba(181,220,255,.50);
+  --topbar-shadow: 0 4px 12px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.36);
+  --sidebar-bg: linear-gradient(180deg, rgba(31,58,112,.95), rgba(15,31,70,.97));
+  --sidebar-border: rgba(160,204,255,.42);
+  --sidebar-shadow: 10px 0 26px rgba(0,0,0,.36), inset -1px 0 0 rgba(255,255,255,.10);
+  --sidebar-backdrop: none;
+  --surface-bg: linear-gradient(180deg, rgba(47,79,142,.96) 0%, rgba(24,46,94,.97) 52%, rgba(16,33,74,.98) 100%);
+  --surface-border: rgba(185,222,255,.55);
+  --surface-shadow: 0 18px 34px rgba(0,0,0,.48), 0 3px 0 rgba(8,18,44,.92), inset 0 1px 0 rgba(255,255,255,.38), inset 0 -2px 0 rgba(3,10,26,.55);
+  --surface-blur: none;
+  --surface-radius: 14px;
+  --btn-bg: linear-gradient(180deg, #33599f 0%, #234285 48%, #162f64 100%);
+  --btn-bg-hover: linear-gradient(180deg, #3f6bb8 0%, #2c54a0 50%, #1d3c7a 100%);
+  --btn-border: rgba(190,226,255,.68);
+  --btn-border-hover: #b6e4ff;
+  --btn-shadow: inset 0 1px 0 rgba(255,255,255,.55), inset 0 -2px 3px rgba(0,0,0,.35), 0 3px 0 #0a1c40, 0 6px 10px rgba(0,0,0,.33);
+  --btn-shadow-active: inset 0 2px 5px rgba(0,0,0,.48), 0 1px 0 #0a1c40;
+  --btn-radius: 9px;
+  --input-border: rgba(170,212,255,.52);
+  --input-shadow: inset 0 2px 6px rgba(0,0,0,.50), 0 1px 0 rgba(255,255,255,.15);
+  --focus-ring: 0 0 0 2px rgba(143,216,255,.38);
+  --term-border: rgba(170,216,255,.58);
+  --term-shadow: inset 0 3px 14px rgba(0,0,0,.70), 0 8px 22px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.10);
+  --term-radius: 14px;
+  --term-focus-ring: 0 0 0 2px rgba(143,216,255,.40);
+  --logo-bg: linear-gradient(145deg, #2f6fc4, #173a86 55%, #0d2258);
+  --logo-border: rgba(215,238,255,.85);
+  --logo-shadow: 0 3px 0 #07173a, 0 6px 12px rgba(0,0,0,.42), inset 0 1px 1px rgba(255,255,255,.55);
+  --logo-color: #f4fbff;
+  --brand-gradient: linear-gradient(90deg, #f5f9ff 18%, #a8deff 72%, #8ff5c6 100%);
+  --heading-family: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei", sans-serif;
+  --heading-tracking: .015em;
+  --mono: 12.5px/1.45 "Cascadia Mono", "Consolas", "Noto Sans Mono", monospace;
+  --scroll-thumb: rgba(170,216,255,.46);
+  --scroll-thumb-hover: rgba(205,233,255,.78);
+  --menu-shadow: 0 16px 34px rgba(0,0,0,.52), 0 2px 0 rgba(8,18,44,.90), inset 0 1px 0 rgba(255,255,255,.28);
+  --menu-radius: 11px;
+}
+
+html[data-theme="desktop-3d"] .logo { transform: perspective(180px) rotateX(8deg) rotateY(-8deg); }
+html[data-theme="desktop-3d"] .card { position: relative; }
+html[data-theme="desktop-3d"] .card::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  top: 2px;
+  height: 6px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255,255,255,.75), rgba(255,255,255,0));
+  opacity: .42;
+}
+html[data-theme="desktop-3d"] .dash-bar {
+  background: var(--surface-bg);
+  border: 1px solid var(--surface-border);
+  border-radius: 12px;
+  box-shadow: var(--surface-shadow);
+  padding: 0 7px;
+}
+html[data-theme="desktop-3d"] .ch-row {
+  background: linear-gradient(180deg, rgba(36,62,120,.40), rgba(16,32,72,.40));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 2px 4px rgba(0,0,0,.22);
+}
+html[data-theme="desktop-3d"] .ch-row:hover { background: var(--btn-bg-hover); }
+html[data-theme="desktop-3d"] .ch-row.active {
+  background: linear-gradient(180deg, rgba(44,86,150,.58), rgba(20,45,94,.62));
+  border-color: rgba(190,230,255,.55);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 3px 0 #0a1d44, 0 6px 10px rgba(0,0,0,.28);
+}
+html[data-theme="desktop-3d"] .quick-toggle {
+  background: var(--btn-bg);
+  border-color: var(--btn-border);
+  box-shadow: var(--btn-shadow);
+}
+html[data-theme="desktop-3d"] .quick-toggle:hover { background: var(--btn-bg-hover); border-color: var(--btn-border-hover); }
+html[data-theme="desktop-3d"] .quick-toggle.on {
+  background: linear-gradient(180deg, #1f5c48, #0f3a2e);
+  border-color: #9ff5cc;
+  color: #f2fffa;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.30), 0 2px 0 #0a2a20;
+}
+html[data-theme="desktop-3d"] .btn.primary {
+  background: linear-gradient(180deg, #b9f1ff 0%, #69c6f0 52%, #3f93d8 100%);
+  color: #041625;
+  border-color: rgba(220,246,255,.85);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.75), 0 3px 0 #0b3a62, 0 6px 10px rgba(0,0,0,.35);
+}
+html[data-theme="desktop-3d"] .badge { background: rgba(8,20,48,.62); }
+html[data-theme="desktop-3d"] .cfg-tab-btn.active,
+html[data-theme="desktop-3d"] .config-tab.active {
+  background: linear-gradient(180deg, #d0f5ff 0%, #7ac9f2 55%, #4a9ee0 100%);
+  color: #020b16;
+  border-color: rgba(220,246,255,.85);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.70), 0 2px 0 #0b3560;
+}
+html[data-theme="desktop-3d"] .card-head h2,
+html[data-theme="desktop-3d"] .cfg-title-wrap h2 {
+  text-shadow: 0 1px 0 rgba(0,0,0,.55), 0 1px 6px rgba(120,200,255,.18);
+}
+html[data-theme="desktop-3d"] .term-wrap::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.18), inset 0 0 0 1px rgba(255,255,255,.06);
+  z-index: 3;
+}

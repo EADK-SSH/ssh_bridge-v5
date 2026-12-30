@@ -1,0 +1,110 @@
+/* SSH Bridge v5 theme: future-world · 未来世界
+   变量 + html[data-theme="future-world"] 作用域装饰：深空网格、全息玻璃面板、青/品红能量线条。
+   仅改变视觉表现，不改变控件尺寸、文本与可读性对比度。 */
+:root {
+  color-scheme: dark;
+  --bg: #060a17;
+  --bg-panel: rgba(13,27,55,.90);
+  --bg-side: rgba(7,17,38,.88);
+  --bg-hover: rgba(48,196,255,.18);
+  --bg-term: #030812;
+  --fg: #eaf9ff;
+  --fg-dim: #a8c9e2;
+  --border: #2b6486;
+  --accent: #4fe8ff;
+  --accent-fg: #02121c;
+  --accent-2: #ff5fd2;
+  --term-fg: #e2fbff;
+  --input-bg: rgba(5,15,34,.92);
+  --menu-bg: #0a1a33;
+  --ok: #5af2ad;
+  --warn: #ffd166;
+  --err: #ffb3c4;
+  --err-fg: #2a0610;
+  --radius: 12px;
+  --radius-sm: 8px;
+
+  --page-bg-image:
+    radial-gradient(900px 420px at 12% -12%, rgba(36,214,255,.22), transparent 62%),
+    radial-gradient(760px 380px at 92% 4%, rgba(255,95,210,.16), transparent 62%),
+    radial-gradient(900px 500px at 50% 112%, rgba(50,110,255,.20), transparent 65%),
+    repeating-linear-gradient(0deg, rgba(85,225,255,.055) 0 1px, transparent 1px 48px),
+    repeating-linear-gradient(90deg, rgba(85,225,255,.045) 0 1px, transparent 1px 48px);
+  --page-bg-size: auto, auto, auto, 48px 48px, 48px 48px;
+  --page-bg-repeat: no-repeat, no-repeat, no-repeat, repeat, repeat;
+  --page-bg-attachment: fixed;
+
+  --topbar-bg: linear-gradient(90deg, rgba(5,14,32,.96), rgba(11,31,66,.94) 50%, rgba(7,20,44,.96));
+  --topbar-border: rgba(79,232,255,.25);
+  --topbar-shadow: 0 1px 0 rgba(79,232,255,.22), 0 10px 28px rgba(0,0,0,.35);
+  --sidebar-bg: linear-gradient(180deg, rgba(7,18,40,.90), rgba(4,11,26,.92));
+  --sidebar-border: rgba(79,232,255,.20);
+  --sidebar-shadow: 8px 0 28px rgba(0,0,0,.32);
+  --sidebar-backdrop: blur(14px);
+  --surface-bg: rgba(11,25,52,.82);
+  --surface-border: rgba(79,232,255,.25);
+  --surface-shadow: 0 12px 34px rgba(0,0,0,.38), inset 0 1px 0 rgba(180,246,255,.08);
+  --surface-blur: blur(14px);
+  --surface-radius: 14px;
+  --btn-bg: linear-gradient(180deg, rgba(22,57,96,.92), rgba(9,28,56,.95));
+  --btn-bg-hover: linear-gradient(180deg, rgba(35,93,140,.96), rgba(14,45,82,.98));
+  --btn-border: rgba(79,232,255,.34);
+  --btn-border-hover: #4fe8ff;
+  --btn-shadow: inset 0 1px 0 rgba(180,246,255,.15), 0 4px 12px rgba(0,0,0,.28);
+  --btn-shadow-active: inset 0 2px 4px rgba(0,0,0,.45);
+  --btn-radius: 9px;
+  --input-border: rgba(79,232,255,.30);
+  --input-shadow: inset 0 1px 6px rgba(0,0,0,.45);
+  --focus-ring: 0 0 0 2px rgba(79,232,255,.34);
+  --term-border: rgba(79,232,255,.40);
+  --term-shadow: inset 0 0 44px rgba(0,96,150,.25), 0 0 26px rgba(0,220,255,.10);
+  --term-radius: 14px;
+  --term-focus-ring: 0 0 0 2px rgba(79,232,255,.36);
+  --logo-bg: linear-gradient(135deg, rgba(79,232,255,.28), rgba(255,95,210,.28));
+  --logo-border: rgba(79,232,255,.70);
+  --logo-shadow: 0 0 16px rgba(79,232,255,.38), inset 0 1px 0 rgba(255,255,255,.30);
+  --logo-color: #d9fbff;
+  --brand-gradient: linear-gradient(90deg, #eaf9ff 12%, #4fe8ff 52%, #ff5fd2 96%);
+  --heading-family: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+  --heading-tracking: .045em;
+  --mono: 12.5px/1.45 "JetBrains Mono", "Cascadia Mono", "Consolas", "Noto Sans Mono", monospace;
+  --scroll-thumb: rgba(79,232,255,.38);
+  --scroll-thumb-hover: rgba(79,232,255,.65);
+  --menu-shadow: 0 18px 44px rgba(0,0,0,.55), 0 0 0 1px rgba(79,232,255,.08);
+  --menu-radius: 10px;
+}
+
+html[data-theme="future-world"] ::selection { background: rgba(79,232,255,.32); color: #02121c; }
+html[data-theme="future-world"] .card { position: relative; }
+html[data-theme="future-world"] .card::before {
+  content: "";
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: -1px;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(79,232,255,.85), rgba(255,95,210,.65), transparent);
+}
+html[data-theme="future-world"] .ch-row.active {
+  background: linear-gradient(90deg, rgba(79,232,255,.14), rgba(11,25,52,.60));
+  box-shadow: inset 2px 0 0 #4fe8ff, 0 0 16px rgba(79,232,255,.12);
+}
+html[data-theme="future-world"] .btn.primary {
+  background: linear-gradient(135deg, #4fe8ff, #4cc9f0 48%, #7f8bff);
+  border-color: rgba(170,245,255,.80);
+  color: #02121c;
+  box-shadow: 0 0 20px rgba(79,232,255,.28), inset 0 1px 0 rgba(255,255,255,.55);
+}
+html[data-theme="future-world"] .cfg-tab-btn.active,
+html[data-theme="future-world"] .config-tab.active {
+  background: linear-gradient(135deg, #4fe8ff, #4cc9f0 55%, #7f8bff);
+  color: #02121c;
+  border-color: rgba(170,245,255,.80);
+  box-shadow: 0 0 14px rgba(79,232,255,.25);
+}
+html[data-theme="future-world"] .term-wrap {
+  background-image:
+    radial-gradient(760px 180px at 50% 0, rgba(79,232,255,.07), transparent 70%),
+    repeating-linear-gradient(0deg, transparent 0 3px, rgba(255,255,255,.012) 3px 4px);
+}

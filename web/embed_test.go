@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// 对齐设计 §8.10 与主题清单：154 套独立主题 CSS、配置中心 13 个选项卡。
+// 对齐设计 §8.10 与主题清单：156 套独立主题 CSS、配置中心 13 个选项卡。
 func TestEmbeddedThemeAndConfigTabBaseline(t *testing.T) {
 	themes, err := fs.ReadDir(Static(), "themes")
 	if err != nil {
@@ -24,8 +24,8 @@ func TestEmbeddedThemeAndConfigTabBaseline(t *testing.T) {
 			t.Fatalf("主题 %s 缺少 :root 独立变量定义 (err=%v)", ent.Name(), err)
 		}
 	}
-	if css != 154 {
-		t.Fatalf("内嵌主题 CSS 应为 154 套，实际 %d", css)
+	if css != 156 {
+		t.Fatalf("内嵌主题 CSS 应为 156 套，实际 %d", css)
 	}
 
 	js, err := fs.ReadFile(Static(), "pages_config_center.js")
@@ -127,5 +127,42 @@ func TestContextSubmenuChildHoverDoesNotHideSelf(t *testing.T) {
 	}
 	if strings.Contains(js, `if (b.addEventListener) b.addEventListener("mouseenter", function () { if (ctxSubBtn) scheduleCtxSubHide(); });`) {
 		t.Fatal("app.js 仍存在子菜单内部项悬停触发自身隐藏的旧逻辑")
+	}
+}
+
+// 对齐设计 §8.6：主题 CSS 除基础变量外支持扩展 hooks 与 html[data-theme] 作用域装饰规则，
+// 新增「未来世界」「3D 桌面」两套完整主题，且基础 .quick-toggle.on 使用保证可读性的前景/面板色。
+func TestThemeExtensionHooksAndNewThemes(t *testing.T) {
+	app, err := fs.ReadFile(Static(), "app.css")
+	if err != nil {
+		t.Fatalf("读取 app.css 失败: %v", err)
+	}
+	css := string(app)
+	for _, hook := range []string{
+		"--page-bg-image", "--topbar-bg", "--sidebar-bg", "--surface-bg",
+		"--btn-bg", "--input-border", "--term-border", "--menu-shadow", "--heading-family",
+		"background-image:var(--page-bg-image", "background:var(--surface-bg",
+		"box-shadow:var(--surface-shadow", "border-radius:var(--surface-radius",
+	} {
+		if !strings.Contains(css, hook) {
+			t.Fatalf("app.css 缺少主题扩展 hook: %s", hook)
+		}
+	}
+	if strings.Contains(css, ".quick-toggle.on{border-color:var(--ok);color:var(--ok);background:var(--bg-hover)}") {
+		t.Fatal(".quick-toggle.on 仍使用旧的高风险绿色前景+悬停底色组合")
+	}
+
+	for _, id := range []string{"future-world", "desktop-3d"} {
+		b, err := fs.ReadFile(Static(), "themes/"+id+".css")
+		if err != nil {
+			t.Fatalf("缺少新主题 %s.css: %v", id, err)
+		}
+		tcss := string(b)
+		if !strings.Contains(tcss, ":root") || !strings.Contains(tcss, `html[data-theme="`+id+`"]`) {
+			t.Fatalf("新主题 %s 缺少 :root 变量或 html[data-theme] 作用域装饰规则", id)
+		}
+		if !strings.Contains(tcss, "color-scheme") || !strings.Contains(tcss, "--page-bg-image") {
+			t.Fatalf("新主题 %s 未声明 color-scheme 或页面背景扩展变量", id)
+		}
 	}
 }
