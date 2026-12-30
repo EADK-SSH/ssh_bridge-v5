@@ -32,4 +32,4 @@ curl -s -OJ "http://HOST:PORT/docs/button_script.md"
 curl -s -OJ "http://HOST:PORT/share/skills/ssh-bridge-board-actions.md"
 ```
 
-Lua 优先（首行 `--lua`）；API 见 `button_script.md`。
+Lua 优先（首行 `--lua`）；API 见 `button_script.md`。实际脚本可用 `channel.clear_log()` / `channel.mark()` / `channel.read_since(mark)` / `channel.write(str)` / `channel.send("<c-c>")` / `channel.send_keys(seq,dur,interval)` / `msleep(ms)` / `relay(name,ch,"on"|"off")` / `action("reboot")`。`enter_uboot` 按真实启动日志匹配阶段再发键（TL3588 用 `<c-c>` 真 U-Boot；kede-hi3095 用 `<c-b>` 进的是 HiBoot console 不是 U-Boot）。完整上下电/重启/进 U-Boot 按钮创建与实测流程见 `ssh-bridge-relay-uboot-buttons.md`。

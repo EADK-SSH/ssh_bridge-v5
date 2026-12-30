@@ -372,6 +372,8 @@ Agent 到不了板网时，用本机 OpenSSH 跳板。
 
 **增改按钮**：网页 `/board-actions`；或 `POST /boards` `{"op":"set_buttons","name":"板名","buttons":[…]}`。同 `id` 再提交 = **覆盖**原脚本/参数。Agent 也可先试通进 U-Boot 流程，再落成 `enter_uboot` 按钮。
 
+**继电器极性 / `enter_uboot` 按钮实测要点**：先看 `GET /relays` 的 `io_inverted`。若点 `power_on` 板子无反应、点 `power_off` 反而出现冷启动日志，就是极性反了：把该继电器 `io_inverted` 取反后分别实测 `power_on` / `power_off` / `reboot`（`reboot` 后应保持上电）。`enter_uboot` 脚本按钮不要只发固定按键：先 `channel.mark()`，按启动日志匹配真实阶段（如 `U-Boot`、`HiBoot FW Start`）或提示符后再发 `<c-c>` / `<c-b>` / 空格，最后检测 `=>` 或 `[hiboot console]#` 判定成功。完整模板见 `share/skills/ssh-bridge-relay-uboot-buttons.md`。
+
 说明下载：
 
 {{CURL}} -s -OJ "{{BASE}}/agent-help/button_script.md"
@@ -514,7 +516,7 @@ booti ${kernel_addr_r} - ${fdt_addr_r}
 
 5. **可选：把环境存下来，下次只要重启就会自动 TFTP 启**，推荐先备份一下 `bootcmd`：把上面这组 `tftp`/`booti` 命令写成一行放进 `setenv bootcmd '…'`，再 `saveenv`；不必每次手敲（不重复列相同 tftp 命令）。
 
-说明：`ping` / 改 `bootcmd` 均为可选；`kernel_addr_r` / `loadaddr` / `bootm`/`booti` 以该板 U-Boot 为准；恢复原启动需改回原 `bootcmd` 再 `saveenv`。
+说明：`ping` / 改 `bootcmd` 均为可选；`kernel_addr_r` / `loadaddr` / `bootm`/`booti` 以该板 U-Boot 为准；恢复原启动需改回原 `bootcmd` 再 `saveenv`。**板子 U-Boot 的网口不一定在 `tftp.bind_ip` 所在网段**：`ping ${serverip}` 不通时，先在系统/Linux 侧确认板子网卡 IP 网段，再把 `serverip` 改成桥在该网段的 IP（`bind_ip` 为空时 TFTP 监听所有网卡）；先 `ping` 通再 `tftp`。
 
 ### 7.2 TFTP 进 ramdisk 再烧写
 
@@ -534,6 +536,12 @@ booti ${kernel_addr_r} ${ramdisk_addr_r}:${SIZE} ${fdt_addr_r}
 
 4. 进 ramdisk shell 后：挂 NFS（§6.1）或用已上传的镜像 `dd` 到 eMMC/闪存；细节因板而异，见 `share/skills/*ramdisk*`。
 5. **可选**同样可改 `bootcmd`+`saveenv`，下次重启自动 TFTP 进 ramdisk。
+
+### 7.3 实测板卡流程（只列差异，通用命令见 §7.1）
+
+- **TL3588（真 U-Boot 2024.07，已实测）**：Linux shell 发 `reboot` 后约 0.5s 起连续 `/send_keys` `<c-c>`（如 `duration=15, interval=0.05`；空格不能打断，`bootdelay=0`）。U-Boot 只有 `ethernet@fe1b0000`，网口可能在 `172.16.22.x` 网段而非 `192.168.0.x`：`setenv ipaddr 172.16.22.120`、`setenv serverip 172.16.22.151`（用桥在该网段 IP，先 `ping ${serverip}`），`tftpboot 0x02000000 <板目录>/boot.itb`，`iminfo 0x02000000` 应见 FIT（fdt/kernel/resource），设 `bootargs` 含 `root=/dev/mmcblk0p5 rw rootwait` 后 `bootm 0x02000000`。实测 22,669,280 字节/1.6s 拉完并启动到 QSemOS 登录。文件较大时优先传 `boot.itb`（22MB）；U-Boot 会自动协商 TFTP blksize（实测 1468）。完整步骤见 `share/skills/tl3588-uboot-tftp-itb.md`。
+- **kede-hi3095（无标准 U-Boot）**：启动链是 L1FW → HiBoot → Linux，`HiBoot FW Start` 后按 `<c-b>` 进入的是 `[hiboot console]#`，**不是 U-Boot**；其 `help` 只有 `tftp`/`bootm`/`net_env` 等命令（无 `setenv`/`tftpboot`），不要套用本页 `tftpboot`/`booti` 命令。详见 `share/skills/kede-hi3095-hiboot-tftp.md`。
+- **OK3562**：标准 U-Boot，`reboot` 后轮询空格；TFTP 流程见 `share/skills/ok3562-uboot-tftp-ramdisk.md`。
 
 ---
 

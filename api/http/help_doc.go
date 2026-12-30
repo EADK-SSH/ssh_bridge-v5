@@ -675,8 +675,8 @@ func helpSupplementSection(c helpChannelInfo, env helpEnv) string {
 	fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '{\"%s\":\"%s\",\"keys\":\"<c-c><up><down><left><right><home><tab><c-a><esc><enter>\",\"once\":true}' %s/send_keys\n\n", env.Curl, c.Key, c.Name, env.Base)
 	if c.Kind == "serial" {
 		if _, ok := helpButtonEnabled(c.ButtonsFull, "uboot", "u-boot", "bootloader"); !ok {
-			b.WriteString("注：无 `enter_uboot` 按钮时，重启后轮询空格 + Ctrl+C 抢 U-Boot（与上面单发模式不同，先确认用户授权）\n")
-			fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '{\"%s\":\"%s\",\"keys\":\" <c-c>\",\"duration\":8,\"interval\":0.05}' %s/send_keys\n\n", env.Curl, c.Key, c.Name, env.Base)
+			b.WriteString("注：无 `enter_uboot` 按钮时，先 `/log/clear` 再重启，按板型轮询按键抢（`duration`+`interval`；先确认用户授权）：TL3588 必须 `<c-c>`（空格无效），OK3562/多数 U-Boot 可用空格，kede-hi3095 的 HiBoot console 不是 U-Boot；不同板型差异见全局手册 §7.3\n")
+			fmt.Fprintf(&b, "%s -s -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Session: agent-1\" -d '{\"%s\":\"%s\",\"keys\":\"<c-c> \",\"duration\":8,\"interval\":0.05}' %s/send_keys\n\n", env.Curl, c.Key, c.Name, env.Base)
 		}
 	}
 	b.WriteString("注：写原始字节（不自动加回车；`data` 里写 `\\n` 换行，或改用 `hex`（如 `hex:\"1b5b41\"` 表示方向上键）/`base64`，优先级 hex > base64 > data；带上 SID 时过锁）\n")
@@ -743,7 +743,7 @@ func helpTypicalFlows(c helpChannelInfo, env helpEnv) string {
 	if bt, ok := helpButtonEnabled(c.ButtonsFull, "uboot", "u-boot", "bootloader"); ok {
 		fmt.Fprintf(&b, "只能用启用按钮 **`%s`**：执行 §4 表下对应的 `/action` 命令，再按 §1 的 `/log` 读输出。\n\n", bt.ID)
 	} else if c.Kind == "serial" {
-		b.WriteString("没有启用 `enter_uboot` 按钮时，重启后用 §2 已列出的 `/send_keys` 轮询空格/`<c-c>` 抢；轮询间隔与按键因板而异，**不要盲用交互菜单的持续轮询**。\n\n")
+		b.WriteString("没有启用 `enter_uboot` 按钮时，先 `/log/clear` 再重启，然后用 §2 已列出的 `/send_keys` 按板型轮询抢：TL3588 用 `<c-c>`（空格无效），OK3562/多数 U-Boot 可用空格；kede-hi3095 的 `[hiboot console]#` 不是 U-Boot。轮询间隔与按键因板而异，**不要盲用交互菜单的持续轮询**；完整实测流程见全局手册 §7.3。\n\n")
 	} else {
 		b.WriteString("**SSH-Link 不是 U-Boot 通道**；不得对远端主机注入 U-Boot 按键。需要 U-Boot 时用该板的串口通道/独立设备。\n\n")
 	}
@@ -887,6 +887,7 @@ func helpChannelFilesSection(c helpChannelInfo, env helpEnv) string {
 	fmt.Fprintf(&b, "setenv serverip %s\nsetenv ipaddr %s\n", env.ServerIP, env.BoardExample)
 	fmt.Fprintf(&b, "tftp ${kernel_addr_r} %s/Image\ntftp ${fdt_addr_r} %s/board.dtb\n", c.Name, c.Name)
 	b.WriteString("# U-Boot 里文件也可用 common/ 兜底（如 common/rootfs.cpio.gz）\n```\n\n")
+	b.WriteString("说明：TL3588 请上传 `boot.itb` 并 `tftpboot 0x02000000 本板/boot.itb` + `bootm 0x02000000`（FIT 已含 fdt+kernel，`bootargs` 带 `root=/dev/mmcblk0p5 rw rootwait`；实测步骤见全局手册 §7.3 与 `share/skills/tl3588-uboot-tftp-itb.md`）。`tftpboot` 前先 `ping ${serverip}`；板子网口网段可能不是当前 `serverip`（" + env.ServerIP + "）所在网段。\n\n")
 
 	if c.Kind == "ssh" {
 		host, port := helpSSHHostPort(c)
