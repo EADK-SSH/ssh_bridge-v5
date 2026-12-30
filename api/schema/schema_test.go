@@ -711,7 +711,7 @@ func TestDirResolutionAndUISettings(t *testing.T) {
 	}
 	// UI 设置默认与持久化
 	ui := st.UISettings()
-	if ui["theme"] != "aurora" || ui["nav_open"] != "same" {
+	if ui["theme"] != "aurora" || ui["nav_open"] != "same" || ui["auto_bottom_idle_seconds"] != 60 {
 		t.Fatalf("UI 默认值不对: %v", ui)
 	}
 	if err := st.UpdateUISettings(map[string]any{"nav_open": "blank", "theme": "ocean-breeze"}, "2026-12-27T10:00:00Z"); err != nil {

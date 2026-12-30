@@ -275,3 +275,55 @@ func TestThemeExtensionHooksAndNewThemes(t *testing.T) {
 		}
 	}
 }
+
+// 终端自动置底解锁后的空闲自动恢复：可配置秒数、按住滚动条/触摸期间暂停、输出不得重置倒计时。
+func TestAutoBottomIdleRestoreLogic(t *testing.T) {
+	read := func(name string) string {
+		b, err := fs.ReadFile(Static(), name)
+		if err != nil {
+			t.Fatalf("读取 %s 失败: %v", name, err)
+		}
+		return string(b)
+	}
+	dash := read("dashboard.js")
+	for _, want := range []string{
+		"auto_bottom_idle_seconds",
+		"AUTO_BOTTOM_IDLE_DEFAULT_SECONDS = 60",
+		"function scheduleAutoBottomIdle()",
+		"function noteAutoBottomUserActivity()",
+		"function endAutoBottomPointerHold()",
+		"autoBottomPointerHeld = true; clearAutoBottomIdle();",
+		"window.addEventListener(\"pointerup\", endAutoBottomPointerHold, true)",
+		"addEventListener(\"wheel\", function () { noteAutoBottomUserActivity(); }",
+	} {
+		if !strings.Contains(dash, want) {
+			t.Fatalf("dashboard.js 缺少空闲自动回底逻辑: %s", want)
+		}
+	}
+	if !strings.Contains(dash, "function noteAutoBottomUserActivity() {\n    if (!S.term || S.term.autoScroll) return;\n    scheduleAutoBottomIdle();\n  }") {
+		t.Fatal("noteAutoBottomUserActivity 只应在解锁状态重置倒计时")
+	}
+	core := read("core.js")
+	for _, want := range []string{
+		"auto_bottom_idle_seconds: \"终端空闲自动回底\"",
+		"auto_bottom_idle_seconds: 60",
+	} {
+		if !strings.Contains(core, want) {
+			t.Fatalf("core.js 缺少空闲自动回底界面偏好: %s", want)
+		}
+	}
+	cfg := read("pages_config_center.js")
+	for _, want := range []string{
+		"S.ui.auto_bottom_idle_seconds",
+		"auto_bottom_idle_seconds: nextIdle",
+		"idleSel = SB.select",
+	} {
+		if !strings.Contains(cfg, want) {
+			t.Fatalf("pages_config_center.js 缺少空闲自动回底配置控件: %s", want)
+		}
+	}
+	term := read("term.js")
+	if !strings.Contains(term, "FallbackTerminal.prototype.resumeAutoScroll") {
+		t.Fatal("term.js 缺少 fallback 自动回底恢复实现")
+	}
+}

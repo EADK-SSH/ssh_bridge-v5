@@ -1152,6 +1152,19 @@
     var navSeg = SB.segmented([
       { value: "same", label: t("nav_same") }, { value: "blank", label: t("nav_blank") }, { value: "browser", label: t("nav_browser") }
     ], S.ui.nav_open || "same", { ariaLabel: t("nav_open") });
+    var idleSec = parseInt(S.ui.auto_bottom_idle_seconds, 10);
+    if (!isFinite(idleSec) || idleSec < 0 || idleSec > 3600) idleSec = 60;
+    var idleOpts = [
+      { value: "0", label: t("auto_bottom_idle_off") },
+      { value: "15", label: t("auto_bottom_idle_15s") },
+      { value: "30", label: t("auto_bottom_idle_30s") },
+      { value: "60", label: t("auto_bottom_idle_1m") },
+      { value: "120", label: t("auto_bottom_idle_2m") },
+      { value: "300", label: t("auto_bottom_idle_5m") }
+    ];
+    if ([0, 15, 30, 60, 120, 300].indexOf(idleSec) < 0) idleOpts.push({ value: String(idleSec), label: idleSec + " " + L("秒", "s") });
+    var idleSel = SB.select(String(idleSec), idleOpts);
+    idleSel.setAttribute("aria-label", t("auto_bottom_idle_seconds"));
     var macroTa = SB.textarea(JSON.stringify(S.ui.macros || [], null, 2), { rows: 4, class: "mono", attrs: { placeholder: "[]" } });
     macroTa.setAttribute("aria-label", t("macros"));
 
@@ -1172,7 +1185,8 @@
         el("span", { class: "cfg-section-desc", text: L("子页面默认在哪里打开", "Where sub-pages open by default") })
       ]),
       el("div", { class: "cfg-grid cols-2" }, [
-        uiField(t("nav_open"), navSeg, L("影响菜单、通道菜单与快捷键入口", "Applies to menus, channel menus and shortcuts"))
+        uiField(t("nav_open"), navSeg, L("影响菜单、通道菜单与快捷键入口", "Applies to menus, channel menus and shortcuts")),
+        uiField(t("auto_bottom_idle_seconds"), idleSel, L("自动置底解锁后，若这段时间内没有拖动滚动条、滚轮或操作会话窗口，自动回到底部并恢复跟随；0 关闭", "When auto-bottom is unlocked, return to bottom and resume following after this much time without scrollbar, wheel or session-window interaction; 0 disables"))
       ])
     ]);
     var exampleText = "[{\"name\":\"查看版本\",\"text\":\"uname -a\\n\"}]";
@@ -1209,9 +1223,13 @@
         var origLang = S.ui.lang === "en" ? "en" : "zh-CN";
         var origNav = S.ui.nav_open || "same";
         var origDensity = S.ui.density || "comfortable";
+        var origIdle = parseInt(S.ui.auto_bottom_idle_seconds, 10);
+        if (!isFinite(origIdle)) origIdle = 60;
+        var nextIdle = parseInt(idleSel.value, 10);
+        if (!isFinite(nextIdle)) nextIdle = 60;
         var origMacros = JSON.stringify(S.ui.macros || []);
-        var next = { theme: themeSel.value, lang: langSel.value, nav_open: navSeg.getValue(), density: densitySeg.getValue(), macros: macros };
-        if (next.theme === origTheme && next.lang === origLang && next.nav_open === origNav && next.density === origDensity && JSON.stringify(macros) === origMacros) {
+        var next = { theme: themeSel.value, lang: langSel.value, nav_open: navSeg.getValue(), density: densitySeg.getValue(), auto_bottom_idle_seconds: nextIdle, macros: macros };
+        if (next.theme === origTheme && next.lang === origLang && next.nav_open === origNav && next.density === origDensity && nextIdle === origIdle && JSON.stringify(macros) === origMacros) {
           SB.toast(t("no_changes")); return;
         }
         return SB.api("/ui_settings", { method: "POST", body: next }).then(function (r) {

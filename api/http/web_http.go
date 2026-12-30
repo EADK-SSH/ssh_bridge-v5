@@ -11,6 +11,7 @@ import (
 	"html"
 	"io"
 	"io/fs"
+	"math"
 	"net/http"
 	"os"
 	"strings"
@@ -400,6 +401,14 @@ func (s *Server) handleUISettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		patch["density"] = sv
+	}
+	if v, exists := m["auto_bottom_idle_seconds"]; exists {
+		f, ok := v.(float64)
+		if !ok || math.IsNaN(f) || math.IsInf(f, 0) || math.Trunc(f) != f || f < 0 || f > 3600 {
+			WriteError(w, http.StatusBadRequest, "invalid auto_bottom_idle_seconds")
+			return
+		}
+		patch["auto_bottom_idle_seconds"] = int(f)
 	}
 	if v, exists := m["macros"]; exists {
 		clean, ok := cleanMacros(v)

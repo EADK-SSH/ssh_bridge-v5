@@ -622,12 +622,13 @@ func (s *Store) UISettingsPath() string { return filepath.Join(s.workDir, "ui_se
 // UISettings 读取界面偏好；文件不存在或损坏时返回默认值（theme=aurora, nav_open=same）。
 func (s *Store) UISettings() map[string]any {
 	out := map[string]any{
-		"theme":      "aurora",
-		"lang":       "zh-CN",
-		"nav_open":   "same",
-		"density":    "comfortable",
-		"macros":     []any{},
-		"updated_at": "",
+		"theme":                    "aurora",
+		"lang":                     "zh-CN",
+		"nav_open":                 "same",
+		"density":                  "comfortable",
+		"auto_bottom_idle_seconds": 60,
+		"macros":                   []any{},
+		"updated_at":               "",
 	}
 	raw, err := os.ReadFile(s.UISettingsPath())
 	if err != nil {

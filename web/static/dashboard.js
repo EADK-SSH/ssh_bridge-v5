@@ -16,6 +16,8 @@
   var boardLastIo = Object.create(null), lastAutoFollowAt = 0, lastUserActionAt = Date.now(), followPickAt = 0;
   var autoWatchStarted = false, activityBusy = false, activityBase = Object.create(null);
   var AUTO_FOLLOW_IDLE_MS = 15000, AUTO_FOLLOW_COOLDOWN_MS = 4000;
+  var autoBottomIdleTimer = 0, autoBottomUnlocked = false, autoBottomPointerHeld = false;
+  var AUTO_BOTTOM_IDLE_DEFAULT_SECONDS = 60;
 
   function chOf(name) { return SB.App.channelOf(name || S.current); }
   function isLink(ch) { return !!(ch && (ch.channel_type === "link" || ch.type === "ssh")); }
@@ -386,11 +388,51 @@
     var cur = S.term ? S.term.getCursor() : { row: 1, col: 1 };
     var n = $("sb-cursor"); if (n) n.textContent = cur.row + ":" + cur.col;
   }
+  function autoBottomIdleSeconds() {
+    var v = S.ui && S.ui.auto_bottom_idle_seconds;
+    v = (typeof v === "number") ? v : parseInt(v, 10);
+    if (!isFinite(v)) v = AUTO_BOTTOM_IDLE_DEFAULT_SECONDS;
+    return Math.max(0, Math.min(3600, Math.round(v)));
+  }
+  function clearAutoBottomIdle() {
+    if (autoBottomIdleTimer) { clearTimeout(autoBottomIdleTimer); autoBottomIdleTimer = 0; }
+  }
+  function scheduleAutoBottomIdle() {
+    clearAutoBottomIdle();
+    if (!S.term || S.term.autoScroll) return;
+    if (autoBottomPointerHeld) return;
+    var sec = autoBottomIdleSeconds();
+    if (!(sec > 0)) return;
+    autoBottomIdleTimer = setTimeout(function () {
+      autoBottomIdleTimer = 0;
+      if (!S.term || S.term.autoScroll) return;
+      if (autoBottomPointerHeld) return;
+      resumeAutoFollow();
+    }, sec * 1000);
+  }
+  function noteAutoBottomUserActivity() {
+    if (!S.term || S.term.autoScroll) return;
+    scheduleAutoBottomIdle();
+  }
+  function endAutoBottomPointerHold() {
+    if (!autoBottomPointerHeld) return;
+    autoBottomPointerHeld = false;
+    noteAutoBottomUserActivity();
+  }
   function updateAutoScroll(near) {
     if (ui.btnBottom) ui.btnBottom.classList.toggle("hidden", !!near);
+    if (near) {
+      autoBottomUnlocked = false;
+      clearAutoBottomIdle();
+    } else if (!autoBottomUnlocked || !autoBottomIdleTimer) {
+      autoBottomUnlocked = true;
+      scheduleAutoBottomIdle();
+    }
   }
   function resumeAutoFollow() {
     if (!S.term) return;
+    clearAutoBottomIdle();
+    autoBottomUnlocked = false;
     S.term.autoScroll = true;
     if (typeof S.term.resumeAutoScroll === "function") S.term.resumeAutoScroll();
     else S.term.scrollBottom();
@@ -465,6 +507,7 @@
   }
   function cleanup() {
     closeStream(); closeMore(); actionsSeq++; stopPauseTimer(); pauseUntil = 0;
+    clearAutoBottomIdle(); autoBottomUnlocked = false; autoBottomPointerHeld = false;
     if (fitRaf) { try { if (window.cancelAnimationFrame) window.cancelAnimationFrame(fitRaf); } catch (e) {} clearTimeout(fitRaf); fitRaf = 0; }
     if (resizeObs) { try { resizeObs.disconnect(); } catch (e) {} resizeObs = null; }
     if (window._sbResize) { try { window.removeEventListener("resize", window._sbResize); } catch (e) {} window._sbResize = null; }
@@ -692,6 +735,7 @@
   }
   function keydownHandler(ev) {
     if (!S.current || !S.term) return;
+    noteAutoBottomUserActivity();
     var ctrl = ev.ctrlKey, shift = ev.shiftKey, k = ev.key;
     // Ctrl+Shift+C / Ctrl+Shift+V 本地动作，任何终端都不发送字节
     if (ctrl && shift && (k === "C" || k === "c")) {
@@ -705,6 +749,13 @@
     // Shift+PgUp/PgDn 本地回滚一页
     if (shift && (k === "PageUp" || k === "PageDown")) {
       ev.preventDefault();
+      if (k === "PageUp" && S.term.isXterm) {
+        // 连续输出时先同步解锁，避免后台 xterm.write 回调/feed 在滚动事件前又把视口拉回底部。
+        try {
+          var vpUp = S.term._viewportEl;
+          if (vpUp && vpUp.scrollHeight - vpUp.clientHeight > 1 && typeof S.term._unlockForUserScroll === "function") S.term._unlockForUserScroll();
+        } catch (e) {}
+      }
       var page = Math.max(1, (S.term.rows || 24) - 1) * S.fontSize * 1.35;
       ui.wrap.scrollTop += (k === "PageUp" ? -page : page);
       if (S.term.isXterm) { try { S.term.term.scrollLines(k === "PageUp" ? -(S.term.rows - 1) : (S.term.rows - 1)); } catch (e) {} }
@@ -1971,6 +2022,14 @@
     ui.wrap.addEventListener("mousedown", function () { focusTerm(); });
     ui.wrap.addEventListener("click", function () { setTimeout(focusTerm, 0); });
     ui.wrap.addEventListener("contextmenu", showContextMenu);
+    // 用户操作会话窗口（滚轮、拖动滚动条/选中文本、触摸）会重置空闲自动回底倒计时；
+    // 按住鼠标/手指期间暂停倒计时，松手后重新计时。输出流本身不得重置该倒计时。
+    ui.wrap.addEventListener("wheel", function () { noteAutoBottomUserActivity(); }, { passive: true, capture: true });
+    ui.wrap.addEventListener("pointerdown", function () { autoBottomPointerHeld = true; clearAutoBottomIdle(); }, { passive: true, capture: true });
+    ui.wrap.addEventListener("mousedown", function () { autoBottomPointerHeld = true; clearAutoBottomIdle(); }, { passive: true, capture: true });
+    ui.wrap.addEventListener("touchstart", function () { autoBottomPointerHeld = true; clearAutoBottomIdle(); }, { passive: true, capture: true });
+    ui.wrap.addEventListener("touchend", endAutoBottomPointerHold, { passive: true, capture: true });
+    ui.wrap.addEventListener("touchcancel", endAutoBottomPointerHold, { passive: true, capture: true });
     ui.wrap.addEventListener("scroll", function () {
       if (S.term && !S.term.isXterm) {
         var near = ui.wrap.scrollHeight - ui.wrap.scrollTop - ui.wrap.clientHeight < 28;
@@ -2013,6 +2072,10 @@
     var r = ui.root; cleanup(); SB.App.renderPage();
   }
 
+  window.addEventListener("pointerup", endAutoBottomPointerHold, true);
+  window.addEventListener("mouseup", endAutoBottomPointerHold, true);
+  window.addEventListener("pointercancel", endAutoBottomPointerHold, true);
+  window.addEventListener("blur", function () { endAutoBottomPointerHold(); });
   document.addEventListener("click", function (ev) {
     if (!ui.moreMenu || ui.moreMenu.classList.contains("hidden")) return;
     if (ui.moreBtn && (ev.target === ui.moreBtn || ui.moreBtn.contains(ev.target))) return;
