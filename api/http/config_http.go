@@ -329,5 +329,5 @@ func (s *Server) handleReload(w http.ResponseWriter, r *http.Request) {
 
 // handleAPIHelp 实现 GET /api/help：与 /operations 同源的机器可读帮助 + 可复制示例。
 func (s *Server) handleAPIHelp(w http.ResponseWriter, r *http.Request) {
-	WriteJSON(w, http.StatusOK, help.Index(s.Operations(), s.opts.HostIP, s.opts.HTTPPort))
+	WriteJSON(w, http.StatusOK, help.Index(s.Operations(), s.effectiveHostIP(), s.opts.HTTPPort))
 }

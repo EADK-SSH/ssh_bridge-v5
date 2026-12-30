@@ -15,6 +15,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -92,10 +93,7 @@ func serve(workDir, host string, port int) error {
 		return fmt.Errorf("端口超出范围 1-65535: %d", port)
 	}
 	hostIPFn := func() string {
-		if ip := store.AgentNetHostIP(); ip != "" && net.ParseIP(ip) != nil {
-			return ip
-		}
-		return resolveHostIP()
+		return resolveHostIP(store.AgentNetHostIP(), store.AgentNetCIDR())
 	}
 	hostIP := hostIPFn()
 	inboundEnable, inboundPort := store.InboundSSH()
@@ -257,13 +255,61 @@ func resolveWorkDir(arg string) (string, error) {
 	return filepath.Dir(exe), nil
 }
 
-// resolveHostIP 返回本机对外 IPv4：首个处于 up 状态的非回环 IPv4；没有则回退 127.0.0.1。
-// （S-1 起会按 agent_net 配置的解析顺序替换，见设计文档 §11.9。）
-func resolveHostIP() string {
+// resolveHostIP 按设计文档 §11.9 的顺序解析对外 IPv4：
+// 配置 agent_net.host_ip → agent_net.cidr 内本机网卡 IP → 主路由/默认网卡 IP → 首个非回环 IPv4 → 127.0.0.1。
+func resolveHostIP(configured, cidr string) string {
+	return effectiveHostIP(configured, cidr, routedHostIP(), localIPv4s())
+}
+
+// effectiveHostIP 是可单测的纯解析函数；locals 为 up 状态非回环 IPv4（不含回环）。
+func effectiveHostIP(configured, cidr, routed string, locals []string) string {
+	valid := func(raw string) string {
+		raw = strings.TrimSpace(raw)
+		ip := net.ParseIP(raw)
+		if ip == nil || ip.To4() == nil {
+			return ""
+		}
+		v4 := ip.To4()
+		if v4.IsLoopback() || v4.IsUnspecified() {
+			return ""
+		}
+		return v4.String()
+	}
+	if ip := valid(configured); ip != "" {
+		return ip
+	}
+	if _, network, err := net.ParseCIDR(strings.TrimSpace(cidr)); err == nil {
+		for _, raw := range locals {
+			if v4 := valid(raw); v4 != "" && network.Contains(net.ParseIP(v4)) {
+				return v4
+			}
+		}
+	}
+	if ip := valid(routed); ip != "" {
+		return ip
+	}
+	for _, raw := range locals { // 优先非链路本地（169.254.0.0/16）
+		if v4 := valid(raw); v4 != "" {
+			if p := net.ParseIP(v4).To4(); p != nil && p[0] == 169 && p[1] == 254 {
+				continue
+			}
+			return v4
+		}
+	}
+	for _, raw := range locals {
+		if v4 := valid(raw); v4 != "" {
+			return v4
+		}
+	}
+	return "127.0.0.1"
+}
+
+func localIPv4s() []string {
 	ifaces, err := net.Interfaces()
 	if err != nil {
-		return "127.0.0.1"
+		return nil
 	}
+	out := []string{}
 	for _, ifc := range ifaces {
 		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 {
 			continue
@@ -278,9 +324,24 @@ func resolveHostIP() string {
 				continue
 			}
 			if v4 := ipNet.IP.To4(); v4 != nil && !v4.IsLoopback() {
-				return v4.String()
+				out = append(out, v4.String())
 			}
 		}
 	}
-	return "127.0.0.1"
+	return out
+}
+
+// routedHostIP 通过一次不发送数据的 UDP dial 获取默认路由源地址；离线或无默认路由时返回空串。
+func routedHostIP() string {
+	conn, err := net.DialTimeout("udp4", "8.8.8.8:80", 300*time.Millisecond)
+	if err != nil {
+		return ""
+	}
+	defer conn.Close()
+	if a, ok := conn.LocalAddr().(*net.UDPAddr); ok && a.IP != nil {
+		if v4 := a.IP.To4(); v4 != nil && !v4.IsLoopback() {
+			return v4.String()
+		}
+	}
+	return ""
 }

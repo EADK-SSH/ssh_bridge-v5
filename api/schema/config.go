@@ -398,6 +398,9 @@ func (s *Store) InboundSSHAuth(username string) (string, bool) {
 // AgentNetHostIP 返回 agent_net.host_ip（未配置为空串）。
 func (s *Store) AgentNetHostIP() string { return s.strIn("agent_net", "host_ip", "") }
 
+// AgentNetCIDR 返回 agent_net.cidr（用于对外 IP 解析顺序，见设计文档 §11.9）。
+func (s *Store) AgentNetCIDR() string { return s.strIn("agent_net", "cidr", "") }
+
 // ResolvedDirs 返回解析后的绝对工作目录与日志目录：
 // work_dir 为相对路径时相对运行期工作目录解析；log_dir 为空或相对时相对解析后的工作目录。
 func (s *Store) ResolvedDirs() (workDir, logDir string) {

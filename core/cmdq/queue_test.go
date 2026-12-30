@@ -3,6 +3,7 @@ package cmdq
 import (
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -157,39 +158,28 @@ func TestSpaceChanNotifiesOnConsume(t *testing.T) {
 }
 
 func TestConcurrentEnqueueNeverLostOrOverCap(t *testing.T) {
+	// 阶段一：无消费者时并发入队，容量 4096 只能接受 4096/8=512 条，其余必须被整次拒绝。
 	q := New(4096)
 	var wg sync.WaitGroup
-	accepted := make(chan int, 8)
+	var accepted atomic.Int64
 	for g := 0; g < 8; g++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			cnt := 0
 			for i := 0; i < 2000; i++ {
 				if err := q.TryEnqueue([]byte(fmt.Sprintf("%08d", i))); err == nil {
-					cnt++
+					accepted.Add(1)
 				}
 			}
-			accepted <- cnt
 		}()
 	}
-	done := make(chan struct{})
-	go func() { wg.Wait(); close(done) }()
-	go func() { // 模拟 TX 消费
-		buf := make([]byte, 64)
-		for {
-			select {
-			case <-done:
-				return
-			default:
-			}
-			if n := q.Peek(buf); n > 0 {
-				q.Consume(n)
-			}
-		}
-	}()
-	<-done
-	// 等待消费线程退出后再排空残留
+	wg.Wait()
+	if got := accepted.Load(); got != 512 {
+		t.Fatalf("saturated queue accepted=%d, want 512", got)
+	}
+	if q.Len() != 4096 || q.HighWater() != 4096 {
+		t.Fatalf("queue len=%d highwater=%d, want 4096", q.Len(), q.HighWater())
+	}
 	buf := make([]byte, 64)
 	for {
 		n := q.Peek(buf)
@@ -198,17 +188,59 @@ func TestConcurrentEnqueueNeverLostOrOverCap(t *testing.T) {
 		}
 		q.Consume(n)
 	}
-	total := 0
-	for i := 0; i < 8; i++ {
-		total += <-accepted
-	}
 	if q.Len() != 0 {
 		t.Fatalf("residual len=%d", q.Len())
 	}
-	if q.HighWater() > 4096 {
-		t.Fatalf("high water exceeded cap: %d", q.HighWater())
+
+	// 阶段二：并发生产+消费，入队成功字节数必须与最终消费字节数完全一致，且峰值不超容量。
+	q2 := New(4096)
+	accepted.Store(0)
+	var consumed atomic.Int64
+	done := make(chan struct{})
+	consumerDone := make(chan struct{})
+	go func() {
+		defer close(consumerDone)
+		for {
+			select {
+			case <-done:
+				return
+			default:
+			}
+			if n := q2.Peek(buf); n > 0 {
+				q2.Consume(n)
+				consumed.Add(int64(n))
+			}
+		}
+	}()
+	for g := 0; g < 8; g++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 2000; i++ {
+				if err := q2.TryEnqueue([]byte(fmt.Sprintf("%08d", i))); err == nil {
+					accepted.Add(1)
+				}
+			}
+		}()
 	}
-	if total == 0 || total >= 8*2000 {
-		t.Fatalf("expected some rejects, accepted=%d", total)
+	wg.Wait()
+	close(done)
+	<-consumerDone
+	for {
+		n := q2.Peek(buf)
+		if n == 0 {
+			break
+		}
+		q2.Consume(n)
+		consumed.Add(int64(n))
+	}
+	if q2.Len() != 0 {
+		t.Fatalf("residual len=%d", q2.Len())
+	}
+	if q2.HighWater() > 4096 {
+		t.Fatalf("high water exceeded cap: %d", q2.HighWater())
+	}
+	if got, want := consumed.Load(), accepted.Load()*8; got != want {
+		t.Fatalf("consumed bytes=%d, accepted bytes=%d", got, want)
 	}
 }

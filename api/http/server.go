@@ -490,16 +490,20 @@ type HealthInfo struct {
 	BridgeCount      int    `json:"bridge_count"`
 }
 
+func (s *Server) effectiveHostIP() string {
+	if s.opts.HostIPFn != nil {
+		return s.opts.HostIPFn()
+	}
+	return s.opts.HostIP
+}
+
 func (s *Server) healthInfo() HealthInfo {
 	expired := version.Expired(s.opts.Now())
 	inboundPort := s.opts.InboundSSHPort
 	if s.opts.Store != nil {
 		_, inboundPort = s.opts.Store.InboundSSH()
 	}
-	hostIP := s.opts.HostIP
-	if s.opts.HostIPFn != nil {
-		hostIP = s.opts.HostIPFn()
-	}
+	hostIP := s.effectiveHostIP()
 	return HealthInfo{
 		OK:               true,
 		Tool:             "ssh-bridge",
