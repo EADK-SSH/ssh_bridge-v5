@@ -292,7 +292,7 @@ func (s *Server) registerRoutes() {
 		"none", "", s.handleHealth)
 
 	// S-2 通道核心与串口控制（设计文档 §4.4.4、§4.2）
-	s.op("serial_ports", "GET", "/serial/ports", "枚举本机串口（裸数组 [{device, path}]）",
+	s.op("serial_ports", "GET", "/serial/ports", "枚举本机串口（裸数组 [{device, path}]；?status=1 附带 state=free/busy/unknown 与占用通道 channel）",
 		"bearer", "", s.handleSerialPorts)
 	s.op("serial_open", "POST", "/serial/open", "置 want_open=1 并打开串口（已开幂等），返回通道状态",
 		"bearer", "", s.handleSerialOpen)

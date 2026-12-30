@@ -972,25 +972,58 @@
     });
   }
   function openScanSerial() {
-    var bodyBox = el("div", { class: "form-box" }, [el("div", { class: "muted", text: t("loading") })]);
+    var bodyBox = el("div", { class: "serial-scan" });
+    var refreshBtn = el("button", { class: "btn small", type: "button", text: t("refresh"), onclick: function () { load(); } });
+    var listBox = el("div", { class: "serial-scan-list" }, [el("div", { class: "muted", text: t("loading") })]);
+    bodyBox.appendChild(el("div", { class: "serial-scan-head" }, [
+      el("div", { class: "serial-scan-hint", text: t("serial_scan_hint") }),
+      refreshBtn
+    ]));
+    bodyBox.appendChild(listBox);
     SB.openModal({ title: t("serial_ports_title"), body: bodyBox, hideOk: true, okText: t("close") });
-    SB.api("/serial/ports").then(function (r) {
-      SB.clear(bodyBox);
-      if (r.status !== 200 || !Array.isArray(r.data)) { bodyBox.appendChild(el("div", { class: "notice error", text: SB.jerr(r) })); return; }
-      if (!r.data.length) { bodyBox.appendChild(el("div", { class: "muted", text: t("no_serial_ports") })); return; }
-      bodyBox.appendChild(el("div", { class: "table-wrap" }, [el("table", { class: "table" }, [
-        el("thead", {}, [el("tr", {}, [el("th", { text: t("device") }), el("th", { text: "path" }), el("th", { text: t("actions") })])]),
-        el("tbody", {}, r.data.map(function (p) {
-          var dev = p.device || p.path || String(p);
-          return el("tr", {}, [el("td", { text: dev }), el("td", { text: p.path || "" }), el("td", {}, [
-            el("button", { class: "btn small", text: t("use_this"), onclick: function () {
-              var m = $("modal"); m.classList.add("hidden");
-              openAddChannelModal({ type: "board", device: p.path || p.device || dev, name: dev.replace(/[^A-Za-z0-9_-]/g, "_") });
-            } })
-          ])]);
-        }))
-      ])]));
-    });
+    function stateBadge(p) {
+      var st = p && p.state;
+      if (st !== "free" && st !== "busy" && st !== "unknown") st = "unknown";
+      var kids = [el("span", { class: "serial-state-dot" }), el("span", { text: t("serial_state_" + st) })];
+      if (st === "busy" && p.channel) kids.push(el("span", { class: "serial-state-owner", text: p.channel }));
+      return el("span", {
+        class: "serial-state " + st,
+        title: (st === "busy" && p.channel) ? t("serial_used_by", { name: p.channel }) : t("serial_state_" + st)
+      }, kids);
+    }
+    function load() {
+      refreshBtn.disabled = true;
+      SB.clear(listBox);
+      listBox.appendChild(el("div", { class: "muted", text: t("loading") }));
+      SB.api("/serial/ports?status=1").then(function (r) {
+        refreshBtn.disabled = false;
+        SB.clear(listBox);
+        if (r.status !== 200 || !Array.isArray(r.data)) { listBox.appendChild(el("div", { class: "notice error", text: SB.jerr(r) })); return; }
+        if (!r.data.length) { listBox.appendChild(el("div", { class: "muted", text: t("no_serial_ports") })); return; }
+        listBox.appendChild(el("div", { class: "table-wrap" }, [el("table", { class: "table serial-scan-table" }, [
+          el("thead", {}, [el("tr", {}, [el("th", { text: t("device") }), el("th", { text: "path" }), el("th", { text: t("serial_state") }), el("th", { text: t("actions") })])]),
+          el("tbody", {}, r.data.map(function (p) {
+            var dev = p.device || p.path || String(p);
+            return el("tr", { "data-state": p.state || "unknown" }, [
+              el("td", { text: dev }),
+              el("td", { class: "serial-scan-path", text: p.path || "" }),
+              el("td", {}, [stateBadge(p)]),
+              el("td", {}, [
+                el("button", { class: "btn small", type: "button", text: t("use_this"), onclick: function () {
+                  var m = $("modal"); m.classList.add("hidden");
+                  openAddChannelModal({ type: "board", device: p.path || p.device || dev, name: dev.replace(/[^A-Za-z0-9_-]/g, "_") });
+                } })
+              ])
+            ]);
+          }))
+        ])]));
+      }, function () {
+        refreshBtn.disabled = false;
+        SB.clear(listBox);
+        listBox.appendChild(el("div", { class: "notice error", text: t("error") }));
+      });
+    }
+    load();
   }
 
   // ---------- File / keys / edit actions ----------

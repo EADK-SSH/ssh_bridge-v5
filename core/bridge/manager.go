@@ -3,6 +3,7 @@ package bridge
 import (
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -254,6 +255,101 @@ func (m *Manager) SerialPorts() []common.PortInfo {
 		return []common.PortInfo{}
 	}
 	return ports
+}
+
+// SerialPortsWithStatus 枚举本机串口并附加占用状态（/serial/ports?status=1）。
+// 先识别当前实例已打开的串口通道（state=busy, channel=通道名），再由平台可选探测能力
+// 检查其他进程占用；平台不支持或无法判断时 state=unknown，不猜测为空闲。
+func (m *Manager) SerialPortsWithStatus() []common.PortInfo {
+	ports := m.SerialPorts()
+	if len(ports) == 0 {
+		return ports
+	}
+	owners := m.openSerialOwners()
+	prober, canProbe := m.provider.(common.SerialPortProbeProvider)
+	var probes map[string]string
+	if canProbe {
+		devices := make([]string, 0, len(ports))
+		for _, p := range ports {
+			devices = append(devices, p.Device)
+		}
+		probes = prober.ProbePorts(devices)
+	}
+	for i := range ports {
+		p := &ports[i]
+		owner := owners[m.serialPathKey(p.Path)]
+		if owner == "" {
+			owner = owners[m.serialPathKey(p.Device)]
+		}
+		if owner != "" {
+			p.State = common.PortStateBusy
+			p.Channel = owner
+			continue
+		}
+		p.Channel = ""
+		if !canProbe {
+			p.State = common.PortStateUnknown
+			continue
+		}
+		st := probes[p.Device]
+		if st != common.PortStateFree && st != common.PortStateBusy && st != common.PortStateUnknown {
+			st = common.PortStateUnknown
+		}
+		p.State = st
+	}
+	return ports
+}
+
+// openSerialOwners 返回当前实例中已实际打开串口句柄的设备键 → 通道名。
+func (m *Manager) openSerialOwners() map[string]string {
+	m.mu.Lock()
+	list := make([]*SerialChannel, 0, len(m.channels))
+	for _, ch := range m.channels {
+		list = append(list, ch)
+	}
+	m.mu.Unlock()
+	sort.Slice(list, func(i, j int) bool { return list[i].name < list[j].name })
+	owners := map[string]string{}
+	for _, ch := range list {
+		if ch == nil {
+			continue
+		}
+		dev, open := ch.openSerialDevice()
+		if !open {
+			continue
+		}
+		key := m.serialPathKey(dev)
+		if key == "" {
+			continue
+		}
+		if _, exists := owners[key]; !exists {
+			owners[key] = ch.name
+		}
+	}
+	return owners
+}
+
+// serialPathKey 把同一串口的不同写法归一为同一比较键：
+// Windows 去掉 \\.\、\\?\、\Device\ 前缀并忽略大小写/末尾冒号；Linux 解析符号链接后清理路径。
+func (m *Manager) serialPathKey(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return ""
+	}
+	if m.osName == "windows" || strings.ContainsAny(s, `\`) {
+		l := strings.ToLower(s)
+		for _, pre := range []string{`\\.\`, `\\?\`, `\device\`} {
+			if strings.HasPrefix(l, pre) {
+				l = strings.TrimPrefix(l, pre)
+				break
+			}
+		}
+		return strings.TrimSuffix(l, ":")
+	}
+	if resolved, err := filepath.EvalSymlinks(s); err == nil {
+		s = resolved
+	}
+	return filepath.Clean(s)
 }
 
 // EpochOf 返回通道名当前世代号（诊断/测试用）；不存在返回 0。

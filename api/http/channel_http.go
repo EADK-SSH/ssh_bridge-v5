@@ -238,12 +238,19 @@ func (s *Server) persistLinkFields(w http.ResponseWriter, name string, fields ma
 }
 
 // handleSerialPorts 实现 GET /serial/ports：裸数组 [{device, path}]。
+// 带 ?status=1 时额外附带 state（free/busy/unknown）与占用通道 channel，用于 Web 侧栏串口扫描标注占用/空闲；
+// 默认请求保持原 {device, path} 字段契约不变（state/channel 为 omitempty）。
 func (s *Server) handleSerialPorts(w http.ResponseWriter, r *http.Request) {
 	if s.opts.Bridge == nil {
 		WriteError(w, http.StatusNotImplemented, "not implemented")
 		return
 	}
-	ports := s.opts.Bridge.SerialPorts()
+	var ports []common.PortInfo
+	if v := strings.TrimSpace(r.URL.Query().Get("status")); v == "1" || strings.EqualFold(v, "true") {
+		ports = s.opts.Bridge.SerialPortsWithStatus()
+	} else {
+		ports = s.opts.Bridge.SerialPorts()
+	}
 	if ports == nil {
 		ports = []common.PortInfo{}
 	}

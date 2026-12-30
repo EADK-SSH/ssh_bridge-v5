@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -505,6 +506,124 @@ func (p *linuxProvider) EnumPorts() []common.PortInfo {
 		}
 		path := "/dev/" + name
 		out = append(out, common.PortInfo{Device: path, Path: path})
+	}
+	return out
+}
+
+// linuxPortKey 归一化 /dev 设备路径（解析 by-id 等符号链接后比较）。
+func linuxPortKey(p string) string {
+	p = strings.TrimSpace(p)
+	if p == "" {
+		return ""
+	}
+	if resolved, err := filepath.EvalSymlinks(p); err == nil {
+		p = resolved
+	}
+	return filepath.Clean(p)
+}
+
+func allDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// linuxOpenProbe 仅在 /proc 访问不完整（无权限读取其他进程 fd）时作为兜底：
+// 尝试只读打开并加非阻塞排他 flock；遇到 TIOCEXCL 的进程会让 open 返回 EBUSY / flock EWOULDBLOCK。
+func linuxOpenProbe(path string) string {
+	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_NOCTTY|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		if err == syscall.EBUSY {
+			return common.PortStateBusy
+		}
+		return common.PortStateUnknown
+	}
+	defer syscall.Close(fd)
+	if err := syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		if err == syscall.EWOULDBLOCK || err == syscall.EAGAIN {
+			return common.PortStateBusy
+		}
+		return common.PortStateUnknown
+	}
+	_ = syscall.Flock(fd, syscall.LOCK_UN)
+	return common.PortStateFree
+}
+
+// ProbePorts 探测 Linux 串口占用状态（供 GET /serial/ports?status=1）。
+// 默认只扫描 /proc/<pid>/fd 的符号链接，不打开端口、不改变线态，也不受 TIOCEXCL 限制；
+// 当前实例自身已打开的通道会由 Manager 先识别为 busy 并带 channel 名。
+// 若 /proc 中存在无权读取的进程 fd，则对未发现占用的端口用 linuxOpenProbe 兜底，仍无法判断时返回 unknown。
+func (p *linuxProvider) ProbePorts(paths []string) map[string]string {
+	out := make(map[string]string, len(paths))
+	if len(paths) == 0 {
+		return out
+	}
+	keys := make(map[string][]string, len(paths))
+	for _, path := range paths {
+		k := linuxPortKey(path)
+		if k == "" {
+			out[path] = common.PortStateUnknown
+			continue
+		}
+		keys[k] = append(keys[k], path)
+		out[path] = common.PortStateUnknown
+	}
+	busy := map[string]bool{}
+	denied := false
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		denied = true
+	} else {
+		for _, e := range entries {
+			if !e.IsDir() || !allDigits(e.Name()) {
+				continue
+			}
+			fdDir := filepath.Join("/proc", e.Name(), "fd")
+			fds, err := os.ReadDir(fdDir)
+			if err != nil {
+				if os.IsPermission(err) {
+					denied = true
+				}
+				continue
+			}
+			for _, fd := range fds {
+				target, err := os.Readlink(filepath.Join(fdDir, fd.Name()))
+				if err != nil {
+					if os.IsPermission(err) {
+						denied = true
+					}
+					continue
+				}
+				if !strings.HasPrefix(target, "/dev/") {
+					continue
+				}
+				k := linuxPortKey(target)
+				if _, wanted := keys[k]; wanted {
+					busy[k] = true
+				}
+			}
+		}
+	}
+	for k, wantedPaths := range keys {
+		state := common.PortStateFree
+		if busy[k] {
+			state = common.PortStateBusy
+		} else if denied {
+			// /proc 读取不完整时用只读打开/flock 兜底；不同端口分别探测，避免权限不足误报空闲。
+			for _, path := range wantedPaths {
+				out[path] = linuxOpenProbe(path)
+			}
+			continue
+		}
+		for _, path := range wantedPaths {
+			out[path] = state
+		}
 	}
 	return out
 }

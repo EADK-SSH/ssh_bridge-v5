@@ -543,3 +543,35 @@ func (p *windowsProvider) EnumPorts() []common.PortInfo {
 	}
 	return out
 }
+
+// ProbePorts 探测 Windows 串口占用状态（供 GET /serial/ports?status=1）。
+// 用 dwDesiredAccess=0、dwShareMode=0 的 CreateFileW 仅打开设备对象后立刻关闭：
+// 不读 DCB、不改波特率/帧格式、不拉 DTR/RTS；已占用端口会返回共享冲突/拒绝访问（5、32、170），
+// 不存在或暂时不可访问返回 unknown，避免把系统错误误报成空闲。
+func (p *windowsProvider) ProbePorts(devices []string) map[string]string {
+	out := make(map[string]string, len(devices))
+	for _, dev := range devices {
+		dev = strings.TrimSpace(dev)
+		if dev == "" {
+			continue
+		}
+		name, err := syscall.UTF16PtrFromString(devicePath(dev))
+		if err != nil {
+			out[dev] = common.PortStateUnknown
+			continue
+		}
+		h, _, e := procCreateFileW.Call(uintptr(unsafe.Pointer(name)), 0, 0, 0, openExisting, 0, 0)
+		if h == invalidHandle {
+			switch e {
+			case syscall.Errno(5), syscall.Errno(32), syscall.Errno(170):
+				out[dev] = common.PortStateBusy
+			default:
+				out[dev] = common.PortStateUnknown
+			}
+			continue
+		}
+		_ = syscall.CloseHandle(syscall.Handle(h))
+		out[dev] = common.PortStateFree
+	}
+	return out
+}

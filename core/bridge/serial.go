@@ -251,6 +251,21 @@ func (c *SerialChannel) currentPort() common.SerialPort {
 	return c.st.port
 }
 
+// openSerialDevice 返回串口通道当前已打开的物理设备；未打开或 Link 返回 false。
+func (c *SerialChannel) openSerialDevice() (string, bool) {
+	spec := c.specSnapshot()
+	if spec.IsLink {
+		return "", false
+	}
+	c.stateMu.Lock()
+	open := c.st.port != nil && !c.st.closed
+	c.stateMu.Unlock()
+	if !open {
+		return "", false
+	}
+	return spec.Device, true
+}
+
 // Name 返回通道名。
 func (c *SerialChannel) Name() string { return c.name }
 

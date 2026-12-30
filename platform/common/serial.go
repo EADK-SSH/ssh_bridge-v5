@@ -51,10 +51,23 @@ type SerialParams struct {
 	RTS bool
 }
 
+// 串口占用探测状态（GET /serial/ports?status=1 的 state 字段）。
+const (
+	PortStateFree    = "free"
+	PortStateBusy    = "busy"
+	PortStateUnknown = "unknown"
+)
+
 // PortInfo 是 /serial/ports 的枚举项（设计文档 §4.4.4）。
+//
+// 默认枚举仅输出 device/path；带 ?status=1 时追加 state（free/busy/unknown），
+// 若占用者是当前实例的串口通道，再追加 channel（通道名）。State/Channel 用 omitempty
+// 保持默认 /serial/ports 的 {device, path} 兼容契约不变。
 type PortInfo struct {
-	Device string `json:"device"`
-	Path   string `json:"path"`
+	Device  string `json:"device"`
+	Path    string `json:"path"`
+	State   string `json:"state,omitempty"`
+	Channel string `json:"channel,omitempty"`
 }
 
 // ModemLines 是调制解调器输入线状态（只读快照）。
@@ -104,4 +117,11 @@ type SerialProvider interface {
 	Open(p SerialParams) (SerialPort, error)
 	// EnumPorts 枚举本机存在的串口。
 	EnumPorts() []PortInfo
+}
+
+// SerialPortProbeProvider 是平台可选能力：探测枚举出的串口当前是否被占用。
+// ProbePorts 接收 EnumPorts 返回的 device 值列表，返回 device → free/busy/unknown；
+// 探测必须只读、尽量不改变串口参数与线态。平台不支持时由 Manager 标记 unknown。
+type SerialPortProbeProvider interface {
+	ProbePorts(devices []string) map[string]string
 }
