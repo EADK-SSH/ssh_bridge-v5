@@ -2,7 +2,7 @@
 
 统一串口 / SSH 通道管理服务。单进程、纯 Go、零外部运行时依赖、便携目录（复制整目录即可运行）。
 
-> **本期范围**：不实现 Windows 桌面 IDE 与 UI Bridge（对应设计文档 §5 的 `desktop/`、`ui_bridge` 相关内容）；其余功能（HTTP/WebSocket API、Web UI、串口通道、SSH Link、入站 SSH 网关、TFTP/NFS/Share/TCP 转发/Tunnel 等外围服务、自升级、过期机制）全部实现。
+> **本期范围**：不实现 Windows 桌面 IDE 与 UI Bridge；Windows 侧只提供 `desktop/` 轻量托盘启动器（启动打开 Web 主页、托盘驻留、托盘菜单仅「打开主页 / 打开 Agent 接口 / 开机自启 / 退出」）。其余功能（HTTP/WebSocket API、Web UI、串口通道、SSH Link、入站 SSH 网关、TFTP/NFS/Share/TCP 转发/Tunnel 等外围服务、自升级、过期机制）全部实现。
 
 ## 目录结构（源码仓库只放源码与归档文档）
 
@@ -14,6 +14,7 @@ ssh-bridge-v5/
   api/                      HTTP 接口层（http、schema、help）与 Web 资源（web/）
   peripheral/               外围服务（tftp、nfs、share、tcp_forward、tunnel、discovery、xfer、update）
   platform/                 平台契约（common）与实现（windows / linux）
+  desktop/                  Windows 轻量托盘启动器（非 IDE；仅主页/Agent 接口/开机自启/退出）
   build/                    build.bat / build.sh / Makefile
   tools/checkstatic/        Linux 产物纯静态 ELF 硬检查
   tests/                    集成测试（Python 标准库 + tests/remote.py 远程实机脚本）

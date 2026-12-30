@@ -59,7 +59,7 @@ if errorlevel 1 goto :fail
 if errorlevel 1 goto :fail
 set "GOOS="
 set "GOARCH="
-rem ---- Windows 原生桌面端（MinGW Win32 C++/C，全静态链接）----
+rem ---- Windows 托盘启动器（MinGW Win32 单文件 C++，全静态链接）----
 set "MINGW=C:\msys64\mingw64"
 if defined SBV5_MINGW set "MINGW=%SBV5_MINGW%"
 set "MINGW_MAKE=%MINGW%\bin\mingw32-make.exe"
@@ -72,9 +72,7 @@ set "SHX=C:/msys64/usr/bin/sh.exe"
 if not exist "%SHX%" set "SHX=sh"
 if exist "%OUT%\.desktop-build\desktop_version.h" del /q "%OUT%\.desktop-build\desktop_version.h"
 set "OUT_FWD=%OUT:\=/%"
-echo [build] windows desktop %VER%
-"%GOEXE%" run .\tools\genschema
-if errorlevel 1 goto :fail
+echo [build] windows desktop tray %VER%
 "%MINGW_MAKE%" -C desktop -j2 SHELL=%SHX% OUTDIR=%OUT_FWD% SB_DESKTOP_VERSION=%VER%
 if errorlevel 1 goto :fail
 set "STAGE=%OUT%\.stage-win"

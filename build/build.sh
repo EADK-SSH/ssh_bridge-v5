@@ -38,7 +38,7 @@ build_win() {
   GOOS=windows GOARCH="$ARCH" "$GO" build -trimpath -ldflags "$LDFLAGS" -o "$OUT/ssh_bridge_updater.exe" ./cmd/ssh_bridge_updater
   GOOS=windows GOARCH="$ARCH" "$GO" build -trimpath -ldflags "$LDFLAGS" -o "$OUT/eadk-tunnel.exe" ./cmd/eadk-tunnel
   GOOS=windows GOARCH="$ARCH" "$GO" build -trimpath -ldflags "$LDFLAGS" -o "$OUT/eadk-nfsd.exe" ./cmd/eadk-nfsd
-  # Windows 原生桌面端（MinGW Win32，全静态）；Windows 发布 zip 必须包含同版本 ssh_bridge_desktop.exe。
+  # Windows 托盘启动器（MinGW Win32 单文件 C++，全静态）；Windows 发布 zip 必须包含同版本 ssh_bridge_desktop.exe。
   MINGW="${MINGW:-C:/msys64/mingw64}"
   if [ -x "$MINGW/bin/mingw32-make.exe" ]; then
     DESK_MAKE="$MINGW/bin/mingw32-make.exe"
@@ -58,8 +58,7 @@ build_win() {
   OUT_MAKE="$OUT"
   if command -v cygpath >/dev/null 2>&1; then OUT_MAKE="$(cygpath -m "$OUT")"; fi
   rm -f "$OUT/.desktop-build/desktop_version.h"
-  echo "[build] windows desktop $VER"
-  "$GO" run ./tools/genschema
+  echo "[build] windows desktop tray $VER"
   "$DESK_MAKE" -C desktop -j2 SHELL="$DESK_SHELL" OUTDIR="$OUT_MAKE" SB_DESKTOP_VERSION="$VER" \
     MINGW="$MINGW"
   STAGE="$OUT/.stage-windows-$ALABEL"
