@@ -16,5 +16,8 @@ curl -s -X POST -H 'Content-Type: application/json' -d '{"enable":true,"export_a
 板端（以 `/nfs/status` 的 `mount_hint` 为准）：  
 `mount -t nfs -o nolock,vers=3,tcp 192.168.137.1:/share /mnt/share`
 
+若板端 `mount` 报 `bad option; ... mount.<type> helper program`（例如 QSemOS 无 `/sbin/mount.nfs`），改用 busybox 内置 NFS 挂载（TL3588/QSemOS 实测通过）：  
+`mkdir -p /mnt/share && busybox mount -t nfs -o vers=3,tcp,nolock 192.168.137.1:/share /mnt/share`
+
 - Windows：内嵌 WinNFSd  
 - Linux：内核 `nfs-server` + `/share` bind；若 `tftpd-hpa` 占 UDP 69，开 TFTP 时会停掉它  

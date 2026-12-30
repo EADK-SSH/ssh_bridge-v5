@@ -412,6 +412,9 @@ NFS 监听全网卡，导出的就是工具 **{{SHARE_ROOT}} 根**。Agent（外
 注：挂载同一个导出（板端用板可达的桥 IP，Agent 端用外网 IP；两端命令相同，不重复列）
 mount -t nfs -o nolock,vers=3,tcp <桥可达IP>:/share /mnt
 
+注：若板端 mount 报 `bad option; ... mount.<type> helper program`（如 QSemOS 没有 /sbin/mount.nfs），改用 busybox 内置 NFS 挂载（TL3588/QSemOS 实测通过）
+mkdir -p /mnt && busybox mount -t nfs -o vers=3,tcp,nolock <桥可达IP>:/share /mnt
+
 ### 6.2 HTTP → share
 
 注意：上传、`/tftp/mkdir`、`/tftp/rename`、`/tftp/delete` 都要求 `tftp.allow_write=true`，否则 403 `{"error":"write not allowed"}`（先用 `GET /tftp/config` 查看，必要时 `POST /tftp/config` 传 `{"allow_write":true}`；该接口只改给出的字段）。`GET /tftp/files?path=<板名>` 若目录尚不存在返回 404，先 `/tftp/mkdir` 建目录（或开启 `create_board_dirs`）。

@@ -842,6 +842,7 @@ func (s *Server) nfsSetattr(args []byte) ([]byte, uint32) {
 	rel, ok := s.relOfHandle(fh)
 	if !ok {
 		e.u32(10001)
+		encodeWCC(e, nil, nil)
 		return e.b, rpcSuccess
 	}
 	pre := s.attrOrNil(rel)
@@ -876,20 +877,24 @@ func (s *Server) nfsLookup(args []byte) ([]byte, uint32) {
 	dirRel, ok := s.relOfHandle(fh)
 	if !ok {
 		e.u32(10001)
+		encodePostAttr(e, nil)
 		return e.b, rpcSuccess
 	}
 	if err := s.checkDir(dirRel); err != nil {
 		e.u32(statusFromErr(err))
+		encodePostAttr(e, s.attrOrNil(dirRel))
 		return e.b, rpcSuccess
 	}
 	child, err := s.childRel(dirRel, name)
 	if err != nil {
 		e.u32(statusFromErr(err))
+		encodePostAttr(e, s.attrOrNil(dirRel))
 		return e.b, rpcSuccess
 	}
 	attr, err := s.makeAttr(child)
 	if err != nil {
 		e.u32(statusFromErr(err))
+		encodePostAttr(e, s.attrOrNil(dirRel))
 		return e.b, rpcSuccess
 	}
 	e.u32(nfs3OK)
@@ -913,11 +918,13 @@ func (s *Server) nfsAccess(args []byte) ([]byte, uint32) {
 	rel, ok := s.relOfHandle(fh)
 	if !ok {
 		e.u32(10001)
+		encodePostAttr(e, nil)
 		return e.b, rpcSuccess
 	}
 	attr, err := s.makeAttr(rel)
 	if err != nil {
 		e.u32(statusFromErr(err))
+		encodePostAttr(e, s.attrOrNil(rel))
 		return e.b, rpcSuccess
 	}
 	e.u32(nfs3OK)
@@ -936,21 +943,25 @@ func (s *Server) nfsReadlink(args []byte) ([]byte, uint32) {
 	rel, ok := s.relOfHandle(fh)
 	if !ok {
 		e.u32(10001)
+		encodePostAttr(e, nil)
 		return e.b, rpcSuccess
 	}
 	abs := s.rawAbs(rel)
 	info, err := os.Lstat(abs)
 	if err != nil {
 		e.u32(statusFromErr(err))
+		encodePostAttr(e, s.attrOrNil(rel))
 		return e.b, rpcSuccess
 	}
 	if info.Mode()&os.ModeSymlink == 0 {
 		e.u32(nfs3Inval)
+		encodePostAttr(e, s.attrOrNil(rel))
 		return e.b, rpcSuccess
 	}
 	target, err := os.Readlink(abs)
 	if err != nil {
 		e.u32(statusFromErr(err))
+		encodePostAttr(e, s.attrOrNil(rel))
 		return e.b, rpcSuccess
 	}
 	e.u32(nfs3OK)
@@ -977,22 +988,26 @@ func (s *Server) nfsRead(args []byte) ([]byte, uint32) {
 	rel, ok := s.relOfHandle(fh)
 	if !ok {
 		e.u32(10001)
+		encodePostAttr(e, nil)
 		return e.b, rpcSuccess
 	}
 	abs, err := s.safeExisting(rel)
 	if err != nil {
 		e.u32(statusFromErr(err))
+		encodePostAttr(e, s.attrOrNil(rel))
 		return e.b, rpcSuccess
 	}
 	f, err := os.Open(abs)
 	if err != nil {
 		e.u32(statusFromErr(err))
+		encodePostAttr(e, s.attrOrNil(rel))
 		return e.b, rpcSuccess
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err == nil && info.IsDir() {
 		e.u32(nfs3IsDir)
+		encodePostAttr(e, s.attrOrNil(rel))
 		return e.b, rpcSuccess
 	}
 	if count > 1<<20 {
@@ -1002,6 +1017,7 @@ func (s *Server) nfsRead(args []byte) ([]byte, uint32) {
 	n, rerr := f.ReadAt(buf, int64(offset))
 	if rerr != nil && !errors.Is(rerr, io.EOF) {
 		e.u32(statusFromErr(rerr))
+		encodePostAttr(e, s.attrOrNil(rel))
 		return e.b, rpcSuccess
 	}
 	attr := s.attrOrNil(rel)
@@ -1037,6 +1053,7 @@ func (s *Server) nfsWrite(args []byte) ([]byte, uint32) {
 	rel, ok := s.relOfHandle(fh)
 	if !ok {
 		e.u32(10001)
+		encodeWCC(e, nil, nil)
 		return e.b, rpcSuccess
 	}
 	pre := s.attrOrNil(rel)
@@ -1153,6 +1170,7 @@ func (s *Server) nfsCreate(args []byte) ([]byte, uint32) {
 	dirRel, ok := s.relOfHandle(fh)
 	if !ok {
 		e.u32(10001)
+		encodeWCC(e, nil, nil)
 		return e.b, rpcSuccess
 	}
 	child, err := s.createFile(dirRel, name, sa, exclusive, how)
@@ -1162,6 +1180,7 @@ func (s *Server) nfsCreate(args []byte) ([]byte, uint32) {
 		return e.b, rpcSuccess
 	}
 	e.u32(nfs3OK)
+	e.bool(true) // post_op_fh3.handle_follows
 	e.opaque(s.handleFor(child))
 	encodePostAttr(e, s.attrOrNil(child))
 	encodeWCC(e, nil, s.attrOrNil(dirRel))
@@ -1182,6 +1201,7 @@ func (s *Server) nfsMkdir(args []byte) ([]byte, uint32) {
 	dirRel, ok := s.relOfHandle(fh)
 	if !ok {
 		e.u32(10001)
+		encodeWCC(e, nil, nil)
 		return e.b, rpcSuccess
 	}
 	if err := s.checkDir(dirRel); err != nil {
@@ -1212,6 +1232,7 @@ func (s *Server) nfsMkdir(args []byte) ([]byte, uint32) {
 	}
 	_ = chownPath(abs, s.cfg.UID, s.cfg.GID)
 	e.u32(nfs3OK)
+	e.bool(true) // post_op_fh3.handle_follows
 	e.opaque(s.handleFor(child))
 	encodePostAttr(e, s.attrOrNil(child))
 	encodeWCC(e, nil, s.attrOrNil(dirRel))
@@ -1228,6 +1249,7 @@ func (s *Server) nfsRemove(args []byte, rmdir bool) ([]byte, uint32) {
 	dirRel, ok := s.relOfHandle(fh)
 	if !ok {
 		e.u32(10001)
+		encodeWCC(e, nil, nil)
 		return e.b, rpcSuccess
 	}
 	if err := s.checkDir(dirRel); err != nil {
@@ -1287,11 +1309,15 @@ func (s *Server) nfsRename(args []byte) ([]byte, uint32) {
 	fromDir, ok := s.relOfHandle(fromFH)
 	if !ok {
 		e.u32(10001)
+		encodeWCC(e, nil, nil)
+		encodeWCC(e, nil, nil)
 		return e.b, rpcSuccess
 	}
 	toDir, ok := s.relOfHandle(toFH)
 	if !ok {
 		e.u32(10001)
+		encodeWCC(e, nil, nil)
+		encodeWCC(e, nil, nil)
 		return e.b, rpcSuccess
 	}
 	if err := s.checkDir(fromDir); err != nil {
@@ -1379,30 +1405,36 @@ func (s *Server) nfsReaddir(args []byte, plus bool) ([]byte, uint32) {
 	rel, ok := s.relOfHandle(fh)
 	if !ok {
 		e.u32(10001)
+		encodePostAttr(e, nil)
 		return e.b, rpcSuccess
 	}
 	dirAbs, err := s.safeExisting(rel)
 	if err != nil {
 		e.u32(statusFromErr(err))
+		encodePostAttr(e, s.attrOrNil(rel))
 		return e.b, rpcSuccess
 	}
 	st, err := os.Stat(dirAbs)
 	if err != nil {
 		e.u32(statusFromErr(err))
+		encodePostAttr(e, s.attrOrNil(rel))
 		return e.b, rpcSuccess
 	}
 	if !st.IsDir() {
 		e.u32(nfs3NotDir)
+		encodePostAttr(e, s.attrOrNil(rel))
 		return e.b, rpcSuccess
 	}
 	ents, err := os.ReadDir(dirAbs)
 	if err != nil {
 		e.u32(statusFromErr(err))
+		encodePostAttr(e, s.attrOrNil(rel))
 		return e.b, rpcSuccess
 	}
 	sort.Slice(ents, func(i, j int) bool { return ents[i].Name() < ents[j].Name() })
 	if cookie > uint64(len(ents)) {
 		e.u32(nfs3BadCookie)
+		encodePostAttr(e, s.attrOrNil(rel))
 		return e.b, rpcSuccess
 	}
 	attr := s.attrOrNil(rel)
@@ -1456,6 +1488,7 @@ func (s *Server) nfsReaddir(args []byte, plus bool) ([]byte, uint32) {
 		if plus {
 			encodePostAttr(e, cattrs)
 			eh := s.handleFor(child)
+			e.bool(true) // post_op_fh3.handle_follows
 			e.opaque(eh)
 		}
 		sent++
@@ -1475,10 +1508,12 @@ func (s *Server) nfsFsstat(args []byte) ([]byte, uint32) {
 	rel, ok := s.relOfHandle(fh)
 	if !ok {
 		e.u32(10001)
+		encodePostAttr(e, nil)
 		return e.b, rpcSuccess
 	}
 	if _, err := s.safeExisting(rel); err != nil {
 		e.u32(statusFromErr(err))
+		encodePostAttr(e, s.attrOrNil(rel))
 		return e.b, rpcSuccess
 	}
 	total, free, avail := diskSpace(s.rootAbs)
@@ -1504,10 +1539,12 @@ func (s *Server) nfsFsinfo(args []byte) ([]byte, uint32) {
 	rel, ok := s.relOfHandle(fh)
 	if !ok {
 		e.u32(10001)
+		encodePostAttr(e, nil)
 		return e.b, rpcSuccess
 	}
 	if _, err := s.safeExisting(rel); err != nil {
 		e.u32(statusFromErr(err))
+		encodePostAttr(e, s.attrOrNil(rel))
 		return e.b, rpcSuccess
 	}
 	e.u32(nfs3OK)
@@ -1536,10 +1573,12 @@ func (s *Server) nfsPathconf(args []byte) ([]byte, uint32) {
 	rel, ok := s.relOfHandle(fh)
 	if !ok {
 		e.u32(10001)
+		encodePostAttr(e, nil)
 		return e.b, rpcSuccess
 	}
 	if _, err := s.safeExisting(rel); err != nil {
 		e.u32(statusFromErr(err))
+		encodePostAttr(e, s.attrOrNil(rel))
 		return e.b, rpcSuccess
 	}
 	e.u32(nfs3OK)
@@ -1569,6 +1608,7 @@ func (s *Server) nfsCommit(args []byte) ([]byte, uint32) {
 	rel, ok := s.relOfHandle(fh)
 	if !ok {
 		e.u32(10001)
+		encodeWCC(e, nil, nil)
 		return e.b, rpcSuccess
 	}
 	abs, err := s.safeExisting(rel)

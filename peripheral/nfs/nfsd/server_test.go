@@ -118,6 +118,13 @@ func lookup(t *testing.T, s *Server, dirFH []byte, name string) (uint32, []byte,
 	d := &xdrDec{b: rep.body}
 	st, _ := d.u32()
 	if st != nfs3OK {
+		hasAttr, _, err := postAttr(d)
+		if err != nil || !hasAttr {
+			t.Fatalf("lookup %q fail status=%d missing post_op_attr err=%v", name, st, err)
+		}
+		if d.off != len(d.b) {
+			t.Fatalf("lookup %q fail status=%d trailing bytes=%d", name, st, len(d.b)-d.off)
+		}
 		return st, nil, fattr3{}
 	}
 	fh, err := d.opaque()
@@ -225,6 +232,9 @@ func TestNFSV3Flow(t *testing.T) {
 	if st, _ := cd.u32(); st != 0 {
 		t.Fatalf("create status %d", st)
 	}
+	if hasFH, err := cd.bool(); err != nil || !hasFH {
+		t.Fatalf("create post_op_fh3 present=%v err=%v", hasFH, err)
+	}
 	newFH, _ := cd.opaque()
 	if _, _, err := postAttr(cd); err != nil {
 		t.Fatal(err)
@@ -272,6 +282,9 @@ func TestNFSV3Flow(t *testing.T) {
 	md := &xdrDec{b: mr.body}
 	if st, _ := md.u32(); st != 0 {
 		t.Fatalf("mkdir status %d", st)
+	}
+	if hasFH, err := md.bool(); err != nil || !hasFH {
+		t.Fatalf("mkdir post_op_fh3 present=%v err=%v", hasFH, err)
 	}
 	d1FH, _ := md.opaque()
 	if _, _, err := postAttr(md); err != nil {
@@ -346,6 +359,59 @@ func TestNFSV3Flow(t *testing.T) {
 	}
 	if len(names) != 4 || !eofDir {
 		t.Fatalf("readdir names=%v eof=%v", names, eofDir)
+	}
+
+	// READDIRPLUS root: each entry must include post_op_attr and post_op_fh3.
+	dpE := &xdrEnc{}
+	dpE.opaque(root)
+	dpE.u64(0)
+	dpE.fixed(make([]byte, 8))
+	dpE.u32(4096)
+	dpE.u32(4096)
+	drp := rpcCall(t, srv, 20, progNFS, 3, 17, dpE.b)
+	dpd := &xdrDec{b: drp.body}
+	if st, _ := dpd.u32(); st != 0 {
+		t.Fatalf("readdirplus status %d", st)
+	}
+	if _, _, err := postAttr(dpd); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dpd.fixed(8); err != nil {
+		t.Fatal(err)
+	}
+	var plusNames []string
+	for {
+		more, err := dpd.bool()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !more {
+			break
+		}
+		if _, err := dpd.u64(); err != nil {
+			t.Fatal(err)
+		}
+		name, err := dpd.str()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := dpd.u64(); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := postAttr(dpd); err != nil {
+			t.Fatal(err)
+		}
+		hasFH, err := dpd.bool()
+		if err != nil || !hasFH {
+			t.Fatalf("readdirplus %q post_op_fh3 present=%v err=%v", name, hasFH, err)
+		}
+		if _, err := dpd.opaque(); err != nil {
+			t.Fatal(err)
+		}
+		plusNames = append(plusNames, name)
+	}
+	if plusEOF, _ := dpd.bool(); !plusEOF || len(plusNames) != 4 {
+		t.Fatalf("readdirplus names=%v eof=%v", plusNames, plusEOF)
 	}
 
 	// REMOVE new.txt then lookup NOENT
