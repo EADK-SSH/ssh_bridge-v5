@@ -367,7 +367,9 @@ func (s *Store) InboundSSH() (bool, int) {
 }
 
 // InboundSSHAuth 按入站 SSH 认证规则返回用户名（通道名）是否存在及有效密码：
-// 通道 password（SSH Link 兼容 target_password）→ default.password → 空则免密。
+// 通道自己的非空 password → default.password → 空则免密。
+// 串口 boards.<name>.password 与 SSH Link ssh.<name>.password 语义一致；
+// SSH Link 的 target_password 只用于出站登录，不参与入站认证。
 func (s *Store) InboundSSHAuth(username string) (string, bool) {
 	if username == "" {
 		return "", false
@@ -381,27 +383,20 @@ func (s *Store) InboundSSHAuth(username string) (string, bool) {
 		return v
 	}
 	m, _ := snap["boards"].(map[string]any)
-	if e, ok := m[username].(map[string]any); ok {
-		pw := str(e, "password")
-		if pw == "" {
-			def, _ := snap["default"].(map[string]any)
-			pw = str(def, "password")
-		}
-		return pw, true
+	e, ok := m[username].(map[string]any)
+	if !ok {
+		m, _ = snap["ssh"].(map[string]any)
+		e, ok = m[username].(map[string]any)
 	}
-	m, _ = snap["ssh"].(map[string]any)
-	if e, ok := m[username].(map[string]any); ok {
-		pw := str(e, "target_password")
-		if pw == "" {
-			pw = str(e, "password")
-		}
-		if pw == "" {
-			def, _ := snap["default"].(map[string]any)
-			pw = str(def, "password")
-		}
-		return pw, true
+	if !ok {
+		return "", false
 	}
-	return "", false
+	pw := str(e, "password")
+	if pw == "" {
+		def, _ := snap["default"].(map[string]any)
+		pw = str(def, "password")
+	}
+	return pw, true
 }
 
 // AgentNetHostIP 返回 agent_net.host_ip（未配置为空串）。

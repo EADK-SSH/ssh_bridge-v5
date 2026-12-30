@@ -340,10 +340,13 @@ func TestNormalizePow2AndSSHAliases(t *testing.T) {
 	sub(t, root, "default")["buffer_size"] = 100000
 	pushBoard(root, "SER_A", map[string]any{"buffer_size": 70000})
 	pushSSH(root, "LINK_A", map[string]any{
-		"host": "10.0.0.9", "username": "u1", "password": "p1", "port": 2222, "buffer_size": 90000,
+		"host": "10.0.0.9", "username": "u1", "password": "inbound-p1", "port": 2222, "buffer_size": 90000,
 	})
 	pushSSH(root, "LINK_B", map[string]any{
 		"host": "1.1.1.1", "target_host": "2.2.2.2", "port": 2222, "target_port": 2022, "username": "alias", "target_username": "canon",
+	})
+	pushSSH(root, "LINK_C", map[string]any{
+		"target_host": "10.0.0.10", "target_password": "outbound-p2", "password": "inbound-p3",
 	})
 	Normalize(root, testEnv())
 	if sub(t, root, "default")["buffer_size"] != 131072 {
@@ -355,8 +358,14 @@ func TestNormalizePow2AndSSHAliases(t *testing.T) {
 	}
 	sshSec := sub(t, root, "ssh")
 	la := sshSec["LINK_A"].(map[string]any)
-	if la["target_host"] != "10.0.0.9" || la["target_username"] != "u1" || la["target_password"] != "p1" || la["target_port"] != 2222 {
+	if la["target_host"] != "10.0.0.9" || la["target_username"] != "u1" || la["target_port"] != 2222 {
 		t.Fatalf("别名未同步到 target_*: %v", la)
+	}
+	if la["password"] != "inbound-p1" {
+		t.Fatalf("ssh.password 应保留为独立入站密码: %v", la)
+	}
+	if _, has := la["target_password"]; has {
+		t.Fatalf("ssh.password 不应再同步为 target_password: %v", la)
 	}
 	if la["buffer_size"] != 131072 {
 		t.Fatalf("ssh.LINK_A.buffer_size 应向上取整为 131072，实际 %v", la["buffer_size"])
@@ -364,6 +373,10 @@ func TestNormalizePow2AndSSHAliases(t *testing.T) {
 	lb := sshSec["LINK_B"].(map[string]any)
 	if lb["target_host"] != "2.2.2.2" || lb["host"] != "2.2.2.2" || lb["target_port"] != 2022 || lb["port"] != 2022 || lb["target_username"] != "canon" || lb["username"] != "canon" {
 		t.Fatalf("target_* 应优先并回写别名: %v", lb)
+	}
+	lc := sshSec["LINK_C"].(map[string]any)
+	if lc["target_password"] != "outbound-p2" || lc["password"] != "inbound-p3" {
+		t.Fatalf("出站 target_password 与入站 password 应保持独立: %v", lc)
 	}
 }
 

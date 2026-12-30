@@ -537,8 +537,8 @@ func Normalize(root map[string]any, env Env) {
 			}
 		}
 	}
-	// 兼容别名同步：host→target_host、username→target_username、password→target_password、
-	// port/remote_port/ssh_port→target_port（§9.4.3）。
+	// 兼容别名同步：host→target_host、username→target_username、port/remote_port/ssh_port→target_port。
+	// ssh.<name>.password 是独立的入站 SSH 密码，不再作为 target_password 的别名。
 	if ssh, ok := asMap(root["ssh"]); ok {
 		for _, name := range sortedKeys(ssh) {
 			entry, ok := asMap(ssh[name])
@@ -581,6 +581,5 @@ func syncSSHAliases(entry map[string]any) {
 	}
 	syncAlias("target_host", "host")
 	syncAlias("target_username", "username")
-	syncAlias("target_password", "password")
 	syncAlias("target_port", "port", "remote_port", "ssh_port")
 }

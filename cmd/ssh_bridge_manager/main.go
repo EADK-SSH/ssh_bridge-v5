@@ -189,7 +189,7 @@ func serve(workDir, host string, port int) error {
 		inSrv = inbound.New(inbound.Options{
 			ListenAddr: net.JoinHostPort("0.0.0.0", strconv.Itoa(inboundPort)),
 			Auth:       store.InboundSSHAuth,
-			Channel:    mgr.SerialChannel,
+			Channel:    mgr.AnyChannel,
 			OnEvent: func(e inbound.Event) {
 				s := e.Remote
 				evRing.Add(events.Event{Kind: "session", Op: e.Op, Channel: events.StrPtr(e.Channel), Actor: events.Actor{Type: "human", Remote: &s}, OK: true, Detail: e.Detail})

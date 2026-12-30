@@ -28,7 +28,7 @@
 
   var DEFAULT_SECRET_PATTERNS = [
     "default.password", "web.token", "agent.token", "tunnel.token", "tunnel.dashboard_password",
-    "boards.*.password", "boards.*.target_password", "ssh.*.target_password"
+    "boards.*.password", "boards.*.target_password", "ssh.*.target_password", "ssh.*.password"
   ];
   function secretPatternsFor(schema) {
     var out = DEFAULT_SECRET_PATTERNS.slice();
@@ -97,8 +97,8 @@
         ["timestamp", "buffer_size", "log_enabled", "log_dir", "port", "buttons", "actions", "relay_actions"])
     ],
     ssh: [
-      sec("连接与登录", "Connection & login", "目标地址、账号密码与启用状态", "Target address, credentials and state",
-        ["name", "enable", "discoverable", "target_host", "target_port", "target_username", "target_password"]),
+      sec("连接与登录", "Connection & login", "目标地址、出站凭据、独立入站密码与启用状态", "Target address, outbound credentials, per-link inbound password and state",
+        ["name", "enable", "discoverable", "target_host", "target_port", "target_username", "target_password", "password"]),
       sec("终端、日志与兼容", "Terminal, logs & compatibility", "终端尺寸、超时/心跳、日志、快捷按钮与旧版兼容端口", "Terminal size, timeouts, logs, quick buttons and legacy port",
         ["term", "width", "height", "connect_timeout", "keepalive", "buffer_size", "log_enabled", "log_dir", "timestamp", "buttons", "inbound_port"])
     ],
@@ -153,8 +153,8 @@
     "default.log_dir": F("日志目录，留空用「工作目录/logs」", "Log directory; empty uses work_dir/logs", "logs"),
     "default.buffer_size": F("内存中每通道保留的最近日志量", "Recent log size kept per channel in memory", "1048576"),
     "default.log_enabled": F("默认把通道输出写入磁盘日志", "Write output to disk logs by default unless a channel overrides", ""),
-    "default.username": F("默认用户名，用于登录探测与入站 SSH", "Default username for login probing and inbound SSH", "root"),
-    "default.password": F("默认密码；留空则免密", "Default password; empty means passwordless inbound SSH", ""),
+    "default.username": F("登录探测的默认用户名；共享入站 SSH 的用户名固定填通道名", "Default username for login probing; shared inbound SSH username is always the channel name", "root"),
+    "default.password": F("共享入站 SSH 全局密码；通道未设独立密码时继承，留空且通道也未设则免密", "Global password for shared inbound SSH; inherited when a channel has no own password; empty everywhere means passwordless", ""),
     "default.login_credentials": F("登录账号候选 JSON 数组，每项含 username 与 password，按顺序尝试", "Login candidates (JSON array) with username and password, tried in order", "[{\"username\":\"root\",\"password\":\"\"}]"),
     "default.auto_discover_serial": F("发现新串口时提示新增通道", "Prompt to add a channel when a new serial port appears", ""),
     "default.auto_follow_active": F("空闲时跟随有新输出的通道", "Switch to a channel with new output while idle", ""),
@@ -258,8 +258,8 @@
     "boards.line_ending": F("发送文本时追加的行尾符", "Line ending appended to text commands", ""),
     "boards.encoding": F("日志与终端的字符编码", "Text encoding for logs and terminal display", ""),
     "boards.auto_open": F("启动时自动打开该串口", "Open this serial port automatically on startup", ""),
-    "boards.username": F("入站 SSH 用户名，也是登录候选", "Inbound SSH username (also a board login candidate)", ""),
-    "boards.password": F("入站密码；留空用默认密码", "Inbound SSH password; empty falls back to the default password", ""),
+    "boards.username": F("仅在板端用户名为空时作为登录候选；共享入站 SSH 用户名固定为通道名", "Used as login candidate only when target_username is empty; shared inbound SSH username is the channel name", ""),
+    "boards.password": F("该板独享的入站 SSH 密码；留空继承默认密码，默认也为空则免密", "Per-board inbound SSH password; empty inherits the default password, and both empty means passwordless", ""),
     "boards.target_username": F("自动登录/探测时的板端用户名", "Board-side username used for auto login and probing", ""),
     "boards.target_password": F("自动登录/探测时的板端密码", "Board-side password used for auto login and probing", ""),
     "boards.buffer_size": F("内存中保留的最近日志量", "Recent log size kept for this channel in memory", "1048576"),
@@ -277,7 +277,8 @@
     "ssh.target_host": F("远端 SSH 地址（IP/域名）", "Remote SSH server address (IP or domain)", "172.16.22.8"),
     "ssh.target_port": F("远端 SSH 端口，通常 22", "Remote SSH port, usually 22", "22"),
     "ssh.target_username": F("远端登录用户名", "Remote login username", "root"),
-    "ssh.target_password": F("远端登录密码", "Remote login password", ""),
+    "ssh.target_password": F("登录远端 SSH 的密码；不影响入站 SSH 认证", "Password for outbound SSH login; does not affect inbound SSH authentication", ""),
+    "ssh.password": F("该 Link 通道独享的入站 SSH 密码；留空继承默认密码，默认也为空则免密", "Per-link inbound SSH password; empty inherits the default password, and both empty means passwordless", ""),
     "ssh.term": F("TERM 环境变量，通常 xterm", "Remote terminal type (TERM), usually xterm", "xterm"),
     "ssh.width": F("终端列数（20–500）", "Remote PTY columns (20–500), default 80", "80"),
     "ssh.height": F("终端行数（5–300）", "Remote PTY rows (5–300), default 24", "24"),
@@ -333,7 +334,7 @@
     "boards.discoverable": { zh: "可发现", en: "Discoverable" },
     "boards.serial_device": { zh: "串口设备", en: "Serial device" },
     "boards.buffer_size": { zh: "日志环大小", en: "Log ring size" },
-    "boards.username": { zh: "入站用户名", en: "Inbound username" },
+    "boards.username": { zh: "兼容用户名", en: "Compat username" },
     "boards.password": { zh: "入站密码", en: "Inbound password" },
     "boards.target_username": { zh: "板端用户名", en: "Board username" },
     "boards.target_password": { zh: "板端密码", en: "Board password" },
@@ -342,6 +343,8 @@
     "boards.relay_actions": { zh: "旧版继电器动作（JSON）", en: "Legacy relay actions (JSON)" },
     "boards.port": { zh: "兼容端口", en: "Compat port" },
     "ssh.name": { zh: "Link 名称", en: "Link name" },
+    "ssh.target_password": { zh: "目标密码", en: "Target password" },
+    "ssh.password": { zh: "入站密码", en: "Inbound password" },
     "ssh.width": { zh: "终端列数", en: "Terminal columns" },
     "ssh.height": { zh: "终端行数", en: "Terminal rows" },
     "ssh.buttons": { zh: "快捷按钮（JSON）", en: "Quick buttons (JSON)" },
@@ -365,7 +368,7 @@
     map_inbound_ssh: "Map inbound SSH", inbound_ssh_remote_port: "Inbound SSH remote port", proxy_name: "Proxy name",
     exe_path: "Tunnel client path", relay_channels: "Relay channels", io_inverted: "IO inverted",
     post_write_delay_ms: "Post-write delay", polarity_inverted: "Polarity inverted", name: "Name",
-    target_host: "Target host", target_username: "Target username", target_password: "Target password",
+    target_host: "Target host", target_username: "Target username", target_password: "Target password", password: "Inbound password",
     term: "Terminal type", width: "PTY width", height: "PTY height", buttons: "Buttons", actions: "Legacy actions",
     relay_actions: "Legacy relay actions", inbound_port: "Inbound compat port", linux_port: "Linux serial path",
     windows_port: "Windows serial port", pause_seconds: "Pause Agent countdown"

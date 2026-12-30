@@ -379,7 +379,8 @@ func helpAccessTable(env helpEnv) string {
 	fmt.Fprintf(&b, "| TFTP | %s · 端口 `%d` · 绑定 `%s` · 根 `%s` | 板侧 `serverip=%s`；Agent 用 `%s:%d` |\n", helpBool(env.TFTPEnable), env.TFTPPort, env.TFTPBind, env.ShareRoot, env.ServerIP, env.AgentIP, env.TFTPPort)
 	fmt.Fprintf(&b, "| NFS | %s · 导出 `%s` | 与 TFTP/Share 同根目录 `%s` |\n", helpBool(env.NFSEnable), env.NFSExport, env.ShareRoot)
 	fmt.Fprintf(&b, "| HTTP share | `http://%s:%d/share/` | 与 TFTP/NFS 同一目录树；也支持 `/tftp/files` 列表 |\n", env.AgentIP, env.HTTPPort)
-	fmt.Fprintf(&b, "| 共享入站 SSH 网关 | 端口 `%d` | `ssh -p %d <通道名>@<桥 IP>`；独立于出站 SSH Link |\n", env.InboundPort, env.InboundPort)
+	fmt.Fprintf(&b, "| 共享入站 SSH 网关 | 端口 `%d` | `ssh -p %d <通道名>@<桥 IP>`；用户名固定为通道名，独立于出站 SSH Link |\n", env.InboundPort, env.InboundPort)
+	b.WriteString("| 入站 SSH 认证 | 用户名 = 通道名 | 密码优先级：通道自己的 `password`（SSH Link 也是 `password`，不是 `target_password`）→ 全局 `default.password` → 都为空则免密 |\n")
 	fmt.Fprintf(&b, "| TCP 转发 | %s · `port_base=%d` · `target_port=%d` · 网段 `%s` | 映射公式见 §4.3 |\n", helpBool(env.TCPEnable), env.TCPBase, env.TCPTarget, env.TCPCIDR)
 	return b.String()
 }
