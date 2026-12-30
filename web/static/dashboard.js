@@ -389,6 +389,14 @@
   function updateAutoScroll(near) {
     if (ui.btnBottom) ui.btnBottom.classList.toggle("hidden", !!near);
   }
+  function resumeAutoFollow() {
+    if (!S.term) return;
+    S.term.autoScroll = true;
+    if (typeof S.term.resumeAutoScroll === "function") S.term.resumeAutoScroll();
+    else S.term.scrollBottom();
+    updateAutoScroll(true);
+    if (ui.wrap) ui.wrap.scrollTop = ui.wrap.scrollHeight;
+  }
   function currentEncoding() {
     var ch = chOf();
     return (ch && ch.encoding) || "utf-8";
@@ -440,7 +448,7 @@
       resetTermDecoder();
       S.term.reset();
       return feedChunked(r.bytes || new Uint8Array(0), seq, true).then(function () {
-        if (seq === loadSeq) { updateStatusBar(); updateCursor(); S.term.scrollBottom(); S.term.autoScroll = true; updateAutoScroll(true); }
+        if (seq === loadSeq) { updateStatusBar(); updateCursor(); resumeAutoFollow(); }
       });
     });
   }
@@ -597,8 +605,7 @@
       var norm = txt.replace(/\r\n/g, "\r").replace(/\n/g, "\r");
       var out = (S.term && S.term.bracketedPaste) ? "\x1b[200~" + norm + "\x1b[201~" : norm;
       feedLineBuf(S.current, out);
-      S.term && (S.term.autoScroll = true);
-      S.term && S.term.scrollBottom();
+      resumeAutoFollow();
       for (var i = 0; i < out.length; ) {
         var end = Math.min(i + 65536, out.length);
         if (end < out.length) {
@@ -671,7 +678,7 @@
     if (isDeviceAutoResponse(data)) return;
     feedLineBuf(S.current, data);
     noteUserAction(); noteBoardIo(S.current);
-    if (S.term) { S.term.autoScroll = true; }
+    resumeAutoFollow();
     // 本地回显默认关闭；开启后仅对单个可打印码点本地写屏，远端回显仍为准。
     if (S.localEcho && S.term && typeof data === "string") {
       var cps = Array.from(data);
@@ -692,9 +699,9 @@
       var sel = (window.getSelection && window.getSelection().toString()) || (S.term.copyText && S.term.copyText()) || "";
       if (sel) SB.copyText(sel); else SB.copyText("", ""); return;
     }
-    if (ctrl && shift && (k === "V" || k === "v")) { ev.preventDefault(); ev.stopPropagation(); pasteFromClipboard(); return; }
+    if (ctrl && shift && (k === "V" || k === "v")) { ev.preventDefault(); ev.stopPropagation(); resumeAutoFollow(); pasteFromClipboard(); return; }
     // Ctrl+V（无 Shift）是终端引号下一字符 0x16，不触发浏览器粘贴（xterm 由自定义键拦截）
-    if (ctrl && !shift && (k === "V" || k === "v")) { ev.preventDefault(); ev.stopPropagation(); sendBytes(new Uint8Array([0x16])); return; }
+    if (ctrl && !shift && (k === "V" || k === "v")) { ev.preventDefault(); ev.stopPropagation(); resumeAutoFollow(); sendBytes(new Uint8Array([0x16])); return; }
     // Shift+PgUp/PgDn 本地回滚一页
     if (shift && (k === "PageUp" || k === "PageDown")) {
       ev.preventDefault();
@@ -703,13 +710,15 @@
       if (S.term.isXterm) { try { S.term.term.scrollLines(k === "PageUp" ? -(S.term.rows - 1) : (S.term.rows - 1)); } catch (e) {} }
       return;
     }
-    if (S.term.isXterm) return; // xterm 自身发送其余键
+    if (S.term.isXterm) { resumeAutoFollow(); return; } // xterm 自身发送其余键
     var bytes = SB.Term.keyEventToBytes(ev, S.term);
     if (bytes) {
       ev.preventDefault();
-      if (S.term) { S.term.autoScroll = true; S.term.scrollBottom(); }
+      resumeAutoFollow();
       feedLineBuf(S.current, new TextDecoder().decode(new Uint8Array(bytes)));
       sendBytes(new Uint8Array(bytes));
+    } else {
+      resumeAutoFollow();
     }
   }
   function pasteHandler(ev) {
@@ -744,7 +753,7 @@
     S.term.setMode(oldMode);
     S.term.feed(raw, true, true);
     setTermSizes();
-    S.term.scrollBottom();
+    resumeAutoFollow();
     scheduleTermFit();
   }
   function applyTermTheme() {
@@ -1161,6 +1170,7 @@
             st.uncertain = true;
             lineBufByChannel[S.current] = st;
             updateSyncSizeButton();
+            resumeAutoFollow();
             SB.toast(t("keys_sent"));
             return;
           }
@@ -1924,7 +1934,7 @@
     ui.moreMenu = moreMenu;
 
     ui.wrap = el("div", { id: "term-wrap", class: "term-wrap", tabindex: "0", title: t("term_wrap_title") }, [el("pre", { class: "term serial" })]);
-    ui.btnBottom = el("button", { class: "btn small bottom-btn hidden", type: "button", text: "↓ " + t("bottom"), onclick: function () { if (S.term) { S.term.autoScroll = true; S.term.scrollBottom(); updateAutoScroll(true); ui.wrap.scrollTop = ui.wrap.scrollHeight; } } });
+    ui.btnBottom = el("button", { class: "btn small bottom-btn hidden", type: "button", text: "↓ " + t("bottom"), onclick: function () { resumeAutoFollow(); } });
     ui.wrap.appendChild(ui.btnBottom);
 
     var quickBox = el("div", { id: "quick-controls", class: "dash-quick" });

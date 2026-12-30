@@ -312,6 +312,11 @@
     this.raf = setTimeout(function () { self.raf = 0; self.render(); }, 16);
   };
   FallbackTerminal.prototype.scrollBottom = function () { this.host.scrollTop = this.host.scrollHeight; };
+  FallbackTerminal.prototype.resumeAutoScroll = function () {
+    this.autoScroll = true;
+    this.scrollBottom();
+    if (this.onScroll) this.onScroll(true);
+  };
   FallbackTerminal.prototype.getCursor = function () { return { row: this.row + 1, col: this.col + 1 }; };
   FallbackTerminal.prototype.focus = function () { try { this.host.focus(); } catch (e) {} };
   FallbackTerminal.prototype.find = function (q) {
@@ -427,7 +432,11 @@
     this.cols = opts.cols || 80; this.rows = opts.rows || 24;
     this.fontSize = opts.fontSize || 14; this.mode = opts.mode || "raw";
     this.autoScroll = true; this.rawBuf = ""; this.onScroll = opts.onScroll || null; this.onCursor = opts.onCursor || null;
-    this._resizing = false; this._stickUntil = 0;
+    this._resizing = false; this._stickUntil = 0; this._disposed = false;
+    this._viewportEl = null; this._viewportBoundEl = null;
+    this._viewportScrollBound = null; this._viewportWheelBound = null;
+    this._viewportPointerDownBound = null; this._viewportPointerUpBound = null; this._viewportTouchBound = null;
+    this._pointerOnScrollbar = false; this._pointerHitBottom = false; this._pointerUpTimer = 0; this._syncingBuffer = false;
     var pre = host.querySelector(".term"); if (pre) pre.style.display = "none";
     var box = document.createElement("div"); box.className = "xterm-host"; host.appendChild(box);
     this.box = box;
@@ -440,6 +449,10 @@
     var self = this;
     this.term.open(box);
     this.term.resize(this.cols, this.rows);
+    // 旧版 xterm 的滚轮/滚动条滚动走 Viewport._handleScroll（suppressScrollEvent=true），
+    // 不会触发公开的 term.onScroll；必须直接监听 .xterm-viewport 的原生 scroll 事件，
+    // 才能在用户主动上拉时及时解锁自动置底。
+    this._bindViewportEvents();
     this._rafOk = false; this._forceRefresh = false; this._refreshTimer = 0;
     try {
       requestAnimationFrame(function () { self._rafOk = true; });
@@ -451,12 +464,9 @@
       if (self.opts.onInput) self.opts.onInput(data);
     });
     this.scrollDisp = this.term.onScroll(function () {
-      if (self._resizing) return;
-      if (self._stickUntil && Date.now() <= self._stickUntil) { self.autoScroll = true; return; }
-      var b = self.term.buffer.active;
-      var near = !b || b.viewportY >= b.baseY;
-      self.autoScroll = near;
-      if (self.onScroll) self.onScroll(near);
+      if (self._resizing || self._syncingBuffer) return;
+      if (self._stickUntil && Date.now() <= self._stickUntil) return;
+      self._syncScrollState();
     });
     if (this.term.onCursorMove) {
       this.cursorDisp = this.term.onCursorMove(function () { if (self.onCursor) self.onCursor(self.getCursor()); });
@@ -468,6 +478,225 @@
       var cut = this.rawBuf.indexOf("\n", this.rawBuf.length - RAW_LIMIT);
       this.rawBuf = this.rawBuf.slice(cut >= 0 ? cut + 1 : this.rawBuf.length - RAW_LIMIT);
     }
+  };
+  XtermAdapter.prototype._domNearBottom = function () {
+    var vp = this._viewportEl;
+    if (!vp) return true;
+    return (vp.scrollHeight - vp.scrollTop - vp.clientHeight) < 2;
+  };
+  XtermAdapter.prototype._unbindViewportEvents = function () {
+    var vp = this._viewportBoundEl;
+    if (!vp) return;
+    if (this._viewportScrollBound) vp.removeEventListener("scroll", this._viewportScrollBound);
+    if (this._viewportWheelBound) vp.removeEventListener("wheel", this._viewportWheelBound);
+    if (this._viewportPointerDownBound) {
+      vp.removeEventListener("pointerdown", this._viewportPointerDownBound);
+      vp.removeEventListener("mousedown", this._viewportPointerDownBound);
+    }
+    if (this._viewportTouchBound) vp.removeEventListener("touchstart", this._viewportTouchBound);
+    if (this._viewportPointerUpBound) {
+      window.removeEventListener("pointerup", this._viewportPointerUpBound, true);
+      window.removeEventListener("mouseup", this._viewportPointerUpBound, true);
+      window.removeEventListener("pointercancel", this._viewportPointerUpBound, true);
+    }
+    this._viewportBoundEl = null;
+  };
+  XtermAdapter.prototype._bindViewportEvents = function () {
+    if (this._disposed) return;
+    if (!this._viewportEl) this._viewportEl = this.box ? this.box.querySelector(".xterm-viewport") : null;
+    var vp = this._viewportEl;
+    if (!vp || this._viewportBoundEl === vp) return;
+    if (this._viewportBoundEl) this._unbindViewportEvents();
+    this._viewportBoundEl = vp;
+    var self = this;
+    if (!this._viewportScrollBound) {
+      this._viewportScrollBound = function () { self._handleViewportScroll(); };
+      this._viewportWheelBound = function (e) { self._handleViewportWheel(e); };
+      this._viewportPointerDownBound = function (e) { self._handleViewportPointerDown(e); };
+      this._viewportPointerUpBound = function () { self._handleViewportPointerUp(); };
+      this._viewportTouchBound = function () {
+        self._stickUntil = 0;
+        var tvp = self._viewportEl;
+        if (tvp && tvp.scrollHeight - tvp.clientHeight > 1) self._unlockForUserScroll();
+      };
+    }
+    vp.addEventListener("scroll", this._viewportScrollBound, { passive: true });
+    vp.addEventListener("wheel", this._viewportWheelBound, { passive: true });
+    vp.addEventListener("pointerdown", this._viewportPointerDownBound, { passive: true });
+    vp.addEventListener("mousedown", this._viewportPointerDownBound, { passive: true });
+    vp.addEventListener("touchstart", this._viewportTouchBound, { passive: true });
+    window.addEventListener("pointerup", this._viewportPointerUpBound, true);
+    window.addEventListener("mouseup", this._viewportPointerUpBound, true);
+    window.addEventListener("pointercancel", this._viewportPointerUpBound, true);
+  };
+  XtermAdapter.prototype._handleViewportWheel = function (e) {
+    this._stickUntil = 0;
+    if (e && e.deltaY < 0) {
+      var vp = this._viewportEl;
+      if (vp && vp.scrollHeight - vp.clientHeight > 1) this._unlockForUserScroll();
+    }
+  };
+  // 拖动原生滚动条期间暂停 xterm 自己的 viewport 同步：旧版 xterm 每次输出/滚动都会在 rAF 里
+  // 把 scrollTop 写回 ydisp*rowHeight，这在持续输出时会把正在拖动的原生滚动条“抢回去/打断”。
+  // 拖动期间改由 _reconcileBufferWithDom 跟随 DOM scrollTop 更新 buffer，松手后恢复并立即同步。
+  XtermAdapter.prototype._beginViewportDrag = function () {
+    if (this._dragViewport) return;
+    var v = this.term && this.term._core && this.term._core.viewport;
+    if (!v || typeof v.syncScrollArea !== "function") return;
+    this._dragViewport = v;
+    this._dragSyncOriginal = v.syncScrollArea;
+    try {
+      if (v._refreshAnimationFrame) {
+        cancelAnimationFrame(v._refreshAnimationFrame);
+        v._refreshAnimationFrame = null;
+      }
+    } catch (e) {}
+    v.syncScrollArea = function () {};
+  };
+  XtermAdapter.prototype._restoreViewportSync = function () {
+    var v = this._dragViewport;
+    if (!v) return null;
+    v.syncScrollArea = this._dragSyncOriginal;
+    this._dragViewport = null;
+    this._dragSyncOriginal = null;
+    return v;
+  };
+  XtermAdapter.prototype._handleViewportPointerDown = function (e) {
+    if (e && e.button !== undefined && e.button !== 0) return;
+    this._stickUntil = 0;
+    var vp = this._viewportEl;
+    if (!vp) return;
+    var rect = vp.getBoundingClientRect();
+    var sbw = Math.max(0, vp.offsetWidth - vp.clientWidth);
+    var clientRight = rect.left + (vp.clientLeft || 0) + vp.clientWidth;
+    var inGutter = e && e.clientX >= clientRight - 0.5 && e.clientX <= rect.right + 1 &&
+      e.clientY >= rect.top - 1 && e.clientY <= rect.bottom + 1 && sbw > 0;
+    if (!inGutter && sbw <= 3 && e && e.target === vp) {
+      inGutter = e.clientX >= rect.right - 18 && e.clientY >= rect.top - 1 && e.clientY <= rect.bottom + 1;
+    }
+    if (inGutter && vp.scrollHeight - vp.clientHeight > 1) {
+      this._pointerOnScrollbar = true;
+      this._pointerHitBottom = false;
+      this._beginViewportDrag();
+      this._unlockForUserScroll();
+    }
+  };
+  XtermAdapter.prototype._handleViewportPointerUp = function () {
+    if (!this._pointerOnScrollbar) return;
+    this._pointerOnScrollbar = false;
+    var self = this;
+    if (this._pointerUpTimer) clearTimeout(this._pointerUpTimer);
+    this._pointerUpTimer = setTimeout(function () {
+      self._pointerUpTimer = 0;
+      if (self._disposed) return;
+      var hitBottom = self._pointerHitBottom;
+      self._pointerHitBottom = false;
+      try {
+        var vp = self._viewportEl;
+        var v = self._restoreViewportSync();
+        if (hitBottom && vp) {
+          // 用户把滚动条拖到过底部：松开时即使持续输出又进了几行，也按“回到底部”恢复自动置底。
+          var b = self.term.buffer.active;
+          var rowH = self._domRowHeight(vp, b) || 17;
+          var gap = vp.scrollHeight - vp.scrollTop - vp.clientHeight;
+          if (gap <= rowH * 4 + 2) {
+            self.resumeAutoScroll();
+            if (v) { try { v.syncScrollArea(true); } catch (e) {} }
+            return;
+          }
+        }
+        if (vp && !self._domNearBottom()) self._reconcileBufferWithDom();
+        if (v) { try { v.syncScrollArea(true); } catch (e) {} }
+      } catch (e) {}
+      self._syncScrollState();
+    }, 0);
+  };
+  XtermAdapter.prototype._handleViewportScroll = function () {
+    if (this._disposed || this._resizing) return;
+    if (this._stickUntil && Date.now() <= this._stickUntil) return;
+    // 自动置底状态下，scroll 事件来自 xterm 自己的程序化贴底（输出增长时 buffer 与 DOM 的更新
+    // 存在时序差），绝不能把它当成用户上滚去“对账”，否则流式输出会误解锁并停在半路。
+    if (this.autoScroll && !this._pointerOnScrollbar) return;
+    // 旧版 xterm 的 _handleScroll 使用 suppressScrollEvent=true；在持续输出时它还会用
+    // _ignoreNextScrollEvent 吞掉紧随程序化滚动的用户滚动事件。这里以 DOM scrollTop 为准
+    // 把 xterm buffer 校正到用户实际位置（并设置 isUserScrolling），避免输出继续把视图拉回底部。
+    this._reconcileBufferWithDom();
+    if (this._pointerOnScrollbar) {
+      var vp = this._viewportEl;
+      if (vp) {
+        var gap = vp.scrollHeight - vp.scrollTop - vp.clientHeight;
+        var b = null;
+        try { b = this.term.buffer.active; } catch (e) {}
+        var rowH = this._domRowHeight(vp, b);
+        if (gap < 2) this._pointerHitBottom = true;
+        else if (rowH && gap > rowH * 3) this._pointerHitBottom = false;
+      }
+    }
+    this._syncScrollState();
+  };
+  XtermAdapter.prototype._domRowHeight = function (vp, b) {
+    var rowH = 0;
+    try { rowH = this.term._core._renderService.dimensions.css.cell.height; } catch (e) {}
+    if (!(rowH > 1)) {
+      var rows = (b && b.rows) || this.rows || 24;
+      rowH = vp.scrollHeight / Math.max(1, ((b && b.baseY) || 0) + rows);
+    }
+    return rowH > 1 ? rowH : 0;
+  };
+  XtermAdapter.prototype._reconcileBufferWithDom = function () {
+    if (this._disposed || this._resizing || this._syncingBuffer) return;
+    var vp = this._viewportEl;
+    if (!vp) return;
+    if (vp.scrollHeight - vp.clientHeight <= 1) return;
+    var b = null;
+    try { b = this.term.buffer.active; } catch (e) {}
+    if (!b) return;
+    var rowH = this._domRowHeight(vp, b);
+    if (!rowH) return;
+    var row = Math.round(vp.scrollTop / rowH);
+    row = Math.max(0, Math.min(b.baseY, row));
+    if (row === b.viewportY) return;
+    this._syncingBuffer = true;
+    try { this.term.scrollToLine(row); } catch (e) {}
+    this._syncingBuffer = false;
+  };
+  XtermAdapter.prototype._syncBufferToDom = function () {
+    this._reconcileBufferWithDom();
+  };
+  XtermAdapter.prototype._unlockForUserScroll = function () {
+    this._stickUntil = 0;
+    this.autoScroll = false;
+    if (this.onScroll) this.onScroll(false);
+  };
+  XtermAdapter.prototype._syncScrollState = function () {
+    if (this._disposed || this._resizing) return;
+    if (this._stickUntil && Date.now() <= this._stickUntil) return;
+    var near = true;
+    try {
+      var b = this.term.buffer.active;
+      if (b) {
+        near = b.viewportY >= b.baseY;
+      } else if (this._viewportEl) {
+        var vp = this._viewportEl;
+        near = (vp.scrollHeight - vp.scrollTop - vp.clientHeight) < 2;
+      }
+    } catch (e) {
+      if (this._viewportEl) {
+        var el = this._viewportEl;
+        near = (el.scrollHeight - el.scrollTop - el.clientHeight) < 2;
+      }
+    }
+    // 拖动滚动条期间先不恢复自动置底，等松开时按“是否到达过底部”统一决定，
+    // 避免 feed() 的 scrollBottom 在鼠标还没松开时抢滚动条。
+    if (this._pointerOnScrollbar) near = false;
+    this.autoScroll = near;
+    if (this.onScroll) this.onScroll(near);
+  };
+  XtermAdapter.prototype.resumeAutoScroll = function () {
+    this._stickUntil = 0;
+    this.autoScroll = true;
+    this.scrollBottom();
+    if (this.onScroll) this.onScroll(true);
   };
   XtermAdapter.prototype.reset = function () {
     this.rawBuf = ""; this.autoScroll = true; this._stickUntil = 0;
@@ -548,6 +777,7 @@
       this._resizing = true;
       try { this.term.resize(this.cols, this.rows); } catch (e) {}
       this._resizing = false;
+      this._bindViewportEvents();
     }
     if (stick) {
       this.autoScroll = true;
@@ -593,8 +823,14 @@
     if (this.opts.onInput) this.opts.onInput(txt);
   };
   XtermAdapter.prototype.dispose = function () {
+    this._disposed = true;
     if (this._refreshTimer) { clearTimeout(this._refreshTimer); this._refreshTimer = 0; }
-    try { if (this.dataDisp) this.dataDisp.dispose(); if (this.scrollDisp) this.scrollDisp.dispose(); if (this.cursorDisp) this.cursorDisp.dispose(); } catch (e) {}
+    if (this._pointerUpTimer) { clearTimeout(this._pointerUpTimer); this._pointerUpTimer = 0; }
+    try {
+      this._restoreViewportSync();
+      this._unbindViewportEvents();
+      if (this.dataDisp) this.dataDisp.dispose(); if (this.scrollDisp) this.scrollDisp.dispose(); if (this.cursorDisp) this.cursorDisp.dispose();
+    } catch (e) {}
     try { this.term.dispose(); } catch (e) {}
     var pre = this.host.querySelector(".term"); if (pre) pre.style.display = "";
     if (this.box && this.box.parentNode) this.box.parentNode.removeChild(this.box);

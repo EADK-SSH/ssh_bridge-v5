@@ -173,7 +173,8 @@ func TestTerminalLayoutUsesActualCellAndBottomAnchor(t *testing.T) {
 		"XtermAdapter.prototype.getCellSize",
 		"this.term.resize(this.cols, this.rows);",
 		"afterWrite();",
-		"if (self._resizing) return;",
+		"if (this._disposed || this._resizing) return;",
+		"XtermAdapter.prototype.resumeAutoScroll",
 		"self._stickUntil && Date.now() <= self._stickUntil",
 		"self.scrollBottom();",
 	} {
